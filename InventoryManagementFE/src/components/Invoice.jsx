@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import axios from "axios";
 import { POWERQ_LOGO_BASE64, BCA_LOGO_BASE64 } from "../assets/invoiceLogos";
-import { COMPANY_STAMP_CSS, renderCompanyStampHeading, renderCompanyStamp, renderDocumentFooterHtml, DOC_PRINT_SCRIPT } from "../assets/companyStampHelper";
+import { COMPANY_STAMP_CSS, renderCompanyStampHeading, renderCompanyStamp, renderDocumentFooterHtml, DOC_PRINT_SCRIPT, printDocumentHtml } from "../assets/companyStampHelper";
 
 const InvoicePage = () => {
   // Create axios instance with credentials
@@ -85,10 +85,10 @@ const InvoicePage = () => {
   const [ourDoNo, setOurDoNo] = useState("");
   const [accountName, setAccountName] = useState("PowerQ Max Engineering Pte Ltd");
   const [paynowUen, setPaynowUen] = useState("202649167W");
-  const [bankName, setBankName] = useState("Oversea-Chinese Banking Corporation Limited Singapore");
-  const [accountNo, setAccountNo] = useState("");
+  const [bankName, setBankName] = useState("Oversea-Chinese Banking Corporation Limited (OCBC)");
+  const [accountNo, setAccountNo] = useState("702-421991-001");
   const [bankCode, setBankCode] = useState("7339");
-  const [branchCode, setBranchCode] = useState("First 3 digits of your account number");
+  const [branchCode, setBranchCode] = useState("702");
   const [swiftCode, setSwiftCode] = useState("OCBCSGSG");
   const [bankAddress, setBankAddress] = useState("OCBC Bank\n65 Chulia Street,\nOCBC Centre,\nSingapore 049513");
   const [intermediaryBank, setIntermediaryBank] = useState("Intermediary Bank JP Morgan Chase Bank, New York, USA (for Telegraphic Transfer in USD)");
@@ -102,14 +102,14 @@ const InvoicePage = () => {
   const [searchLoading, setSearchLoading] = useState(false);
   const [searchError, setSearchError] = useState("");
   const [invoiceDate, setInvoiceDate] = useState(new Date().toISOString().split('T')[0]);
-  const [dueDate, setDueDate] = useState(new Date(Date.now() + 30*24*60*60*1000).toISOString().split('T')[0]);
+  const [dueDate, setDueDate] = useState(new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]);
   const [notes, setNotes] = useState("");
   const [customerErrors, setCustomerErrors] = useState({});
   const [isAuthenticated, setIsAuthenticated] = useState(true);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [savedInvoice, setSavedInvoice] = useState(null);
-  
+
   // Payment details
   const [paymentMethod, setPaymentMethod] = useState('cash');
   const [paymentStatus, setPaymentStatus] = useState('unpaid');
@@ -181,13 +181,13 @@ const InvoicePage = () => {
           resetForm();
         }
       }
-      
+
       if (viewModalRef.current && !viewModalRef.current.contains(event.target) && showViewModal) {
         setShowViewModal(false);
         setViewingInvoice(null);
       }
     };
-    
+
     if (showModal || showViewModal) {
       document.addEventListener("mousedown", handleClickOutside);
     }
@@ -237,14 +237,14 @@ const InvoicePage = () => {
   // Fetch invoices from backend
   const fetchInvoices = async () => {
     if (!isAuthenticated) return;
-    
+
     setInvoicesLoading(true);
     setError('');
-    
+
     try {
       const url = `/invoice?page=${pagination.page}&per_page=${pagination.per_page}`;
       const response = await api.get(url);
-      
+
       if (response.data && response.data.success) {
         setInvoices(response.data.items || []);
         setFilteredInvoices(response.data.items || []);
@@ -272,7 +272,7 @@ const InvoicePage = () => {
     // Search filter
     if (searchTerm) {
       const term = searchTerm.toLowerCase().trim();
-      filtered = filtered.filter(inv => 
+      filtered = filtered.filter(inv =>
         (inv.invoice_number?.toLowerCase().includes(term)) ||
         (inv.customer_name?.toLowerCase().includes(term)) ||
         (inv.customer_phone?.toLowerCase().includes(term)) ||
@@ -286,7 +286,7 @@ const InvoicePage = () => {
       start.setHours(0, 0, 0, 0);
       const end = new Date(dateRange.end);
       end.setHours(23, 59, 59, 999);
-      
+
       filtered = filtered.filter(inv => {
         const invDate = new Date(inv.invoice_date);
         return invDate >= start && invDate <= end;
@@ -295,14 +295,14 @@ const InvoicePage = () => {
 
     // Status filter
     if (filterStatus !== 'all') {
-      filtered = filtered.filter(inv => 
+      filtered = filtered.filter(inv =>
         (inv.payment_status || inv.paymentStatus) === filterStatus
       );
     }
 
     // Sorting
     filtered.sort((a, b) => {
-      switch(sortBy) {
+      switch (sortBy) {
         case 'newest':
           return new Date(b.invoice_date) - new Date(a.invoice_date);
         case 'oldest':
@@ -342,13 +342,13 @@ const InvoicePage = () => {
 
   const fetchProducts = async () => {
     if (!isAuthenticated) return;
-    
+
     setSearchLoading(true);
     setSearchError("");
-    
+
     try {
       const response = await api.get(`/billing/search-products?q=${encodeURIComponent(search)}`);
-      
+
       if (Array.isArray(response.data)) {
         setProducts(response.data);
         if (response.data.length === 0) {
@@ -394,7 +394,7 @@ const InvoicePage = () => {
         paymentStatus: status,
         paymentMethod: method
       });
-      
+
       if (response.data && response.data.success) {
         setSuccess('Payment status updated successfully');
         fetchInvoices();
@@ -417,11 +417,11 @@ const InvoicePage = () => {
     if (!customer.name.trim()) errors.name = "Customer name is required";
     if (!customer.phone.trim()) errors.phone = "Phone number is required";
     else if (!/^\d{8,15}$/.test(customer.phone.replace(/\D/g, ''))) errors.phone = "Phone must be 8-15 digits";
-    
+
     if (customer.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customer.email)) {
       errors.email = "Invalid email format";
     }
-    
+
     setCustomerErrors(errors);
     return Object.keys(errors).length === 0;
   };
@@ -447,10 +447,10 @@ const InvoicePage = () => {
     setOurDoNo("");
     setAccountName("PowerQ Max Engineering Pte Ltd");
     setPaynowUen("202649167W");
-    setBankName("Oversea-Chinese Banking Corporation Limited Singapore");
-    setAccountNo("");
+    setBankName("Oversea-Chinese Banking Corporation Limited (OCBC)");
+    setAccountNo("702-421991-001");
     setBankCode("7339");
-    setBranchCode("First 3 digits of your account number");
+    setBranchCode("702");
     setSwiftCode("OCBCSGSG");
     setBankAddress("OCBC Bank\n65 Chulia Street,\nOCBC Centre,\nSingapore 049513");
     setIntermediaryBank("Intermediary Bank JP Morgan Chase Bank, New York, USA (for Telegraphic Transfer in USD)");
@@ -460,7 +460,7 @@ const InvoicePage = () => {
     setDiscountType("fixed");
     setNotes("");
     setInvoiceDate(new Date().toISOString().split('T')[0]);
-    setDueDate(new Date(Date.now() + 30*24*60*60*1000).toISOString().split('T')[0]);
+    setDueDate(new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]);
     setPaymentMethod('cash');
     setPaymentStatus('unpaid');
     setIsInterState(false);
@@ -480,17 +480,17 @@ const InvoicePage = () => {
     if (existing) {
       setItems(
         items.map((i) =>
-          i.productId === product.id 
-            ? { ...i, quantity: i.quantity + 1 } 
+          i.productId === product.id
+            ? { ...i, quantity: i.quantity + 1 }
             : i
         )
       );
       setSuccess(`${product.name} quantity increased`);
     } else {
-      setItems([...items, { 
-        productId: product.id, 
-        name: product.name, 
-        model: product.model || '', 
+      setItems([...items, {
+        productId: product.id,
+        name: product.name,
+        model: product.model || '',
         price: product.sellPrice || product.price || 0,
         mrp: product.mrp || product.sellPrice || product.price || 0,
         quantity: 1,
@@ -503,7 +503,7 @@ const InvoicePage = () => {
     setSearch("");
     setProducts([]);
     setSearchError("");
-    
+
     setTimeout(() => setSuccess(''), 2000);
   };
 
@@ -534,7 +534,7 @@ const InvoicePage = () => {
 
   // CALCULATIONS
   const subtotal = items.reduce((sum, item) => sum + (item.price * item.quantity), 0);
-  
+
   const calculateDiscount = () => {
     if (discountType === "percentage") {
       return (subtotal * discount) / 100;
@@ -551,13 +551,13 @@ const InvoicePage = () => {
     let cgstTotal = 0;
     let sgstTotal = 0;
     let igstTotal = 0;
-    
+
     items.forEach(item => {
       const gstRate = item.gst || 0;
       const itemTotal = (item.price * item.quantity);
       const taxableValue = itemTotal * (100 / (100 + gstRate));
       const gstAmount = itemTotal - taxableValue;
-      
+
       if (!gstDetails[gstRate]) {
         gstDetails[gstRate] = {
           taxable: 0,
@@ -567,7 +567,7 @@ const InvoicePage = () => {
           total: 0
         };
       }
-      
+
       if (gstRate > 0) {
         if (isInterState) {
           gstDetails[gstRate].igst += gstAmount;
@@ -584,7 +584,7 @@ const InvoicePage = () => {
       }
       gstDetails[gstRate].total += itemTotal;
     });
-    
+
     return { gstDetails, cgstTotal, sgstTotal, igstTotal };
   };
 
@@ -635,8 +635,8 @@ const InvoicePage = () => {
       paymentMethod,
       paymentStatus,
       isInterState,
-      items: items.map((item) => ({ 
-        productId: item.productId, 
+      items: items.map((item) => ({
+        productId: item.productId,
         quantity: item.quantity,
         unit: item.unit || 'nos',
         price: item.price,
@@ -647,19 +647,19 @@ const InvoicePage = () => {
 
     try {
       const res = await api.post('/invoice', payload);
-      
+
       if (res.data && res.data.success) {
         setSavedInvoice(res.data.invoice);
         setSuccess(`✅ Invoice Created Successfully!\nInvoice Number: ${res.data.invoiceNumber}`);
-        
+
         fetchInvoices();
         fetchDashboardStats();
-        
+
         setTimeout(() => {
           if (window.confirm(`Invoice ${res.data.invoiceNumber} saved successfully!\n\nDo you want to print it?`)) {
             handlePrintInvoice(res.data.invoice);
           }
-          
+
           resetForm();
           setShowModal(false);
           setSuccess('');
@@ -667,12 +667,12 @@ const InvoicePage = () => {
       } else {
         setError(res.data?.error || 'Failed to save invoice');
       }
-      
+
     } catch (err) {
       console.error("Error creating invoice:", err);
-      
+
       let errorMessage = "Failed to save invoice. ";
-      
+
       if (err.response) {
         if (err.response.status === 401) {
           errorMessage = "Session expired. Please login again.";
@@ -688,7 +688,7 @@ const InvoicePage = () => {
       } else {
         errorMessage = "Error setting up request. Please try again.";
       }
-      
+
       setError(errorMessage);
       setTimeout(() => setError(''), 5000);
     } finally {
@@ -701,7 +701,7 @@ const InvoicePage = () => {
     const ones = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'];
     const tens = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
     const teens = ['Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
-    
+
     const convertLessThanThousand = (n) => {
       if (n === 0) return '';
       if (n < 10) return ones[n];
@@ -709,10 +709,10 @@ const InvoicePage = () => {
       if (n < 100) return tens[Math.floor(n / 10)] + ' ' + ones[n % 10];
       return ones[Math.floor(n / 100)] + ' Hundred ' + convertLessThanThousand(n % 100);
     };
-    
+
     let amount = Math.floor(num);
     const paise = Math.round((num - amount) * 100);
-    
+
     let words = '';
     if (amount >= 10000000) {
       words += convertLessThanThousand(Math.floor(amount / 10000000)) + ' Crore ';
@@ -727,22 +727,16 @@ const InvoicePage = () => {
       amount %= 1000;
     }
     words += convertLessThanThousand(amount);
-    
+
     if (paise > 0) {
       words += ' and ' + convertLessThanThousand(paise) + ' Paise';
     }
-    
+
     return words.trim() || 'Zero Rupees';
   };
 
   // Function to print invoice
   const handlePrintInvoice = (invoice) => {
-    const printWindow = window.open('', '_blank');
-    if (!printWindow) {
-      alert('Please allow pop-ups to print the invoice');
-      return;
-    }
-
     const formatDisplayDate = (dateString) => {
       if (!dateString) return '';
       try {
@@ -801,7 +795,7 @@ const InvoicePage = () => {
       <html lang="en">
       <head>
         <meta charset="UTF-8">
-        <title>Invoice ${invoice.invoice_number || invoice.invoiceNumber || 'PQM-INV'}</title>
+        <title>PowerQmax_Invoice</title>
         <style>
           * {
             box-sizing: border-box;
@@ -810,12 +804,14 @@ const InvoicePage = () => {
           }
           @page {
             size: A4 portrait;
-            margin: 8mm 12mm 8mm 12mm;
+            margin: 0;
           }
           body {
             font-family: Arial, Helvetica, sans-serif;
+            position: relative;
             margin: 0;
-            padding: 10px 15px;
+            padding: 8mm 12mm 14mm 12mm !important;
+            box-sizing: border-box;
             color: #000;
             background: #fff;
             font-size: 11px;
@@ -939,7 +935,7 @@ const InvoicePage = () => {
             white-space: nowrap;
           }
           .meta-val {
-            background-color: #fff9db !important;
+            background-color: #ffffff !important;
             font-size: 8.5pt;
             padding: 2px 6px;
             color: #000;
@@ -977,24 +973,24 @@ const InvoicePage = () => {
           .col-desc {
             width: 46%;
             text-align: left;
-            background-color: #fff9db !important;
+            background-color: #ffffff !important;
             white-space: pre-wrap;
             word-break: break-word;
           }
           .col-qty {
             width: 7%;
             text-align: center;
-            background-color: #fff9db !important;
+            background-color: #ffffff !important;
           }
           .col-unit {
             width: 7%;
             text-align: center;
-            background-color: #fff9db !important;
+            background-color: #ffffff !important;
           }
           .col-price {
             width: 17%;
             text-align: right;
-            background-color: #fff9db !important;
+            background-color: #ffffff !important;
           }
           .col-amount {
             width: 17%;
@@ -1051,119 +1047,45 @@ const InvoicePage = () => {
             margin-bottom: 3px;
             text-transform: uppercase;
           }
+          /* Payment Details matching Uploaded Image 2 */
           .payment-block {
+            margin-top: 6px;
             margin-bottom: 6px;
             page-break-inside: avoid;
           }
-          .pay-summary-table {
+          .pay-details-table {
             width: 100%;
             border-collapse: collapse;
-            font-size: 8pt;
-            margin-bottom: 4px;
-          }
-          .pay-summary-table td {
-            padding: 2px 4px;
-            vertical-align: middle;
-          }
-          .pay-sum-label {
-            font-weight: bold;
-            color: #0b2f6b;
-            width: 95px;
-            white-space: nowrap;
-          }
-          .pay-sum-val {
-            color: #000;
-          }
-          .pay-sum-highlight {
-            background-color: #fff9db !important;
-            padding: 1.5px 6px !important;
-            font-weight: bold;
-            border-radius: 2px;
-          }
-
-          /* Table 1: Oversea-Chinese Banking Corporation & Intermediary Bank */
-          .bank-tt-table {
-            width: 100%;
-            border-collapse: collapse;
+            font-size: 8.5pt;
             margin-top: 2px;
-            margin-bottom: 5px;
-            table-layout: fixed;
-          }
-          .bank-tt-table th, .bank-tt-table td {
-            border: 1px solid #9ca3af;
-            font-size: 7.5pt;
-            padding: 3px 6px;
-          }
-          .bank-tt-corner {
-            width: 18%;
-            background-color: #556e7f !important;
-          }
-          .bank-tt-th {
-            width: 41%;
-            background-color: #556e7f !important;
-            color: #ffffff !important;
-            font-weight: bold;
-            text-align: left;
-            line-height: 1.25;
-            vertical-align: middle;
-          }
-          .bank-tt-label {
-            font-weight: bold;
-            color: #3b5062;
-            background-color: #ffffff !important;
-            line-height: 1.25;
-            vertical-align: middle;
-          }
-          .bank-tt-val {
-            font-weight: 600;
-            color: #000;
-            background-color: #ffffff !important;
-            vertical-align: middle;
-          }
-
-          /* Table 2: Information about OCBC */
-          .ocbc-info-heading {
-            font-size: 8pt;
-            font-weight: bold;
-            color: #222;
-            margin-top: 4px;
             margin-bottom: 2px;
           }
-          .ocbc-info-table {
-            width: 100%;
-            border-collapse: collapse;
-            margin-bottom: 4px;
-            table-layout: fixed;
-          }
-          .ocbc-info-table td {
-            border: 1px solid #9ca3af;
-            font-size: 7.5pt;
-            padding: 2.5px 6px;
-            line-height: 1.25;
-          }
-          .ocbc-info-label {
-            width: 18%;
-            background-color: #556e7f !important;
-            color: #ffffff !important;
-            font-weight: bold;
+          .pay-details-table td {
+            padding: 2px 4px;
             vertical-align: middle;
+            border: none;
+            line-height: 1.35;
+          }
+          .pay-details-label {
+            font-weight: bold;
+            color: #000000;
+            width: 155px;
             white-space: nowrap;
           }
-          .ocbc-info-val {
-            width: 82%;
-            color: #000;
-            background-color: #ffffff !important;
-            vertical-align: middle;
+          .pay-details-val {
+            color: #000000;
           }
-          .ocbc-address-link {
-            color: #0284c7;
-            text-decoration: underline;
+          .pay-details-val-highlight {
+            background-color: #ffffff !important;
+            color: #000000;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
           }
           .payment-subtext {
-            font-size: 7pt;
+            font-size: 7.5pt;
             font-style: italic;
-            color: #666;
-            margin-top: 2px;
+            color: #555555;
+            margin-top: 4px;
             margin-bottom: 4px;
           }
           /* Terms */
@@ -1305,61 +1227,33 @@ const InvoicePage = () => {
             </tr>
           </table>
 
-          <!-- Payment Details -->
+          <!-- Payment Details (Hard-coded - no modification) -->
           <div class="payment-block">
             <div class="section-heading">PAYMENT DETAILS</div>
-            <table class="pay-summary-table">
+            <table class="pay-details-table">
               <tr>
-                <td class="pay-sum-label">Account Name:</td>
-                <td class="pay-sum-val"><strong>${invoice.account_name || invoice.accountName || 'PowerQ Max Engineering Pte Ltd'}</strong></td>
-                <td class="pay-sum-label">PayNow (UEN):</td>
-                <td class="pay-sum-val"><strong class="pay-sum-highlight">${invoice.paynow_uen || invoice.paynowUen || '202649167W'}</strong></td>
+                <td class="pay-details-label">Account Name:</td>
+                <td class="pay-details-val">PowerQ Max Engineering Pte Ltd</td>
               </tr>
               <tr>
-                <td class="pay-sum-label">Account No.:</td>
-                <td class="pay-sum-val"><strong class="pay-sum-highlight">${invoice.account_no || invoice.accountNo || '-'}</strong></td>
-                <td class="pay-sum-label">Payment Ref:</td>
-                <td class="pay-sum-val">Please quote Invoice No. <strong>${invoice.invoice_number || invoice.invoiceNumber || ''}</strong></td>
-              </tr>
-            </table>
-
-            <!-- Uploaded Image Table 1: Oversea-Chinese Banking Corporation & Intermediary Bank JP Morgan Chase Bank -->
-            <table class="bank-tt-table">
-              <thead>
-                <tr>
-                  <th class="bank-tt-corner"></th>
-                  <th class="bank-tt-th">${invoice.bank_name || invoice.bankName || 'Oversea-Chinese Banking Corporation Limited Singapore'}</th>
-                  <th class="bank-tt-th">${invoice.intermediary_bank || invoice.intermediaryBank || 'Intermediary Bank JP Morgan Chase Bank, New York, USA (for Telegraphic Transfer in USD)'}</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <td class="bank-tt-label">SWIFT<br/>BIC Code</td>
-                  <td class="bank-tt-val">${invoice.swift_code || invoice.swiftCode || 'OCBCSGSG'}</td>
-                  <td class="bank-tt-val">${invoice.intermediary_swift_code || invoice.intermediarySwiftCode || 'CHASUS33'}</td>
-                </tr>
-              </tbody>
-            </table>
-
-            <!-- Uploaded Image Table 2: Information about OCBC -->
-            <div class="ocbc-info-heading">Information about OCBC</div>
-            <table class="ocbc-info-table">
-              <tr>
-                <td class="ocbc-info-label">OCBC Bank Code</td>
-                <td class="ocbc-info-val">${invoice.bank_code || invoice.bankCode || '7339'}</td>
+                <td class="pay-details-label">Bank:</td>
+                <td class="pay-details-val pay-details-val-highlight">Oversea-Chinese Banking Corporation Limited (OCBC)</td>
               </tr>
               <tr>
-                <td class="ocbc-info-label">OCBC Branch Code</td>
-                <td class="ocbc-info-val">${invoice.branch_code || invoice.branchCode || 'First 3 digits of your account number'}</td>
+                <td class="pay-details-label">Account No.:</td>
+                <td class="pay-details-val pay-details-val-highlight">702-421991-001</td>
               </tr>
               <tr>
-                <td class="ocbc-info-label">OCBC Bank Address</td>
-                <td class="ocbc-info-val">
-                  ${(invoice.bank_address || invoice.bankAddress || 'OCBC Bank\n65 Chulia Street,\nOCBC Centre,\nSingapore 049513')
-                    .split('\n')
-                    .map((line, idx) => idx === 1 ? `<span class="ocbc-address-link">${line}</span>` : line)
-                    .join('<br/>')}
-                </td>
+                <td class="pay-details-label">Bank / Branch Code:</td>
+                <td class="pay-details-val pay-details-val-highlight">7339 / 702</td>
+              </tr>
+              <tr>
+                <td class="pay-details-label">SWIFT Code:</td>
+                <td class="pay-details-val pay-details-val-highlight">OCBCSGSG</td>
+              </tr>
+              <tr>
+                <td class="pay-details-label">PayNow (UEN):</td>
+                <td class="pay-details-val">202649167W</td>
               </tr>
             </table>
             <div class="payment-subtext">Please quote the invoice number as your payment reference.</div>
@@ -1368,10 +1262,9 @@ const InvoicePage = () => {
           <!-- Terms & Conditions -->
           <div class="section-heading">TERMS &amp; CONDITIONS</div>
           <ol class="terms-ol">
-            <li>Payment terms: within 30 days from the invoice date.</li>
-            <li>Goods sold and works done remain the property of PowerQ Max Engineering Pte Ltd until full payment is received.</li>
-            <li>Please raise any queries on this invoice within 7 days of the invoice date.</li>
-            <li>Payment by bank transfer or PayNow only. In line with the phase-out of cheques in Singapore, cheques will not be accepted from 1 January 2027.</li>
+            <li>Payment is due immediately upon completion of works, by bank transfer or PayNow only. Cheques are not accepted.</li>
+            <li>Goods supplied and works performed remain the property of PowerQ Max Engineering Pte Ltd until payment is received in full.</li>
+            <li>Any discrepancies must be notified in writing within 7 days of the invoice date, failing which the invoice is deemed accepted.</li>
           </ol>
 
           <!-- Signatures -->
@@ -1381,7 +1274,6 @@ const InvoicePage = () => {
               <div class="sig-space">
                 ${renderCompanyStamp()}
               </div>
-              <div class="sig-line"></div>
               <div class="sig-legend">This is a computer-generated document. No signature is required.</div>
             </div>
             <div class="sig-block">
@@ -1400,9 +1292,7 @@ const InvoicePage = () => {
       </html>
     `;
 
-    printWindow.document.open();
-    printWindow.document.write(printContent);
-    printWindow.document.close();
+    printDocumentHtml(printContent, "PowerQmax_Invoice");
   };
 
   // Show login required message if not authenticated
@@ -1414,8 +1304,8 @@ const InvoicePage = () => {
         </div>
         <div style={styles.authMessage}>
           <h3>🔒 Authentication Required</h3>
-          <p style={{color: '#dc3545', margin: '20px 0'}}>{error || 'Please login to access invoices'}</p>
-          <button 
+          <p style={{ color: '#dc3545', margin: '20px 0' }}>{error || 'Please login to access invoices'}</p>
+          <button
             style={styles.createButton}
             onClick={() => window.location.href = '/login'}
           >
@@ -1431,7 +1321,7 @@ const InvoicePage = () => {
       {/* Header with Create Button */}
       <div style={styles.header}>
         <h2 style={styles.title}>Invoices</h2>
-        <button 
+        <button
           style={styles.createButton}
           onClick={() => {
             resetForm();
@@ -1444,13 +1334,13 @@ const InvoicePage = () => {
 
       {/* Error/Success Messages */}
       {error && (
-        <div style={{...styles.alert, ...styles.alertError, marginBottom: '20px', whiteSpace: 'pre-wrap'}}>
+        <div style={{ ...styles.alert, ...styles.alertError, marginBottom: '20px', whiteSpace: 'pre-wrap' }}>
           ⚠️ {error}
         </div>
       )}
-      
+
       {success && (
-        <div style={{...styles.alert, ...styles.alertSuccess, marginBottom: '20px', whiteSpace: 'pre-wrap'}}>
+        <div style={{ ...styles.alert, ...styles.alertSuccess, marginBottom: '20px', whiteSpace: 'pre-wrap' }}>
           ✅ {success}
         </div>
       )}
@@ -1466,7 +1356,7 @@ const InvoicePage = () => {
             onChange={(e) => setSearchTerm(e.target.value)}
           />
           {searchTerm && (
-            <button 
+            <button
               style={styles.clearSearch}
               onClick={() => setSearchTerm('')}
             >
@@ -1479,7 +1369,7 @@ const InvoicePage = () => {
           type="date"
           style={styles.filterInput}
           value={dateRange.start}
-          onChange={(e) => setDateRange({...dateRange, start: e.target.value})}
+          onChange={(e) => setDateRange({ ...dateRange, start: e.target.value })}
           placeholder="From Date"
         />
 
@@ -1487,7 +1377,7 @@ const InvoicePage = () => {
           type="date"
           style={styles.filterInput}
           value={dateRange.end}
-          onChange={(e) => setDateRange({...dateRange, end: e.target.value})}
+          onChange={(e) => setDateRange({ ...dateRange, end: e.target.value })}
           placeholder="To Date"
         />
 
@@ -1513,7 +1403,7 @@ const InvoicePage = () => {
           <option value="lowest">Lowest Amount</option>
         </select>
 
-        <button 
+        <button
           style={styles.resetButton}
           onClick={resetFilters}
         >
@@ -1566,21 +1456,21 @@ const InvoicePage = () => {
                     <td style={styles.td}>
                       <span style={{
                         ...styles.statusBadge,
-                        backgroundColor: (invoice.payment_status || invoice.paymentStatus) === 'paid' ? '#10b981' : 
-                                       (invoice.payment_status || invoice.paymentStatus) === 'partial' ? '#f59e0b' : '#ef4444'
+                        backgroundColor: (invoice.payment_status || invoice.paymentStatus) === 'paid' ? '#10b981' :
+                          (invoice.payment_status || invoice.paymentStatus) === 'partial' ? '#f59e0b' : '#ef4444'
                       }}>
                         {invoice.payment_status || invoice.paymentStatus || 'unpaid'}
                       </span>
                     </td>
                     <td style={styles.td}>
                       <div style={styles.actionButtons}>
-                        <button 
+                        <button
                           style={styles.viewButton}
                           onClick={() => fetchInvoiceDetails(invoice.id)}
                         >
                           View
                         </button>
-                        <button 
+                        <button
                           style={styles.printButton}
                           onClick={() => handlePrintInvoice(invoice)}
                         >
@@ -1596,7 +1486,7 @@ const InvoicePage = () => {
             {/* Pagination */}
             {pagination.pages > 1 && (
               <div style={styles.pagination}>
-                <button 
+                <button
                   style={styles.pageButton}
                   onClick={() => setPagination({ ...pagination, page: pagination.page - 1 })}
                   disabled={pagination.page === 1}
@@ -1606,7 +1496,7 @@ const InvoicePage = () => {
                 <span style={styles.pageInfo}>
                   Page {pagination.page} of {pagination.pages}
                 </span>
-                <button 
+                <button
                   style={styles.pageButton}
                   onClick={() => setPagination({ ...pagination, page: pagination.page + 1 })}
                   disabled={pagination.page === pagination.pages}
@@ -1622,12 +1512,12 @@ const InvoicePage = () => {
       {/* View Invoice Modal */}
       {showViewModal && viewingInvoice && (
         <div style={styles.modalOverlay}>
-          <div style={{...styles.modal, maxWidth: '1000px'}} ref={viewModalRef}>
+          <div style={{ ...styles.modal, maxWidth: '1000px' }} ref={viewModalRef}>
             <div style={styles.modalHeader}>
               <h3 style={styles.modalTitle}>
                 Invoice Details - {viewingInvoice.invoice_number || viewingInvoice.invoiceNumber}
               </h3>
-              <button 
+              <button
                 style={styles.closeButton}
                 onClick={() => {
                   setShowViewModal(false);
@@ -1637,13 +1527,13 @@ const InvoicePage = () => {
                 ×
               </button>
             </div>
-            
+
             <div style={styles.modalContent}>
               {/* Company Header */}
               <div style={styles.viewCompanyHeader}>
-                <h3 style={{color: '#3b82f6', margin: 0}}>{companyDetails.name}</h3>
-                <p style={{margin: '5px 0', color: '#94a3b8'}}>{companyDetails.address}</p>
-                <p style={{margin: 0, color: '#94a3b8'}}>Phone: {companyDetails.phone} | Email: {companyDetails.email}</p>
+                <h3 style={{ color: '#3b82f6', margin: 0 }}>{companyDetails.name}</h3>
+                <p style={{ margin: '5px 0', color: '#94a3b8' }}>{companyDetails.address}</p>
+                <p style={{ margin: 0, color: '#94a3b8' }}>Phone: {companyDetails.phone} | Email: {companyDetails.email}</p>
               </div>
 
               {/* Status Update Section */}
@@ -1652,7 +1542,7 @@ const InvoicePage = () => {
                 <div style={styles.statusUpdateRow}>
                   <div style={styles.statusUpdateField}>
                     <label style={styles.label}>Payment Status</label>
-                    <select 
+                    <select
                       style={styles.statusSelect}
                       value={viewingInvoice.payment_status || viewingInvoice.paymentStatus || 'unpaid'}
                       onChange={(e) => updatePaymentStatus(viewingInvoice.id, e.target.value, viewingInvoice.payment_method || viewingInvoice.paymentMethod)}
@@ -1664,7 +1554,7 @@ const InvoicePage = () => {
                   </div>
                   <div style={styles.statusUpdateField}>
                     <label style={styles.label}>Payment Method</label>
-                    <select 
+                    <select
                       style={styles.statusSelect}
                       value={viewingInvoice.payment_method || viewingInvoice.paymentMethod || 'cash'}
                       onChange={(e) => updatePaymentStatus(viewingInvoice.id, viewingInvoice.payment_status || viewingInvoice.paymentStatus, e.target.value)}
@@ -1800,7 +1690,7 @@ const InvoicePage = () => {
                 {safeNumber(viewingInvoice.igst_total || viewingInvoice.igstTotal) > 0 && (
                   <div style={styles.viewSummaryItem}><strong>IGST:</strong> ₹{safeNumber(viewingInvoice.igst_total || viewingInvoice.igstTotal).toFixed(2)}</div>
                 )}
-                <div style={{...styles.viewSummaryItem, ...styles.viewTotal}}>
+                <div style={{ ...styles.viewSummaryItem, ...styles.viewTotal }}>
                   <strong>Total:</strong> ₹{safeNumber(viewingInvoice.total).toFixed(2)}
                 </div>
                 <div style={styles.viewAmountWords}>
@@ -1812,13 +1702,13 @@ const InvoicePage = () => {
                 <div style={styles.viewSection}>
                   <h4 style={styles.viewSectionTitle}>Terms & Conditions</h4>
                   <div style={styles.viewCard}>
-                    <p style={{margin: 0, whiteSpace: 'pre-wrap'}}>{viewingInvoice.notes}</p>
+                    <p style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{viewingInvoice.notes}</p>
                   </div>
                 </div>
               )}
 
               <div style={styles.viewActions}>
-                <button 
+                <button
                   style={styles.printButton}
                   onClick={() => handlePrintInvoice(viewingInvoice)}
                 >
@@ -1837,14 +1727,14 @@ const InvoicePage = () => {
             {/* Modal Header */}
             <div style={styles.modalHeader}>
               <h3 style={styles.modalTitle}>
-                {modalStep === 1 ? "Customer Details" : 
-                 modalStep === 2 ? "Add Products" : 
-                 "Payment & Summary"}
+                {modalStep === 1 ? "Customer Details" :
+                  modalStep === 2 ? "Add Products" :
+                    "Payment & Summary"}
               </h3>
               <div style={styles.stepIndicator}>
                 Step {modalStep} of 3
               </div>
-              <button 
+              <button
                 style={styles.closeButton}
                 onClick={() => {
                   if (items.length > 0 || customer.name || customer.phone) {
@@ -1865,27 +1755,27 @@ const InvoicePage = () => {
             {/* Modal Content */}
             <div style={styles.modalContent}>
               {error && (
-                <div style={{...styles.alert, ...styles.alertError, marginBottom: '20px'}}>
+                <div style={{ ...styles.alert, ...styles.alertError, marginBottom: '20px' }}>
                   ⚠️ {error}
                 </div>
               )}
-              
+
               {success && (
-                <div style={{...styles.alert, ...styles.alertSuccess, marginBottom: '20px'}}>
+                <div style={{ ...styles.alert, ...styles.alertSuccess, marginBottom: '20px' }}>
                   ✅ {success}
                 </div>
               )}
-              
+
               {/* Step 1: Customer Details */}
               {modalStep === 1 && (
                 <div style={styles.stepContent}>
                   <div style={styles.formGrid}>
                     <div style={styles.formField}>
                       <label style={styles.label}>Customer Name *</label>
-                      <input 
-                        style={{...styles.input, borderColor: customerErrors.name ? '#ef4444' : '#334155'}}
-                        value={customer.name} 
-                        onChange={(e) => setCustomer({ ...customer, name: e.target.value })} 
+                      <input
+                        style={{ ...styles.input, borderColor: customerErrors.name ? '#ef4444' : '#334155' }}
+                        value={customer.name}
+                        onChange={(e) => setCustomer({ ...customer, name: e.target.value })}
                         placeholder="Enter customer / company name"
                       />
                       {customerErrors.name && (
@@ -1895,77 +1785,77 @@ const InvoicePage = () => {
 
                     <div style={styles.formField}>
                       <label style={styles.label}>Attn (Contact Person)</label>
-                      <input 
-                        style={styles.input} 
-                        value={customer.attn || ''} 
-                        onChange={(e) => setCustomer({ ...customer, attn: e.target.value })} 
+                      <input
+                        style={styles.input}
+                        value={customer.attn || ''}
+                        onChange={(e) => setCustomer({ ...customer, attn: e.target.value })}
                         placeholder="e.g. Mr. John Tan"
                       />
                     </div>
-                    
+
                     <div style={styles.formField}>
                       <label style={styles.label}>Phone *</label>
-                      <input 
-                        style={{...styles.input, borderColor: customerErrors.phone ? '#ef4444' : '#334155'}}
-                        value={customer.phone} 
-                        onChange={(e) => setCustomer({ ...customer, phone: e.target.value })} 
+                      <input
+                        style={{ ...styles.input, borderColor: customerErrors.phone ? '#ef4444' : '#334155' }}
+                        value={customer.phone}
+                        onChange={(e) => setCustomer({ ...customer, phone: e.target.value })}
                         placeholder="e.g. 98604001 or +65 9860 4001"
                       />
                       {customerErrors.phone && (
                         <span style={styles.errorText}>{customerErrors.phone}</span>
                       )}
                     </div>
-                    
+
                     <div style={styles.formField}>
                       <label style={styles.label}>Email</label>
-                      <input 
-                        style={{...styles.input, borderColor: customerErrors.email ? '#ef4444' : '#334155'}}
+                      <input
+                        style={{ ...styles.input, borderColor: customerErrors.email ? '#ef4444' : '#334155' }}
                         type="email"
-                        value={customer.email} 
-                        onChange={(e) => setCustomer({ ...customer, email: e.target.value })} 
+                        value={customer.email}
+                        onChange={(e) => setCustomer({ ...customer, email: e.target.value })}
                         placeholder="email@example.com"
                       />
                       {customerErrors.email && (
                         <span style={styles.errorText}>{customerErrors.email}</span>
                       )}
                     </div>
-                    
+
                     <div style={styles.formField}>
                       <label style={styles.label}>Address</label>
-                      <input 
-                        style={styles.input} 
-                        value={customer.address} 
-                        onChange={(e) => setCustomer({ ...customer, address: e.target.value })} 
+                      <input
+                        style={styles.input}
+                        value={customer.address}
+                        onChange={(e) => setCustomer({ ...customer, address: e.target.value })}
                         placeholder="Enter address"
                       />
                     </div>
 
                     <div style={styles.formField}>
                       <label style={styles.label}>Your PO No.</label>
-                      <input 
-                        style={styles.input} 
-                        value={yourPoNo} 
-                        onChange={(e) => setYourPoNo(e.target.value)} 
+                      <input
+                        style={styles.input}
+                        value={yourPoNo}
+                        onChange={(e) => setYourPoNo(e.target.value)}
                         placeholder="Customer Purchase Order No."
                       />
                     </div>
 
                     <div style={styles.formField}>
                       <label style={styles.label}>Our DO No.</label>
-                      <input 
-                        style={styles.input} 
-                        value={ourDoNo} 
-                        onChange={(e) => setOurDoNo(e.target.value)} 
+                      <input
+                        style={styles.input}
+                        value={ourDoNo}
+                        onChange={(e) => setOurDoNo(e.target.value)}
                         placeholder="Delivery Order No."
                       />
                     </div>
-                    
+
                     <div style={styles.formField}>
                       <label style={styles.label}>UEN / GSTIN (Optional)</label>
-                      <input 
-                        style={styles.input} 
-                        value={customer.gstin} 
-                        onChange={(e) => setCustomer({ ...customer, gstin: e.target.value.toUpperCase() })} 
+                      <input
+                        style={styles.input}
+                        value={customer.gstin}
+                        onChange={(e) => setCustomer({ ...customer, gstin: e.target.value.toUpperCase() })}
                         placeholder="Registration / Tax ID"
                       />
                     </div>
@@ -1974,20 +1864,20 @@ const InvoicePage = () => {
                   <div style={styles.dateSection}>
                     <div style={styles.dateField}>
                       <label style={styles.label}>Invoice Date</label>
-                      <input 
-                        type="date" 
-                        style={styles.dateInput} 
-                        value={invoiceDate} 
-                        onChange={(e) => setInvoiceDate(e.target.value)} 
+                      <input
+                        type="date"
+                        style={styles.dateInput}
+                        value={invoiceDate}
+                        onChange={(e) => setInvoiceDate(e.target.value)}
                       />
                     </div>
                     <div style={styles.dateField}>
                       <label style={styles.label}>Due Date</label>
-                      <input 
-                        type="date" 
-                        style={styles.dateInput} 
-                        value={dueDate} 
-                        onChange={(e) => setDueDate(e.target.value)} 
+                      <input
+                        type="date"
+                        style={styles.dateInput}
+                        value={dueDate}
+                        onChange={(e) => setDueDate(e.target.value)}
                         min={invoiceDate}
                       />
                     </div>
@@ -2001,34 +1891,34 @@ const InvoicePage = () => {
                   {/* Product Search */}
                   <div ref={searchRef} style={styles.searchWrapper}>
                     <div style={styles.searchContainer}>
-                      <input 
-                        style={styles.searchInput} 
-                        placeholder="Search product by name, model or SKU... (min 2 characters)" 
-                        value={search} 
-                        onChange={(e) => setSearch(e.target.value)} 
+                      <input
+                        style={styles.searchInput}
+                        placeholder="Search product by name, model or SKU... (min 2 characters)"
+                        value={search}
+                        onChange={(e) => setSearch(e.target.value)}
                       />
                       {searchLoading && <span style={styles.loadingText}>Searching...</span>}
                     </div>
-                    
+
                     {searchError && (
                       <div style={styles.searchError}>
                         {searchError}
                       </div>
                     )}
-                    
+
                     {products.length > 0 && (
                       <div style={styles.dropdown}>
                         {products.map((p) => (
                           <div key={p.id} style={styles.dropdownItem} onClick={() => addProduct(p)}>
                             <div style={styles.productInfo}>
-                              <strong>{p.name}</strong> 
+                              <strong>{p.name}</strong>
                               {p.model && <span style={styles.productModel}>({p.model})</span>}
                               {p.type && <span style={styles.productType}> - {p.type}</span>}
                             </div>
                             <div style={styles.productPrice}>
-                              ₹{p.sellPrice || p.price || 0} 
+                              ₹{p.sellPrice || p.price || 0}
                               {p.quantity !== undefined && (
-                                <span style={{...styles.stockInfo, color: p.quantity < 5 ? '#ef4444' : '#94a3b8'}}>
+                                <span style={{ ...styles.stockInfo, color: p.quantity < 5 ? '#ef4444' : '#94a3b8' }}>
                                   Stock: {p.quantity}
                                 </span>
                               )}
@@ -2065,20 +1955,20 @@ const InvoicePage = () => {
                               <td style={styles.td}>{item.hsnCode || "-"}</td>
                               <td style={styles.td}>₹{safeNumber(item.price).toFixed(2)}</td>
                               <td style={styles.td}>
-                                <input 
-                                  type="number" 
-                                  style={styles.qtyInput} 
-                                  value={item.quantity} 
+                                <input
+                                  type="number"
+                                  style={styles.qtyInput}
+                                  value={item.quantity}
                                   min="1"
-                                  onChange={(e) => changeQty(index, parseInt(e.target.value) || 1)} 
+                                  onChange={(e) => changeQty(index, parseInt(e.target.value) || 1)}
                                 />
                               </td>
                               <td style={styles.td}>
-                                <input 
-                                  type="text" 
-                                  style={{...styles.qtyInput, width: '55px', textAlign: 'center'}} 
-                                  value={item.unit || 'nos'} 
-                                  onChange={(e) => changeUnit(index, e.target.value)} 
+                                <input
+                                  type="text"
+                                  style={{ ...styles.qtyInput, width: '55px', textAlign: 'center' }}
+                                  value={item.unit || 'nos'}
+                                  onChange={(e) => changeUnit(index, e.target.value)}
                                   placeholder="nos"
                                 />
                               </td>
@@ -2125,7 +2015,7 @@ const InvoicePage = () => {
                       <div style={styles.bankCardGrid}>
                         <div style={styles.formField}>
                           <label style={styles.label}>Payment Method</label>
-                          <select 
+                          <select
                             style={styles.select}
                             value={paymentMethod}
                             onChange={(e) => setPaymentMethod(e.target.value)}
@@ -2138,10 +2028,10 @@ const InvoicePage = () => {
                             <option value="online">Online</option>
                           </select>
                         </div>
-                        
+
                         <div style={styles.formField}>
                           <label style={styles.label}>Payment Status</label>
-                          <select 
+                          <select
                             style={styles.select}
                             value={paymentStatus}
                             onChange={(e) => setPaymentStatus(e.target.value)}
@@ -2154,30 +2044,30 @@ const InvoicePage = () => {
 
                         <div style={styles.formField}>
                           <label style={styles.label}>Account Name</label>
-                          <input 
-                            style={styles.input} 
-                            value={accountName} 
-                            onChange={(e) => setAccountName(e.target.value)} 
+                          <input
+                            style={styles.input}
+                            value={accountName}
+                            onChange={(e) => setAccountName(e.target.value)}
                             placeholder="PowerQ Max Engineering Pte Ltd"
                           />
                         </div>
 
                         <div style={styles.formField}>
                           <label style={styles.label}>Account Number</label>
-                          <input 
-                            style={styles.input} 
-                            value={accountNo} 
-                            onChange={(e) => setAccountNo(e.target.value)} 
+                          <input
+                            style={styles.input}
+                            value={accountNo}
+                            onChange={(e) => setAccountNo(e.target.value)}
                             placeholder="Enter bank account number"
                           />
                         </div>
 
                         <div style={styles.formField}>
                           <label style={styles.label}>PayNow (UEN)</label>
-                          <input 
-                            style={styles.input} 
-                            value={paynowUen} 
-                            onChange={(e) => setPaynowUen(e.target.value)} 
+                          <input
+                            style={styles.input}
+                            value={paynowUen}
+                            onChange={(e) => setPaynowUen(e.target.value)}
                             placeholder="202649167W"
                           />
                         </div>
@@ -2193,50 +2083,50 @@ const InvoicePage = () => {
                       <div style={styles.bankCardGrid}>
                         <div style={{ ...styles.formField, gridColumn: 'span 2' }}>
                           <label style={styles.label}>Bank Name</label>
-                          <input 
-                            style={styles.input} 
-                            value={bankName} 
-                            onChange={(e) => setBankName(e.target.value)} 
+                          <input
+                            style={styles.input}
+                            value={bankName}
+                            onChange={(e) => setBankName(e.target.value)}
                             placeholder="Oversea-Chinese Banking Corporation Limited Singapore"
                           />
                         </div>
 
                         <div style={styles.formField}>
                           <label style={styles.label}>OCBC Bank Code</label>
-                          <input 
-                            style={styles.input} 
-                            value={bankCode} 
-                            onChange={(e) => setBankCode(e.target.value)} 
+                          <input
+                            style={styles.input}
+                            value={bankCode}
+                            onChange={(e) => setBankCode(e.target.value)}
                             placeholder="7339"
                           />
                         </div>
 
                         <div style={styles.formField}>
                           <label style={styles.label}>OCBC Branch Code</label>
-                          <input 
-                            style={styles.input} 
-                            value={branchCode} 
-                            onChange={(e) => setBranchCode(e.target.value)} 
+                          <input
+                            style={styles.input}
+                            value={branchCode}
+                            onChange={(e) => setBranchCode(e.target.value)}
                             placeholder="First 3 digits of your account number"
                           />
                         </div>
 
                         <div style={styles.formField}>
                           <label style={styles.label}>SWIFT / BIC Code</label>
-                          <input 
-                            style={styles.input} 
-                            value={swiftCode} 
-                            onChange={(e) => setSwiftCode(e.target.value)} 
+                          <input
+                            style={styles.input}
+                            value={swiftCode}
+                            onChange={(e) => setSwiftCode(e.target.value)}
                             placeholder="OCBCSGSG"
                           />
                         </div>
 
                         <div style={{ ...styles.formField, gridColumn: 'span 2' }}>
                           <label style={styles.label}>OCBC Bank Address</label>
-                          <textarea 
-                            style={{ ...styles.input, minHeight: '60px', resize: 'vertical' }} 
-                            value={bankAddress} 
-                            onChange={(e) => setBankAddress(e.target.value)} 
+                          <textarea
+                            style={{ ...styles.input, minHeight: '60px', resize: 'vertical' }}
+                            value={bankAddress}
+                            onChange={(e) => setBankAddress(e.target.value)}
                             placeholder="OCBC Bank, 65 Chulia Street, OCBC Centre, Singapore 049513"
                             rows={3}
                           />
@@ -2253,20 +2143,20 @@ const InvoicePage = () => {
                       <div style={styles.bankCardGrid}>
                         <div style={styles.formField}>
                           <label style={styles.label}>Intermediary Bank</label>
-                          <input 
-                            style={styles.input} 
-                            value={intermediaryBank} 
-                            onChange={(e) => setIntermediaryBank(e.target.value)} 
+                          <input
+                            style={styles.input}
+                            value={intermediaryBank}
+                            onChange={(e) => setIntermediaryBank(e.target.value)}
                             placeholder="JP Morgan Chase Bank, New York, USA (for Telegraphic Transfer in USD)"
                           />
                         </div>
 
                         <div style={styles.formField}>
                           <label style={styles.label}>Intermediary SWIFT BIC Code</label>
-                          <input 
-                            style={styles.input} 
-                            value={intermediarySwiftCode} 
-                            onChange={(e) => setIntermediarySwiftCode(e.target.value)} 
+                          <input
+                            style={styles.input}
+                            value={intermediarySwiftCode}
+                            onChange={(e) => setIntermediarySwiftCode(e.target.value)}
                             placeholder="CHASUS33"
                           />
                         </div>
@@ -2301,14 +2191,14 @@ const InvoicePage = () => {
                   {items.length > 0 && (
                     <div style={styles.summarySection}>
                       <h4 style={styles.summaryTitle}>Summary</h4>
-                      
+
                       <div style={styles.summaryRow}>
                         <span>Subtotal:</span>
                         <span>₹{subtotal.toFixed(2)}</span>
                       </div>
-                      
+
                       <div style={styles.discountRow}>
-                        <select 
+                        <select
                           style={styles.discountTypeSelect}
                           value={discountType}
                           onChange={(e) => {
@@ -2319,15 +2209,15 @@ const InvoicePage = () => {
                           <option value="fixed">Fixed (₹)</option>
                           <option value="percentage">Percentage (%)</option>
                         </select>
-                        <input 
-                          type="number" 
+                        <input
+                          type="number"
                           style={styles.discountInput}
                           placeholder={discountType === "fixed" ? "Discount amount" : "Discount %"}
-                          value={discount} 
+                          value={discount}
                           min="0"
                           max={discountType === "percentage" ? "100" : subtotal}
                           step={discountType === "fixed" ? "1" : "0.1"}
-                          onChange={(e) => setDiscount(parseFloat(e.target.value) || 0)} 
+                          onChange={(e) => setDiscount(parseFloat(e.target.value) || 0)}
                         />
                       </div>
 
@@ -2378,7 +2268,7 @@ const InvoicePage = () => {
                   {/* Notes */}
                   <div style={styles.notesSection}>
                     <label style={styles.label}>Notes / Terms & Conditions:</label>
-                    <textarea 
+                    <textarea
                       style={styles.notesInput}
                       rows="3"
                       value={notes}
@@ -2393,16 +2283,16 @@ const InvoicePage = () => {
             {/* Modal Footer */}
             <div style={styles.modalFooter}>
               {modalStep > 1 && (
-                <button 
+                <button
                   style={styles.backButton}
                   onClick={handleBackStep}
                 >
                   Back
                 </button>
               )}
-              
+
               {modalStep < 3 ? (
-                <button 
+                <button
                   style={styles.nextButton}
                   onClick={handleNextStep}
                   disabled={modalStep === 2 && items.length === 0}
@@ -2410,7 +2300,7 @@ const InvoicePage = () => {
                   Next
                 </button>
               ) : (
-                <button 
+                <button
                   style={styles.saveButton}
                   onClick={saveInvoice}
                   disabled={loading || items.length === 0}

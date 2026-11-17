@@ -40,7 +40,9 @@ def get_delivery_orders():
                     DeliveryOrder.customer_phone.ilike(f'%{search}%'),
                     DeliveryOrder.your_po_no.ilike(f'%{search}%'),
                     DeliveryOrder.invoice_no.ilike(f'%{search}%'),
-                    DeliveryOrder.quotation_no.ilike(f'%{search}%')
+                    DeliveryOrder.quotation_no.ilike(f'%{search}%'),
+                    DeliveryOrder.notes.ilike(f'%{search}%'),
+                    DeliveryOrder.remarks.ilike(f'%{search}%')
                 )
             )
 
@@ -195,7 +197,8 @@ def create_delivery_order():
             status=(data.get('status') or 'pending').strip().lower(),
             prepared_by=(data.get('preparedBy') or data.get('prepared_by') or '').strip(),
             delivered_by=(data.get('deliveredBy') or data.get('delivered_by') or '').strip(),
-            notes=(data.get('notes') or '').strip()
+            notes=(data.get('remarks') or data.get('clientRemarks') or data.get('notes') or '').strip(),
+            remarks=(data.get('remarks') or data.get('clientRemarks') or data.get('notes') or '').strip()
         )
 
         db.session.add(do)
@@ -302,8 +305,10 @@ def update_delivery_order(id):
             do.delivered_by = (data.get('deliveredBy') or data.get('delivered_by', '')).strip()
         if 'receivedBy' in data or 'received_by' in data:
             do.received_by = (data.get('receivedBy') or data.get('received_by', '')).strip()
-        if 'notes' in data:
-            do.notes = (data.get('notes') or '').strip()
+        if 'remarks' in data or 'clientRemarks' in data or 'notes' in data:
+            rem_val = (data.get('remarks') or data.get('clientRemarks') or data.get('notes') or '').strip()
+            do.remarks = rem_val
+            do.notes = rem_val
 
         # Update items if provided
         if 'items' in data:

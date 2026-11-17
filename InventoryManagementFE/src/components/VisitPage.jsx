@@ -960,8 +960,9 @@ const VisitBillPage = () => {
               border-radius: 3px;
               font-size: 10px;
               font-weight: bold;
-              background: ${processedBill.customerType === 'internal' ? '#cce5ff' : '#fff3cd'};
-              color: ${processedBill.customerType === 'internal' ? '#004085' : '#856404'};
+              background: ${processedBill.customerType === 'internal' ? '#cce5ff' : '#ffffff'};
+              color: ${processedBill.customerType === 'internal' ? '#004085' : '#334155'};
+              border: ${processedBill.customerType === 'internal' ? 'none' : '1px solid #cbd5e1'};
             }
             .items { 
               margin: 15px 0; 

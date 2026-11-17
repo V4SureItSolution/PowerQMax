@@ -5,7 +5,7 @@ import { saveAs } from 'file-saver';
 import jsPDF from 'jspdf';
 import 'jspdf-autotable';
 import { POWERQ_LOGO_BASE64, BCA_LOGO_BASE64 } from "../assets/invoiceLogos";
-import { COMPANY_STAMP_CSS, renderCompanyStampHeading, renderCompanyStamp, renderDocumentFooterHtml, DOC_PRINT_SCRIPT } from "../assets/companyStampHelper";
+import { COMPANY_STAMP_CSS, renderCompanyStampHeading, renderCompanyStamp, renderDocumentFooterHtml, DOC_PRINT_SCRIPT, printDocumentHtml } from "../assets/companyStampHelper";
 
 const QuotationPage = () => {
   // Create axios instance with credentials
@@ -681,12 +681,6 @@ const QuotationPage = () => {
 
   // Function to print quotation
   const handlePrintQuotation = (quotation) => {
-    const printWindow = window.open('', '_blank');
-    if (!printWindow) {
-      alert('Please allow pop-ups to print the quotation');
-      return;
-    }
-
     const formatDisplayDate = (dateString) => {
       if (!dateString) return '';
       try {
@@ -745,7 +739,7 @@ const QuotationPage = () => {
       <html lang="en">
       <head>
         <meta charset="UTF-8">
-        <title>Quotation ${quotation.quotationNumber || quotation.quotation_number || 'PQM-QT-0001'}</title>
+        <title>PowerQmax_Quotation</title>
         <style>
           * {
             box-sizing: border-box;
@@ -754,12 +748,14 @@ const QuotationPage = () => {
           }
           @page {
             size: A4 portrait;
-            margin: 8mm 12mm 8mm 12mm;
+            margin: 0;
           }
           body {
             font-family: Arial, Helvetica, sans-serif;
+            position: relative;
             margin: 0;
-            padding: 10px 20px;
+            padding: 8mm 12mm 14mm 12mm !important;
+            box-sizing: border-box;
             color: #000;
             background: #fff;
             font-size: 11px;
@@ -767,17 +763,18 @@ const QuotationPage = () => {
           }
           .invoice-container {
             width: 100%;
-            max-width: 750px;
+            max-width: 780px;
             margin: 0 auto;
           }
           /* Header */
           .header-table {
             width: 100%;
             border-collapse: collapse;
-            margin-bottom: 2px;
+            table-layout: fixed;
+            margin-bottom: 4px;
           }
           .header-left {
-            width: 130px;
+            width: 125px;
             vertical-align: middle;
             text-align: left;
           }
@@ -789,35 +786,42 @@ const QuotationPage = () => {
           .header-center {
             text-align: center;
             vertical-align: middle;
-            padding: 0 10px;
-          }
-          .company-name {
-            color: #0b2f6b;
-            font-weight: 800;
-            font-size: 13pt;
-            letter-spacing: 0.5px;
-            margin-bottom: 2px;
-          }
-          .company-tags {
-            color: #2575fc;
-            font-size: 7.5pt;
-            font-weight: bold;
-            margin-bottom: 2px;
-          }
-          .company-info {
-            color: #555555;
-            font-size: 7.5pt;
-            line-height: 1.35;
+            padding: 0 4px;
           }
           .header-right {
-            width: 110px;
+            width: 125px;
             vertical-align: middle;
             text-align: right;
           }
           .header-right img {
-            width: 90px;
+            width: 68px;
             height: auto;
             display: inline-block;
+          }
+          .company-name {
+            color: #0b2f6b;
+            font-size: 13.5pt;
+            font-weight: 800;
+            letter-spacing: 0.3px;
+            margin-bottom: 2px;
+            text-transform: uppercase;
+          }
+          .company-tags {
+            color: #0284c7;
+            font-size: 8.5pt;
+            font-weight: 600;
+            margin-bottom: 3px;
+          }
+          .company-tags span {
+            margin: 0 1px;
+          }
+          .company-info {
+            color: #555;
+            font-size: 8pt;
+            line-height: 1.35;
+          }
+          .company-info strong {
+            color: #333;
           }
           /* Divider */
           .divider-container {
@@ -878,7 +882,7 @@ const QuotationPage = () => {
             white-space: nowrap;
           }
           .meta-val {
-            background-color: #fff9db !important;
+            background-color: #ffffff !important;
             font-size: 8.5pt;
             padding: 2px 6px;
             color: #000;
@@ -916,24 +920,24 @@ const QuotationPage = () => {
           .col-desc {
             width: 46%;
             text-align: left;
-            background-color: #fff9db !important;
+            background-color: #ffffff !important;
             white-space: pre-wrap;
             word-break: break-word;
           }
           .col-qty {
             width: 7%;
             text-align: center;
-            background-color: #fff9db !important;
+            background-color: #ffffff !important;
           }
           .col-unit {
             width: 7%;
             text-align: center;
-            background-color: #fff9db !important;
+            background-color: #ffffff !important;
           }
           .col-price {
             width: 17%;
             text-align: right;
-            background-color: #fff9db !important;
+            background-color: #ffffff !important;
           }
           .col-amount {
             width: 17%;
@@ -984,9 +988,9 @@ const QuotationPage = () => {
           /* Terms */
           .section-heading {
             color: #0b2f6b;
-            font-size: 9pt;
+            font-size: 8.5pt;
             font-weight: bold;
-            margin-top: 14px;
+            margin-top: 12px;
             margin-bottom: 4px;
             text-transform: uppercase;
           }
@@ -994,11 +998,12 @@ const QuotationPage = () => {
             margin: 2px 0 0 0;
             padding-left: 14px;
             font-size: 7.5pt;
-            line-height: 1.35;
+            line-height: 1.4;
             color: #000;
           }
           .terms-ol li {
-            margin-bottom: 2px;
+            margin-bottom: 2.5px;
+            padding-left: 2px;
           }
           /* Signatures */
           .signatures-container {
@@ -1131,15 +1136,11 @@ const QuotationPage = () => {
           <!-- Terms & Conditions -->
           <div class="section-heading">TERMS &amp; CONDITIONS</div>
           <ol class="terms-ol">
-            <li>This quotation is valid for 30 days from the date above.</li>
-            <li>All prices are in Singapore Dollars (SGD). PowerQ Max Engineering Pte Ltd is not GST-registered; no GST is charged.</li>
-            <li>Payment shall be made upon completion of works, or according to the payment terms agreed in writing before work commences.</li>
-            <li>Late payment may be subject to additional charges.</li>
-            <li>Any work or materials not stated in this quotation are excluded. Additional or variation works will be charged separately.</li>
-            <li>Works carried out after office hours, on weekends or on public holidays will be charged separately.</li>
-            <li>Completion dates depend on site readiness, access and material availability.</li>
-            <li>Warranty is as agreed in writing and excludes misuse, power surges, acts of nature and alterations by third parties.</li>
-            <li>Acceptance of this quotation, by signature or by purchase order, means agreement to these terms.</li>
+            <li>This quotation is valid for 30 days. All prices are in SGD; PowerQ Max Engineering Pte Ltd is not GST-registered, so no GST is charged.</li>
+            <li>Payment is due on completion of works, or as agreed in writing before work starts. Late payment may incur additional charges.</li>
+            <li>Work or materials not stated here are excluded. Variation works, works after office hours or on weekends and public holidays, and any work at height above 3.5m (including scaffolding or lifting equipment) will be charged separately.</li>
+            <li>Completion dates depend on site readiness, access and material availability. Warranty is as agreed in writing and excludes misuse, power surges, acts of nature and third-party alterations.</li>
+            <li>Acceptance of this quotation, by signature or purchase order, means agreement to these terms.</li>
           </ol>
 
           <!-- Signatures -->
@@ -1149,7 +1150,6 @@ const QuotationPage = () => {
               <div class="sig-space">
                 ${renderCompanyStamp()}
               </div>
-              <div class="sig-line"></div>
               <div class="sig-legend">This is a computer-generated document. No signature is required.</div>
             </div>
             <div class="sig-block">
@@ -1168,9 +1168,7 @@ const QuotationPage = () => {
       </html>
     `;
 
-    printWindow.document.open();
-    printWindow.document.write(printContent);
-    printWindow.document.close();
+    printDocumentHtml(printContent, "PowerQmax_Quotation");
   };
 
   const gstDetails = calculateGST();

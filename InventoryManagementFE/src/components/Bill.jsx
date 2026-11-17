@@ -1566,8 +1566,9 @@ const Bill = () => {
             }
             
             .external-badge {
-              background: #fff3cd;
-              color: #856404;
+              background: #ffffff;
+              color: #334155;
+              border: 1px solid #cbd5e1;
             }
             
             .vehicle-section {
@@ -2032,8 +2033,9 @@ const Bill = () => {
                 }
                 
                 .external-badge {
-                  background: #fff3cd !important;
-                  color: #856404 !important;
+                  background: #ffffff !important;
+                  color: #334155 !important;
+                  border: 1px solid #cbd5e1 !important;
                 }
                 
                 .vehicle-section {

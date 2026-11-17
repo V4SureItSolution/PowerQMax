@@ -8,27 +8,29 @@ import { COMPANY_STAMP_BASE64 } from "./invoiceLogos";
 export const DOC_FOOTER_CSS = `
   @page {
     size: A4 portrait;
-    margin: 8mm 12mm 12mm 12mm;
+    margin: 0;
   }
 
   body {
     position: relative;
-    padding-bottom: 30px !important;
+    margin: 0;
+    padding: 8mm 12mm 14mm 12mm !important;
+    box-sizing: border-box;
   }
 
   /* Document Footer - Fixed at bottom of every printed page */
   .doc-footer {
     position: fixed;
-    bottom: 0;
+    bottom: 4mm;
     left: 0;
     right: 0;
     width: 100%;
-    max-width: 800px;
+    max-width: 780px;
     margin: 0 auto;
     text-align: center;
     background: transparent;
     padding-top: 4px;
-    padding-bottom: 6px;
+    padding-bottom: 4px;
     z-index: 9999;
     page-break-inside: avoid;
     -webkit-print-color-adjust: exact !important;
@@ -74,6 +76,22 @@ export const COMPANY_STAMP_CSS = `
     align-items: center;
     justify-content: center;
     text-align: center;
+  }
+  .sig-block:first-child .sig-title {
+    margin-bottom: 3px;
+  }
+  .sig-block:first-child .sig-space {
+    width: 135px;
+    max-width: 100%;
+    height: 66px;
+    margin-bottom: 0;
+  }
+  .sig-box:first-child .sig-space {
+    width: 200px;
+    max-width: 100%;
+  }
+  .sig-block:first-child .sig-legend {
+    margin-top: 2px;
   }
   .company-stamp {
     width: 66px;
@@ -141,7 +159,16 @@ export const DOC_PRINT_SCRIPT = `
         }
       } catch (e) {}
 
+      try {
+        if (document.title && window.parent && window.parent !== window) {
+          window.parent.document.title = document.title;
+        }
+      } catch (e) {}
+
       setTimeout(function() {
+        try {
+          window.focus();
+        } catch (err) {}
         window.print();
       }, 350);
     }
@@ -153,3 +180,112 @@ export const DOC_PRINT_SCRIPT = `
     }
   </script>
 `;
+
+/**
+ * Seamless Document Printer:
+ * Prints documents via an invisible iframe or Blob URL.
+ * Completely eliminates "about:blank" and default browser header/footer URLs.
+ * Sets the document and tab title (e.g. PowerQmax_Invoice, PowerQmax_Quotation, etc.)
+ * so that when saving as PDF, the browser defaults to the specific document name instead of generic "PowerQmax".
+ */
+export const printDocumentHtml = (printContent, documentTitle) => {
+  let docTitle = documentTitle;
+  if (!docTitle && printContent) {
+    const match = printContent.match(/<title>([^<]+)<\/title>/i);
+    if (match && match[1]) {
+      docTitle = match[1].trim();
+    }
+  }
+
+  // Update HTML <title> tag if docTitle is explicitly given and differs from HTML
+  if (docTitle && printContent) {
+    if (/<title>[^<]*<\/title>/i.test(printContent)) {
+      printContent = printContent.replace(/<title>[^<]*<\/title>/i, `<title>${docTitle}</title>`);
+    }
+  }
+
+  // Preserve the original main window title
+  const originalTitle = document.title || "PowerQMax";
+  let titleRestored = false;
+  const restoreTitle = () => {
+    if (titleRestored) return;
+    titleRestored = true;
+    document.title = originalTitle;
+    window.removeEventListener('afterprint', restoreTitle);
+    const existingFrame = document.getElementById('print-clean-iframe');
+    if (existingFrame && existingFrame.contentWindow) {
+      try {
+        existingFrame.contentWindow.removeEventListener('afterprint', restoreTitle);
+      } catch (e) {}
+    }
+  };
+
+  if (docTitle) {
+    document.title = docTitle;
+    window.addEventListener('afterprint', restoreTitle);
+    // Safety fallback: restore after 60 seconds if afterprint doesn't fire
+    setTimeout(restoreTitle, 60000);
+  }
+
+  try {
+    let printFrame = document.getElementById('print-clean-iframe');
+    if (printFrame) {
+      printFrame.parentNode.removeChild(printFrame);
+    }
+    printFrame = document.createElement('iframe');
+    printFrame.id = 'print-clean-iframe';
+    printFrame.style.position = 'fixed';
+    printFrame.style.top = '0';
+    printFrame.style.left = '0';
+    printFrame.style.width = '800px';
+    printFrame.style.height = '1000px';
+    printFrame.style.border = '0';
+    printFrame.style.opacity = '0';
+    printFrame.style.pointerEvents = 'none';
+    printFrame.style.zIndex = '-9999';
+    document.body.appendChild(printFrame);
+
+    if (docTitle && printFrame.contentWindow) {
+      try {
+        printFrame.contentWindow.addEventListener('afterprint', restoreTitle);
+      } catch (e) {}
+    }
+
+    const frameDoc = printFrame.contentWindow.document;
+    frameDoc.open();
+    frameDoc.write(printContent);
+    frameDoc.close();
+
+    if (docTitle) {
+      try {
+        frameDoc.title = docTitle;
+      } catch (e) {}
+    }
+  } catch (err) {
+    try {
+      const blob = new Blob([printContent], { type: 'text/html;charset=utf-8' });
+      const blobUrl = URL.createObjectURL(blob);
+      const printWin = window.open(blobUrl, '_blank');
+      if (printWin && docTitle) {
+        try {
+          printWin.document.title = docTitle;
+        } catch (e) {}
+      }
+      if (!printWin) {
+        alert('Please allow pop-ups to print the document');
+      }
+    } catch (e) {
+      const printWin = window.open('', '_blank');
+      if (printWin) {
+        printWin.document.open();
+        printWin.document.write(printContent);
+        printWin.document.close();
+        if (docTitle) {
+          try {
+            printWin.document.title = docTitle;
+          } catch (e) {}
+        }
+      }
+    }
+  }
+};

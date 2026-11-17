@@ -19,8 +19,8 @@ import {
   FaCalendarAlt,
   FaInfoCircle,
 } from "react-icons/fa";
-import { POWERQ_LOGO_BASE64, BCA_LOGO_BASE64 } from "../assets/invoiceLogos";
-import { COMPANY_STAMP_CSS, renderCompanyStampHeading, renderCompanyStamp, renderDocumentFooterHtml, DOC_PRINT_SCRIPT } from "../assets/companyStampHelper";
+import { POWERQ_LOGO_BASE64, BCA_LOGO_BASE64, COMPANY_STAMP_BASE64 } from "../assets/invoiceLogos";
+import { COMPANY_STAMP_CSS, renderCompanyStampHeading, renderCompanyStamp, renderDocumentFooterHtml, DOC_PRINT_SCRIPT, printDocumentHtml } from "../assets/companyStampHelper";
 
 const FONT_FAMILY =
   "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
@@ -95,6 +95,7 @@ const DeliveryOrderPage = () => {
     preparedBy: "",
     deliveredBy: "",
     notes: "",
+    remarks: "",
   });
 
   const [items, setItems] = useState([
@@ -218,6 +219,7 @@ const DeliveryOrderPage = () => {
       preparedBy: loggedInName,
       deliveredBy: "",
       notes: "",
+      remarks: "",
     });
 
     setItems([
@@ -274,7 +276,8 @@ const DeliveryOrderPage = () => {
       status: doObj.status || "pending",
       preparedBy: doObj.preparedBy || doObj.prepared_by || "",
       deliveredBy: doObj.deliveredBy || doObj.delivered_by || "",
-      notes: doObj.notes || "",
+      notes: doObj.remarks || doObj.notes || "",
+      remarks: doObj.remarks || doObj.notes || "",
     });
 
     if (doObj.items && doObj.items.length > 0) {
@@ -401,6 +404,8 @@ const DeliveryOrderPage = () => {
 
     const payload = {
       ...formData,
+      remarks: (formData.remarks || formData.notes || "").trim(),
+      notes: (formData.notes || formData.remarks || "").trim(),
       deliveryAddress: formData.sameAsCompanyAddress
         ? formData.customerAddress
         : formData.deliveryAddress,
@@ -542,22 +547,16 @@ const DeliveryOrderPage = () => {
       )
       .join("");
 
-    const printWindow = window.open("", "_blank");
-    if (!printWindow) {
-      alert("Please allow pop-ups to print the delivery order");
-      return;
-    }
-
     const printContent = `
       <!DOCTYPE html>
       <html>
       <head>
-        <title>Delivery Order - ${doNumber}</title>
+        <title>PowerQmax_DeliveryPage</title>
         <meta charset="utf-8" />
         <style>
           @page {
             size: A4 portrait;
-            margin: 12mm 15mm;
+            margin: 0;
           }
           * {
             box-sizing: border-box;
@@ -566,15 +565,17 @@ const DeliveryOrderPage = () => {
             print-color-adjust: exact !important;
           }
           body {
+            position: relative;
             margin: 0;
-            padding: 0;
+            padding: 8mm 12mm 14mm 12mm !important;
+            box-sizing: border-box;
             color: #0f172a;
             font-size: 9.5pt;
             line-height: 1.35;
             background: #fff;
           }
           .do-container {
-            max-width: 800px;
+            max-width: 780px;
             margin: 0 auto;
           }
           .header-table {
@@ -648,9 +649,9 @@ const DeliveryOrderPage = () => {
           .doc-title {
             text-align: center;
             color: #0b2f6b;
-            font-size: 16pt;
+            font-size: 15.5pt;
             font-weight: 800;
-            letter-spacing: 2px;
+            letter-spacing: 1.8px;
             margin-bottom: 12px;
             text-transform: uppercase;
           }
@@ -659,24 +660,24 @@ const DeliveryOrderPage = () => {
           .meta-wrapper {
             display: flex;
             justify-content: space-between;
-            margin-bottom: 16px;
-            gap: 15px;
+            margin-bottom: 12px;
+            gap: 12px;
           }
           .meta-box {
             width: 49%;
-            border: 1px solid #94a3b8;
+            border: 1px solid #b6c4d5;
             border-radius: 4px;
-            padding: 8px 10px;
+            padding: 7px 10px;
             background: #f8fafc;
           }
           .meta-title {
             font-weight: 700;
-            font-size: 9pt;
+            font-size: 8.5pt;
             color: #0b2f6b;
             text-transform: uppercase;
             border-bottom: 1px solid #cbd5e1;
-            padding-bottom: 4px;
-            margin-bottom: 6px;
+            padding-bottom: 3px;
+            margin-bottom: 5px;
           }
           .meta-row {
             display: flex;
@@ -697,14 +698,14 @@ const DeliveryOrderPage = () => {
           .items-table {
             width: 100%;
             border-collapse: collapse;
-            margin-bottom: 16px;
+            margin-bottom: 0px;
           }
           .items-table th {
             background: #0b2f6b;
             color: #ffffff;
             font-size: 8.5pt;
             font-weight: 700;
-            padding: 8px 6px;
+            padding: 7px 6px;
             border: 1px solid #0b2f6b;
             text-transform: uppercase;
           }
@@ -716,18 +717,21 @@ const DeliveryOrderPage = () => {
           .total-summary-bar {
             width: 100%;
             border-collapse: collapse;
-            margin-bottom: 16px;
+            margin-top: 6px;
+            margin-bottom: 10px;
           }
           .total-summary-bar td {
-            border: 1px solid #94a3b8;
-            padding: 7px 10px;
-            font-size: 9pt;
+            border: 1px solid #b6c4d5;
+            padding: 6px 10px;
+            font-size: 8.5pt;
           }
           .total-units-label {
             background: #f1f5f9;
             font-weight: 700;
             text-align: right;
             width: 75%;
+            color: #0b2f6b;
+            padding-right: 14px;
           }
           .total-units-val {
             background: #e2e8f0;
@@ -737,58 +741,200 @@ const DeliveryOrderPage = () => {
             width: 25%;
           }
 
-          /* Instructions */
-          .notes-box {
-            border: 1px solid #cbd5e1;
+          /* Work Status & Client Remarks Box */
+          .do-status-box {
+            border: 1px solid #b6c4d5;
             border-radius: 4px;
-            padding: 8px 10px;
-            margin-bottom: 22px;
-            background: #f8fafc;
+            padding: 7px 12px 8px 12px;
+            margin-bottom: 8px;
+            background: #ffffff;
+            page-break-inside: avoid;
+          }
+          .do-status-row {
+            display: flex;
+            align-items: center;
+            font-size: 8.5pt;
+            margin-bottom: 5px;
+          }
+          .do-status-label {
+            font-weight: bold;
+            color: #0b2f6b;
+            margin-right: 18px;
+          }
+          .do-status-option {
+            display: inline-flex;
+            align-items: center;
+            margin-right: 20px;
+            color: #1e293b;
             font-size: 8.5pt;
           }
-          .notes-title {
-            font-weight: 700;
+          .chk-box {
+            display: inline-block;
+            width: 10px;
+            height: 10px;
+            border: 1.2px solid #475569;
+            margin-right: 6px;
+            background: #ffffff;
+            box-sizing: border-box;
+          }
+          .do-remarks-label {
+            font-weight: bold;
             color: #0b2f6b;
-            margin-bottom: 3px;
+            font-size: 8.5pt;
+            margin-top: 3px;
+            margin-bottom: 4px;
+          }
+          .do-remarks-text {
+            font-size: 8pt;
+            color: #0f172a;
+            line-height: 1.4;
+            min-height: 28px;
+            padding: 2px 0;
+            white-space: pre-wrap;
+          }
+          .do-remarks-line {
+            border-bottom: 1px solid #9eb0c7;
+            height: 16px;
+            width: 100%;
           }
 
-          /* Signatures Section */
+          /* Terms & Conditions Box */
+          .do-terms-box {
+            border: 1px solid #b6c4d5;
+            border-radius: 4px;
+            padding: 7px 12px 8px 12px;
+            margin-bottom: 10px;
+            background: #ffffff;
+            page-break-inside: avoid;
+          }
+          .do-terms-heading {
+            font-weight: bold;
+            color: #0b2f6b;
+            font-size: 8.5pt;
+            margin-bottom: 4px;
+          }
+          .do-terms-ol {
+            margin: 2px 0 0 0;
+            padding-left: 14px;
+            font-size: 7.5pt;
+            line-height: 1.35;
+            color: #0f172a;
+          }
+          .do-terms-ol li {
+            margin-bottom: 2px;
+            padding-left: 2px;
+          }
+
+          /* Signatures 2-card layout */
           .signatures-grid {
             display: flex;
             justify-content: space-between;
             gap: 12px;
-            margin-top: 25px;
+            margin-top: 8px;
+            page-break-inside: avoid;
           }
-          .sig-box {
-            width: 32%;
-            border: 1px solid #94a3b8;
+          .sig-card {
+            width: 48.5%;
+            border: 1px solid #b6c4d5;
             border-radius: 4px;
-            padding: 8px;
+            padding: 8px 12px 10px 12px;
+            background: #ffffff;
             display: flex;
             flex-direction: column;
             justify-content: space-between;
-            min-height: 140px;
-            background: #ffffff;
-            position: relative;
+            min-height: 154px;
+            box-sizing: border-box;
           }
-          .sig-header {
-            font-size: 8pt;
+          .sig-card-header {
+            font-size: 8.5pt;
             font-weight: 700;
             color: #0b2f6b;
             text-transform: uppercase;
             text-align: center;
-            border-bottom: 1px dashed #cbd5e1;
-            padding-bottom: 4px;
-            margin-bottom: 8px;
+            letter-spacing: 0.3px;
           }
-          .sig-body {
+          .sig-card-divider {
+            border-bottom: 1px dotted #b6c4d5;
+            margin: 5px 0 8px 0;
+          }
+          .sig-card-body {
             font-size: 8pt;
-            color: #475569;
-            flex: 1;
+            color: #334155;
             display: flex;
             flex-direction: column;
-            justify-content: flex-end;
-            gap: 4px;
+            flex: 1;
+            justify-content: space-between;
+          }
+          .sig-comp-name {
+            font-weight: 700;
+            font-size: 8.5pt;
+            color: #0f172a;
+            margin-bottom: 4px;
+          }
+          .sig-field-row {
+            display: flex;
+            align-items: flex-end;
+            font-size: 8pt;
+            margin-bottom: 5px;
+          }
+          .sig-field-label {
+            width: 80px;
+            font-weight: 600;
+            color: #334155;
+            flex-shrink: 0;
+          }
+          .sig-field-line {
+            width: 175px;
+            border-bottom: 1.2px solid #0f172a;
+            height: 12px;
+          }
+          .sig-field-val {
+            font-weight: 500;
+            color: #0f172a;
+          }
+          .do-stamp-area {
+            width: 100%;
+            height: 62px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 4px auto;
+          }
+          .do-stamp-img {
+            width: 58px;
+            height: 58px;
+            object-fit: contain;
+            mix-blend-mode: multiply;
+            display: block;
+            margin: 0 auto;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+          }
+          .sig-card-line {
+            border-bottom: 1.2px solid #0f172a;
+            width: 100%;
+            margin: 4px 0 3px 0;
+          }
+          .sig-card-sublabel {
+            font-size: 7.5pt;
+            color: #475569;
+            margin-top: 3px;
+            margin-bottom: 2px;
+          }
+          .sig-card-date {
+            font-size: 8pt;
+            color: #334155;
+            margin-top: 2px;
+          }
+          .client-ack-group {
+            width: fit-content;
+            margin: 8px auto 0 auto;
+          }
+          .client-ack-group .sig-field-row {
+            margin-bottom: 6px;
+          }
+          .client-ack-group .sig-field-line {
+            width: 180px;
           }
           ${COMPANY_STAMP_CSS}
           .sig-label {
@@ -828,14 +974,14 @@ const DeliveryOrderPage = () => {
           </div>
 
           <!-- Document Title -->
-          <div class="doc-title">DELIVERY ORDER</div>
+          <div class="doc-title">WORK COMPLETION REPORT</div>
 
           <!-- Metadata -->
           <div class="meta-wrapper">
             <div class="meta-box">
-              <div class="meta-title">Delivery Details &amp; Customer</div>
+              <div class="meta-title">CLIENT &amp; SITE DETAILS</div>
               <div class="meta-row">
-                <span class="meta-label">Customer / To:</span>
+                <span class="meta-label">Client / To:</span>
                 <span class="meta-val"><strong>${
                   doObj.customerName || doObj.customer_name || ""
                 }</strong></span>
@@ -851,7 +997,7 @@ const DeliveryOrderPage = () => {
                 }</span>
               </div>
               <div class="meta-row">
-                <span class="meta-label">Delivery Address:</span>
+                <span class="meta-label">Site Address:</span>
                 <span class="meta-val">${
                   doObj.deliveryAddress ||
                   doObj.delivery_address ||
@@ -863,45 +1009,27 @@ const DeliveryOrderPage = () => {
             </div>
 
             <div class="meta-box">
-              <div class="meta-title">Order References &amp; Transport</div>
+              <div class="meta-title">JOB REFERENCES</div>
               <div class="meta-row">
-                <span class="meta-label">DO Number:</span>
+                <span class="meta-label">Report No.:</span>
                 <span class="meta-val"><strong>${doNumber}</strong></span>
               </div>
               <div class="meta-row">
-                <span class="meta-label">DO Date:</span>
+                <span class="meta-label">Completion Date:</span>
                 <span class="meta-val">${formattedDate}</span>
               </div>
               <div class="meta-row">
                 <span class="meta-label">Your PO No.:</span>
                 <span class="meta-val">${
-                  doObj.yourPoNo || doObj.your_po_no || "-"
+                  doObj.yourPoNo || doObj.your_po_no || doObj.poNumber || doObj.po_number || "-"
                 }</span>
               </div>
               <div class="meta-row">
                 <span class="meta-label">Invoice Ref:</span>
                 <span class="meta-val">${
-                  doObj.invoiceNo || doObj.invoice_no || "-"
+                  doObj.invoiceNo || doObj.invoice_no || doObj.invoiceRef || doObj.invoice_ref || "-"
                 }</span>
               </div>
-              <div class="meta-row">
-                <span class="meta-label">Delivery Mode:</span>
-                <span class="meta-val">${
-                  doObj.deliveryMethod ||
-                  doObj.delivery_method ||
-                  "Company Delivery"
-                }</span>
-              </div>
-              ${
-                doObj.vehicleNo || doObj.vehicle_no
-                  ? `<div class="meta-row">
-                      <span class="meta-label">Vehicle No.:</span>
-                      <span class="meta-val">${
-                        doObj.vehicleNo || doObj.vehicle_no
-                      }</span>
-                    </div>`
-                  : ""
-              }
             </div>
           </div>
 
@@ -909,11 +1037,11 @@ const DeliveryOrderPage = () => {
           <table class="items-table">
             <thead>
               <tr>
-                <th style="width: 6%;">No.</th>
-                <th style="width: 50%;">Description / Model</th>
-                <th style="width: 10%;">Qty</th>
-                <th style="width: 10%;">Unit</th>
-                <th style="width: 24%;">Remarks</th>
+                <th style="width: 7%; text-align: center;">NO.</th>
+                <th style="width: 53%; text-align: left; padding-left: 8px;">DESCRIPTION OF WORKS</th>
+                <th style="width: 10%; text-align: center;">QTY</th>
+                <th style="width: 10%; text-align: center;">UNIT</th>
+                <th style="width: 20%; text-align: left; padding-left: 8px;">REMARKS</th>
               </tr>
             </thead>
             <tbody>
@@ -924,7 +1052,7 @@ const DeliveryOrderPage = () => {
           <!-- Total Units -->
           <table class="total-summary-bar">
             <tr>
-              <td class="total-units-label">TOTAL DELIVERED QUANTITY:</td>
+              <td class="total-units-label">TOTAL QUANTITY:</td>
               <td class="total-units-val">${
                 doObj.totalQuantity ||
                 doObj.total_quantity ||
@@ -936,64 +1064,78 @@ const DeliveryOrderPage = () => {
             </tr>
           </table>
 
-          <!-- Instructions / Notes -->
-          <div class="notes-box">
-            <div class="notes-title">Instructions &amp; Acknowledgement:</div>
-            <div>${
-              doObj.notes ||
-              "Please check all items upon receipt. Any discrepancies must be reported within 24 hours of delivery."
-            }</div>
+          <!-- Work Status & Client Remarks -->
+          <div class="do-status-box">
+            <div class="do-status-row">
+              <span class="do-status-label">Work Status:</span>
+              <span class="do-status-option"><span class="chk-box"></span>Completed</span>
+              <span class="do-status-option"><span class="chk-box"></span>Partially Completed</span>
+              <span class="do-status-option"><span class="chk-box"></span>Follow-up Required</span>
+            </div>
+            <div class="do-remarks-label">Client Remarks:</div>
+            ${(doObj.remarks || doObj.notes || doObj.clientRemarks) ? `
+              <div class="do-remarks-text">${String(doObj.remarks || doObj.notes || doObj.clientRemarks).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br/>')}</div>
+            ` : `
+              <div class="do-remarks-line"></div>
+              <div class="do-remarks-line"></div>
+            `}
           </div>
 
-          <!-- Signatures (Legal POD 3 boxes) -->
+          <!-- Terms & Conditions -->
+          <div class="do-terms-box">
+            <div class="do-terms-heading">Terms &amp; Conditions</div>
+            <ol class="do-terms-ol">
+              <li>Defects must be notified in writing within 3 working days, failing which the works are deemed accepted.</li>
+              <li>Warranty as per quotation, excluding misuse and wear and tear. Variation works are charged separately.</li>
+              <li>Upon signing, the works are handed over to the client. This signed report supports our invoice and payment claims.</li>
+            </ol>
+          </div>
+
+          <!-- Signatures (2 boxes matching uploaded image) -->
           <div class="signatures-grid">
-            <div class="sig-box">
-              <div class="sig-header">Issued By / Prepared By</div>
-              <div class="sig-body">
-                ${renderCompanyStampHeading("For PowerQ Max Engineering Pte Ltd")}
-                <div style="font-size: 8pt; color: #475569; margin-bottom: 2px;">Name: ${
-                  doObj.preparedBy || doObj.prepared_by || "Authorized Staff"
-                }</div>
-                <div class="sig-space">
-                  ${renderCompanyStamp()}
+            <div class="sig-card">
+              <div class="sig-card-header">ISSUED BY / PREPARED BY</div>
+              <div class="sig-card-divider"></div>
+              <div class="sig-card-body">
+                <div>
+                  <div class="sig-comp-name">For PowerQ Max Engineering Pte Ltd</div>
+                  <div class="do-stamp-area">
+                    <img src="${COMPANY_STAMP_BASE64}" alt="PowerQ Max Stamp" class="do-stamp-img" />
+                  </div>
                 </div>
-                <div class="sig-line"></div>
-                <div class="sig-label">This is a computer-generated document. No signature is required.</div>
-                <div>Date: ${formattedDate}</div>
+                <div>
+                  <div class="sig-card-sublabel">This is a computer-generated document. No signature is required.</div>
+                  <div class="sig-card-date">Date: ${formattedDate}</div>
+                </div>
               </div>
             </div>
 
-            <div class="sig-box">
-              <div class="sig-header">Delivered By</div>
-              <div class="sig-body">
-                <div style="font-size: 8.5pt; font-weight: bold; color: #000; margin-bottom: 8px;">Delivery Personnel</div>
-                <div style="font-size: 8pt; color: #475569;">Driver: ${
-                  doObj.driverName ||
-                  doObj.driver_name ||
-                  doObj.deliveredBy ||
-                  doObj.delivered_by ||
-                  "Delivery Team"
-                }</div>
-                <div style="font-size: 8pt; color: #475569; margin-bottom: 2px;">Vehicle: ${doObj.vehicleNo || doObj.vehicle_no || "-"}</div>
-                <div class="sig-space"></div>
-                <div class="sig-line"></div>
-                <div class="sig-label">Driver Signature</div>
-                <div>Date: ___________</div>
-              </div>
-            </div>
-
-            <div class="sig-box">
-              <div class="sig-header">Received in Good Condition</div>
-              <div class="sig-body">
-                <div style="font-size: 8.5pt; font-weight: bold; color: #000; margin-bottom: 8px;">Customer / Recipient</div>
-                <div style="font-size: 8pt; color: #475569;">Received By: ${
-                  doObj.receivedBy || doObj.received_by || "_________________"
-                }</div>
-                <div style="font-size: 8pt; color: #475569; margin-bottom: 2px;">NRIC / IC: _________________</div>
-                <div class="sig-space"></div>
-                <div class="sig-line"></div>
-                <div class="sig-label">Receiver Signature &amp; Company Stamp</div>
-                <div>Date &amp; Time: _______________</div>
+            <div class="sig-card">
+              <div class="sig-card-header">CLIENT ACKNOWLEDGEMENT</div>
+              <div class="sig-card-divider"></div>
+              <div class="sig-card-body">
+                <div class="client-ack-group">
+                  <div class="sig-field-row">
+                    <span class="sig-field-label">Name:</span>
+                    <span class="sig-field-line"></span>
+                  </div>
+                  <div class="sig-field-row">
+                    <span class="sig-field-label">Designation:</span>
+                    <span class="sig-field-line"></span>
+                  </div>
+                  <div class="sig-field-row">
+                    <span class="sig-field-label">Company:</span>
+                    <span class="sig-field-line"></span>
+                  </div>
+                </div>
+                <div>
+                  <div class="sig-card-line"></div>
+                  <div class="sig-card-sublabel">Client Signature &amp; Company Stamp</div>
+                  <div class="sig-field-row" style="margin-top: 3px; margin-bottom: 0;">
+                    <span style="font-size: 8pt; color: #334155; margin-right: 4px; font-weight: 500;">Date &amp; Time:</span>
+                    <span style="display: inline-block; border-bottom: 1.2px solid #0f172a; width: 140px; height: 12px;"></span>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
@@ -1006,9 +1148,7 @@ const DeliveryOrderPage = () => {
       </html>
     `;
 
-    printWindow.document.open();
-    printWindow.document.write(printContent);
-    printWindow.document.close();
+    printDocumentHtml(printContent, "PowerQmax_DeliveryPage");
   };
 
   // Styles sharing identical system font with the rest of PowerQMax
@@ -2383,20 +2523,28 @@ const DeliveryOrderPage = () => {
                   </div>
                 </div>
 
-                {/* 5. SPECIAL INSTRUCTIONS / NOTES */}
+                {/* 5. REMARKS & SPECIAL INSTRUCTIONS */}
                 <div style={{ ...styles.sectionCard, marginBottom: 0 }}>
                   <div style={styles.sectionCardHeader}>
-                    <FaInfoCircle /> Special Delivery Instructions / Notes
+                    <FaInfoCircle /> Remarks / Client Remarks
                   </div>
+                  <label style={{ ...styles.label, marginBottom: "6px" }}>
+                    Remarks (Printed under &quot;Client Remarks&quot; on the Delivery Order):
+                  </label>
                   <textarea
                     rows="2"
                     style={{ ...styles.input, resize: "vertical" }}
-                    placeholder="e.g. Please call site rep 30 minutes before arrival. Handle fragile panels with care."
-                    value={formData.notes}
-                    onChange={(e) =>
-                      setFormData({ ...formData, notes: e.target.value })
-                    }
-                  />
+                    placeholder="Enter any remarks or client remarks (e.g. Work completed satisfactorily, site inspection passed, etc.)"
+                    value={formData.remarks || formData.notes || ""}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setFormData((prev) => ({
+                        ...prev,
+                        remarks: val,
+                        notes: val,
+                      }));
+                    }}
+                  ></textarea>
                 </div>
               </div>
 
@@ -2634,6 +2782,34 @@ const DeliveryOrderPage = () => {
                   ))}
                 </tbody>
               </table>
+
+              {(selectedDO.remarks || selectedDO.notes) && (
+                <div
+                  style={{
+                    background: "#0f172a",
+                    border: "1px solid #334155",
+                    borderRadius: "8px",
+                    padding: "10px 14px",
+                    marginBottom: "16px",
+                    fontSize: "12.5px",
+                  }}
+                >
+                  <div
+                    style={{
+                      fontSize: "11px",
+                      color: "#38bdf8",
+                      fontWeight: "700",
+                      textTransform: "uppercase",
+                      marginBottom: "4px",
+                    }}
+                  >
+                    Remarks / Client Remarks
+                  </div>
+                  <div style={{ color: "#e2e8f0", whiteSpace: "pre-wrap" }}>
+                    {selectedDO.remarks || selectedDO.notes}
+                  </div>
+                </div>
+              )}
 
               {selectedDO.receivedBy && (
                 <div

@@ -20,13 +20,13 @@ import {
   FaMapMarkerAlt
 } from "react-icons/fa";
 import { POWERQ_LOGO_BASE64, BCA_LOGO_BASE64 } from "../assets/invoiceLogos";
-import { COMPANY_STAMP_CSS, renderCompanyStampHeading, renderCompanyStamp, renderDocumentFooterHtml, DOC_PRINT_SCRIPT } from "../assets/companyStampHelper";
+import { COMPANY_STAMP_CSS, renderCompanyStampHeading, renderCompanyStamp, renderDocumentFooterHtml, DOC_PRINT_SCRIPT, printDocumentHtml } from "../assets/companyStampHelper";
 
-const DEFAULT_TERMS = `1. Please quote this PO number on all delivery orders and invoices.
-2. Goods must match the specifications and quantities stated. PowerQ Max Engineering Pte Ltd may reject any goods that do not.
-3. Deliver to the address and on the date stated. Please inform us immediately of any delay.
-4. The prices stated are fixed unless agreed otherwise in writing.
-5. Payment will be made within 30 days of receiving a correct invoice with a signed delivery order.`;
+const DEFAULT_TERMS = `1. Prices are fixed in SGD, including delivery to site. Supply of goods or start of work constitutes acceptance of this Purchase Order.
+2. Goods and services must comply with this PO. Defective or non-conforming items will be rejected and returned at the supplier's cost.
+3. Delivery or completion must be on the agreed date. PowerQ Max reserves the right to cancel, without charge, for unnotified delay.
+4. Payment within 30 days of a valid invoice quoting this PO number, supported by a signed delivery order or work completion report.
+5. Supplier shall comply with all WSH/MOM site safety rules, insure its own workers, and warrant all items for a minimum of 12 months.`;
 
 const DEFAULT_DELIVER_TO = `PowerQ Max Engineering Pte Ltd
 10 Jalan Besar, #15-02, Sim Lim Tower, Singapore 208787`;
@@ -254,21 +254,21 @@ const PurchaseOrder = () => {
       notes: po.notes || "",
       items: (po.items && po.items.length > 0)
         ? po.items.map((item) => ({
-            productId: item.product_id || item.productId || null,
-            description: item.description || "",
-            quantity: item.quantity || 1,
-            unit: item.unit || "nos",
-            unitPrice: item.unit_price || item.unitPrice || 0
-          }))
+          productId: item.product_id || item.productId || null,
+          description: item.description || "",
+          quantity: item.quantity || 1,
+          unit: item.unit || "nos",
+          unitPrice: item.unit_price || item.unitPrice || 0
+        }))
         : [
-            {
-              productId: null,
-              description: "",
-              quantity: 1,
-              unit: "nos",
-              unitPrice: 0.0
-            }
-          ]
+          {
+            productId: null,
+            description: "",
+            quantity: 1,
+            unit: "nos",
+            unitPrice: 0.0
+          }
+        ]
     });
     setIsEditing(true);
     setEditingId(po.id);
@@ -482,12 +482,6 @@ const PurchaseOrder = () => {
 
   // PRINT PURCHASE ORDER (Exact Match to Uploaded Image)
   const handlePrintPO = (po) => {
-    const printWindow = window.open("", "_blank");
-    if (!printWindow) {
-      alert("Please allow pop-ups to print the purchase order.");
-      return;
-    }
-
     const items = po.items || [];
     const totalRowsCount = Math.max(15, items.length);
 
@@ -533,7 +527,7 @@ const PurchaseOrder = () => {
       <html lang="en">
       <head>
         <meta charset="UTF-8">
-        <title>Purchase Order ${po.po_number || po.poNumber || "PQM-PO"}</title>
+        <title>PowerQmax_PurchaseOrder</title>
         <style>
           * {
             box-sizing: border-box;
@@ -542,12 +536,14 @@ const PurchaseOrder = () => {
           }
           @page {
             size: A4 portrait;
-            margin: 8mm 12mm 8mm 12mm;
+            margin: 0;
           }
           body {
             font-family: Arial, Helvetica, sans-serif;
+            position: relative;
             margin: 0;
-            padding: 10px 15px;
+            padding: 8mm 12mm 14mm 12mm !important;
+            box-sizing: border-box;
             color: #000;
             background: #fff;
             font-size: 11px;
@@ -671,7 +667,7 @@ const PurchaseOrder = () => {
             white-space: nowrap;
           }
           .meta-val {
-            background-color: #fff9db !important;
+            background-color: #ffffff !important;
             font-size: 8.5pt;
             padding: 2px 6px;
             color: #000;
@@ -709,24 +705,24 @@ const PurchaseOrder = () => {
           .col-desc {
             width: 46%;
             text-align: left;
-            background-color: #fff9db !important;
+            background-color: #ffffff !important;
             white-space: pre-wrap;
             word-break: break-word;
           }
           .col-qty {
             width: 7%;
             text-align: center;
-            background-color: #fff9db !important;
+            background-color: #ffffff !important;
           }
           .col-unit {
             width: 7%;
             text-align: center;
-            background-color: #fff9db !important;
+            background-color: #ffffff !important;
           }
           .col-price {
             width: 17%;
             text-align: right;
-            background-color: #fff9db !important;
+            background-color: #ffffff !important;
           }
           .col-amount {
             width: 17%;
@@ -924,11 +920,11 @@ const PurchaseOrder = () => {
           <!-- Terms & Conditions -->
           <div class="section-heading">TERMS &amp; CONDITIONS</div>
           <ol class="terms-ol">
-            <li>Please quote this PO number on all delivery orders and invoices.</li>
-            <li>Goods must match the specifications and quantities stated. PowerQ Max Engineering Pte Ltd may reject any goods that do not.</li>
-            <li>Deliver to the address and on the date stated. Please inform us immediately of any delay.</li>
-            <li>The prices stated are fixed unless agreed otherwise in writing.</li>
-            <li>Payment will be made within 30 days of receiving a correct invoice with a signed delivery order.</li>
+            <li>Prices are fixed in SGD, including delivery to site. Supply of goods or start of work constitutes acceptance of this Purchase Order.</li>
+            <li>Goods and services must comply with this PO. Defective or non-conforming items will be rejected and returned at the supplier's cost.</li>
+            <li>Delivery or completion must be on the agreed date. PowerQ Max reserves the right to cancel, without charge, for unnotified delay.</li>
+            <li>Payment within 30 days of a valid invoice quoting this PO number, supported by a signed delivery order or work completion report.</li>
+            <li>Supplier shall comply with all WSH/MOM site safety rules, insure its own workers, and warrant all items for a minimum of 12 months.</li>
           </ol>
 
           <!-- Signatures -->
@@ -938,7 +934,6 @@ const PurchaseOrder = () => {
               <div class="sig-space">
                 ${renderCompanyStamp()}
               </div>
-              <div class="sig-line"></div>
               <div class="sig-legend">This is a computer-generated document. No signature is required.</div>
             </div>
             <div class="sig-block">
@@ -957,9 +952,7 @@ const PurchaseOrder = () => {
       </html>
     `;
 
-    printWindow.document.open();
-    printWindow.document.write(printContent);
-    printWindow.document.close();
+    printDocumentHtml(printContent, "PowerQmax_PurchaseOrder");
   };
 
   const getStatusBadge = (status) => {
