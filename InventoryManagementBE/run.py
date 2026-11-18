@@ -5,6 +5,7 @@ from app.models.attendance import ensure_attendance_schema
 from app.models.salary import ensure_salary_schema
 from app.models.billing import ensure_billing_schema
 from app.models.supplier import ensure_supplier_schema
+from app.models.expense import ensure_expense_schema
 
 app = create_app()
 
@@ -16,4 +17,5 @@ if __name__ == '__main__':
         ensure_salary_schema(db.engine)
         ensure_billing_schema(db.engine)
         ensure_supplier_schema(db.engine)
+        ensure_expense_schema(db.engine)
     app.run(debug=True, port=5000)

@@ -83,6 +83,12 @@ def create_app():
         except Exception as e:
             print(f"Quotation schema check skipped/failed: {e}")
 
+        try:
+            from app.models.expense import ensure_expense_schema
+            ensure_expense_schema(db.engine)
+        except Exception as e:
+            print(f"Expense schema check skipped/failed: {e}")
+
     # Register Blueprints
     from app.routes.login_routes import login_bp
     from app.routes.product_routes import product_bp
