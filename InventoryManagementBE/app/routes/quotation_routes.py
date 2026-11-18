@@ -105,27 +105,36 @@ def create_quotation():
         db.session.add(quotation)
         db.session.flush()  # Get quotation ID
         
-        # Add items
+        # Add items (supporting manual items and changeable sell prices)
         items_total = 0
-        for item_data in data['items']:
-            product = Product.query.get(item_data['productId'])
-            if not product:
-                db.session.rollback()
-                return jsonify({'error': f'Product with ID {item_data["productId"]} not found'}), 404
+        for item_data in data.get('items', []):
+            product_id = item_data.get('productId') or item_data.get('product_id')
+            product = None
+            if product_id:
+                try:
+                    product = Product.query.get(product_id)
+                except:
+                    product = None
+            
+            p_name = item_data.get('productName') or item_data.get('name') or (product.name if product else 'Item')
+            p_model = item_data.get('productModel') or item_data.get('model') or (product.model if product else '')
+            price = float(item_data.get('price', getattr(product, 'sell_price', 0.0) if product else 0.0))
+            quantity = int(item_data.get('quantity', 1))
+            unit = item_data.get('unit', 'nos') or 'nos'
+            gst = float(item_data.get('gst', 0.0))
             
             item = QuotationItem()
             item.quotation_id = quotation.id
-            item.product_id = product.id
-            item.product_name = product.name
-            item.product_model = product.model or ''
-            item.price = float(item_data.get('price', product.sell_price))
-            item.quantity = int(item_data['quantity'])
-            item.unit = item_data.get('unit', 'nos') or 'nos'
-            item.gst = float(item_data.get('gst', getattr(product, 'gst_rate', 0)))
+            item.product_id = product.id if product else None
+            item.product_name = p_name
+            item.product_model = p_model
+            item.price = price
+            item.quantity = quantity
+            item.unit = unit
+            item.gst = gst
             item.calculate_total()
             
             items_total += item.total
-            
             db.session.add(item)
         
         # Calculate totals
@@ -153,11 +162,14 @@ def get_quotations():
         page = request.args.get('page', 1, type=int)
         per_page = request.args.get('per_page', 10, type=int)
         status = request.args.get('status')
+        approval_status = request.args.get('approval_status')
         
         query = Quotation.query
         
         if status:
             query = query.filter_by(status=status)
+        if approval_status:
+            query = query.filter_by(approval_status=approval_status)
         
         # Order by created date descending
         query = query.order_by(Quotation.created_at.desc())
@@ -241,27 +253,36 @@ def update_quotation(id):
             # Delete existing items
             QuotationItem.query.filter_by(quotation_id=quotation.id).delete()
             
-            # Add new items
+            # Add new items (supporting manual items and changeable sell prices)
             items_total = 0
             for item_data in data['items']:
-                product = Product.query.get(item_data['productId'])
-                if not product:
-                    db.session.rollback()
-                    return jsonify({'error': f'Product with ID {item_data["productId"]} not found'}), 404
+                product_id = item_data.get('productId') or item_data.get('product_id')
+                product = None
+                if product_id:
+                    try:
+                        product = Product.query.get(product_id)
+                    except:
+                        product = None
+                
+                p_name = item_data.get('productName') or item_data.get('name') or (product.name if product else 'Item')
+                p_model = item_data.get('productModel') or item_data.get('model') or (product.model if product else '')
+                price = float(item_data.get('price', getattr(product, 'sell_price', 0.0) if product else 0.0))
+                quantity = int(item_data.get('quantity', 1))
+                unit = item_data.get('unit', 'nos') or 'nos'
+                gst = float(item_data.get('gst', 0.0))
                 
                 item = QuotationItem()
                 item.quotation_id = quotation.id
-                item.product_id = product.id
-                item.product_name = product.name
-                item.product_model = product.model or ''
-                item.price = float(item_data.get('price', product.sell_price))
-                item.quantity = int(item_data['quantity'])
-                item.unit = item_data.get('unit', 'nos') or 'nos'
-                item.gst = float(item_data.get('gst', getattr(product, 'gst_rate', 0)))
+                item.product_id = product.id if product else None
+                item.product_name = p_name
+                item.product_model = p_model
+                item.price = price
+                item.quantity = quantity
+                item.unit = unit
+                item.gst = gst
                 item.calculate_total()
                 
                 items_total += item.total
-                
                 db.session.add(item)
             
             quotation.subtotal = items_total
@@ -366,6 +387,59 @@ def get_quotation_statistics():
         }), 200
         
     except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+
+# ------------------ APPROVE QUOTATION ------------------
+@quotation_bp.route('/quotation/<int:id>/approve', methods=['POST', 'PUT'])
+def approve_quotation(id):
+    """Approve a quotation"""
+    try:
+        data = request.get_json() or {}
+        quotation = Quotation.query.get_or_404(id)
+        
+        quotation.approval_status = 'approved'
+        quotation.status = 'approved'
+        quotation.approved_by = data.get('approvedBy', data.get('approved_by', 'Manager'))
+        quotation.approved_at = datetime.utcnow()
+        
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': f'Quotation {quotation.quotation_number} approved successfully',
+            'quotation': quotation.to_dict()
+        }), 200
+        
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'error': str(e)}), 500
+
+
+# ------------------ REJECT QUOTATION ------------------
+@quotation_bp.route('/quotation/<int:id>/reject', methods=['POST', 'PUT'])
+def reject_quotation(id):
+    """Reject a quotation with a reason"""
+    try:
+        data = request.get_json() or {}
+        quotation = Quotation.query.get_or_404(id)
+        
+        quotation.approval_status = 'rejected'
+        quotation.status = 'rejected'
+        quotation.rejection_reason = data.get('rejectionReason', data.get('rejection_reason', 'Not approved'))
+        quotation.approved_by = data.get('approvedBy', data.get('approved_by', 'Manager'))
+        quotation.approved_at = datetime.utcnow()
+        
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': f'Quotation {quotation.quotation_number} rejected',
+            'quotation': quotation.to_dict()
+        }), 200
+        
+    except Exception as e:
+        db.session.rollback()
         return jsonify({'error': str(e)}), 500
 
 

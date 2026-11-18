@@ -1,655 +1,645 @@
-// pages/ServiceBills.jsx
-import React, { useState, useEffect } from 'react';
+// ServiceBillView.jsx - Dark Slate UI matching PowerQMax
+import React, { useState, useEffect } from "react";
+import axios from "axios";
+import { useNavigate } from "react-router-dom";
 import {
-  Container,
-  Paper,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
-  Typography,
-  TextField,
-  Button,
-  Box,
-  Chip,
-  IconButton,
-  Collapse,
-  Card,
-  CardContent,
-  Grid,
-  CircularProgress,
-  Alert,
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
-} from '@mui/material';
-import {
-  KeyboardArrowDown,
-  KeyboardArrowUp,
-  Receipt as ReceiptIcon,
-  Search as SearchIcon,
-  Refresh as RefreshIcon,
-  Visibility as ViewIcon,
-} from '@mui/icons-material';
-import { DatePicker } from '@mui/x-date-pickers/DatePicker';
-import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
-import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
-import { format } from 'date-fns';
-import axios from 'axios';
+  FaReceipt,
+  FaSearch,
+  FaSyncAlt,
+  FaEye,
+  FaPrint,
+  FaPaperclip,
+  FaTimes,
+  FaChevronDown,
+  FaChevronRight,
+  FaPlus,
+  FaCheckCircle,
+  FaClock,
+  FaFileDownload,
+} from "react-icons/fa";
 
-// Create axios instance with credentials
-const api = axios.create({
-  baseURL: 'http://localhost:5000/api',
-  withCredentials: true,
-  headers: {
-    'Content-Type': 'application/json'
+const API_BASE_URL = process.env.REACT_APP_API_URL || "http://localhost:5000";
+
+const formatSGD = (amount) => {
+  const num = parseFloat(amount) || 0;
+  return `$${num.toLocaleString("en-SG", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+};
+
+const formatDate = (dateStr) => {
+  if (!dateStr) return "-";
+  try {
+    const d = new Date(dateStr);
+    return d.toLocaleDateString("en-SG", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    });
+  } catch {
+    return dateStr;
   }
-});
+};
 
-const ServiceBills = () => {
+const ServiceBillView = () => {
+  const navigate = useNavigate();
   const [bills, setBills] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [filters, setFilters] = useState({
-    customer_name: '',
-    from_date: null,
-    to_date: null,
-    page: 1,
-    bill_number: 'HPS' // Add bill number filter with HPS prefix
-  });
-  const [pagination, setPagination] = useState({
-    total: 0,
-    pages: 1,
-    current_page: 1,
-  });
-  const [selectedBill, setSelectedBill] = useState(null);
-  const [openDialog, setOpenDialog] = useState(false);
-  const [expandedRows, setExpandedRows] = useState({});
-  const [dialogLoading, setDialogLoading] = useState(false);
 
-  // Fetch bills on component mount and filter changes
+  // Filters
+  const [searchTerm, setSearchTerm] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [expandedRows, setExpandedRows] = useState({});
+
+  // View Modal
+  const [selectedBill, setSelectedBill] = useState(null);
+  const [showModal, setShowModal] = useState(false);
+
   useEffect(() => {
     fetchBills();
-  }, [filters.page]);
+  }, []);
 
   const fetchBills = async () => {
     setLoading(true);
     setError(null);
     try {
-      const params = new URLSearchParams();
-      params.append('page', filters.page);
-      params.append('per_page', '10');
-      
-      if (filters.customer_name) {
-        params.append('customer_name', filters.customer_name);
+      // Fetch service bills
+      const res = await axios.get(`${API_BASE_URL}/api/service-bills?per_page=100`);
+      let list = [];
+      if (res.data?.bills && Array.isArray(res.data.bills)) {
+        list = res.data.bills;
+      } else if (Array.isArray(res.data)) {
+        list = res.data;
       }
-      if (filters.from_date) {
-        params.append('from_date', format(filters.from_date, 'yyyy-MM-dd'));
-      }
-      if (filters.to_date) {
-        params.append('to_date', format(filters.to_date, 'yyyy-MM-dd'));
-      }
-      // Always append bill_number filter with HPS to show only HPS bills
-      params.append('bill_number', 'HPS');
-
-      console.log('Fetching bills with params:', params.toString());
-      
-      const response = await api.get(`/service-bills?${params.toString()}`);
-      
-      if (response.data) {
-        // Additional client-side filtering to ensure only HPS bills are shown
-        const hpsBills = (response.data.bills || []).filter(bill => 
-          bill.billNumber && bill.billNumber.startsWith('HPS')
-        );
-        
-        setBills(hpsBills);
-        setPagination({
-          total: hpsBills.length,
-          pages: Math.ceil(hpsBills.length / 10) || 1,
-          current_page: response.data.current_page || 1,
-        });
-      }
+      setBills(list);
     } catch (err) {
-      console.error('Error fetching bills:', err);
-      setError(err.response?.data?.error || 'Failed to fetch bills');
+      console.error("Error fetching service bills:", err);
+      // Fallback: try standard bills
+      try {
+        const res2 = await axios.get(`${API_BASE_URL}/api/billing/bills?per_page=100`);
+        setBills(res2.data?.bills || []);
+      } catch (e) {
+        setError("Failed to load service bills.");
+      }
     } finally {
       setLoading(false);
     }
   };
 
-  const fetchBillDetails = async (billId) => {
-    setDialogLoading(true);
-    try {
-      console.log('Fetching bill details for ID:', billId);
-      const response = await api.get(`/service-bills/${billId}`);
-      
-      if (response.data) {
-        setSelectedBill(response.data);
-        setOpenDialog(true);
-      }
-    } catch (err) {
-      console.error('Error fetching bill details:', err);
-      setError(err.response?.data?.error || 'Failed to fetch bill details');
-    } finally {
-      setDialogLoading(false);
-    }
-  };
-
-  const fetchServiceItems = async (billId) => {
-    try {
-      console.log('Fetching service items for bill:', billId);
-      const response = await api.get(`/bills/${billId}/service-items`);
-      return response.data;
-    } catch (err) {
-      console.error('Error fetching service items:', err);
-      return [];
-    }
-  };
-
-  const handleFilterChange = (field, value) => {
-    setFilters(prev => ({
+  const toggleRow = (billId) => {
+    setExpandedRows((prev) => ({
       ...prev,
-      [field]: value,
-      page: 1, // Reset to first page on filter change
+      [billId]: !prev[billId],
     }));
   };
 
-  const handleSearch = () => {
-    fetchBills();
-  };
-
-  const handleReset = () => {
-    setFilters({
-      customer_name: '',
-      from_date: null,
-      to_date: null,
-      page: 1,
-      bill_number: 'HPS', // Keep HPS filter on reset
-    });
-    // Fetch after state update
-    setTimeout(() => fetchBills(), 0);
-  };
-
-  const handlePageChange = (newPage) => {
-    setFilters(prev => ({ ...prev, page: newPage }));
-  };
-
-  const toggleRowExpand = (billId) => {
-    setExpandedRows(prev => ({
-      ...prev,
-      [billId]: !prev[billId]
-    }));
-  };
-
-  const getPaymentStatusColor = (status) => {
-    switch (status?.toLowerCase()) {
-      case 'paid':
-        return 'success';
-      case 'partial':
-        return 'warning';
-      case 'pending':
-        return 'error';
-      default:
-        return 'default';
+  const handleViewBill = async (bill) => {
+    try {
+      const res = await axios.get(`${API_BASE_URL}/api/service-bills/${bill.id}`);
+      setSelectedBill(res.data || bill);
+    } catch {
+      setSelectedBill(bill);
     }
+    setShowModal(true);
   };
 
-  const formatCurrency = (amount) => {
-    return new Intl.NumberFormat('en-IN', {
-      style: 'currency',
-      currency: 'INR',
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2
-    }).format(amount || 0);
+  const printModalBill = () => {
+    window.print();
   };
 
-  const Row = ({ bill }) => {
-    const [items, setItems] = useState([]);
-    const [loadingItems, setLoadingItems] = useState(false);
+  const filteredBills = bills.filter((b) => {
+    const q = searchTerm.toLowerCase();
+    const matchesSearch =
+      (b.billNumber && b.billNumber.toLowerCase().includes(q)) ||
+      (b.customerName && b.customerName.toLowerCase().includes(q)) ||
+      (b.customerPhone && b.customerPhone.toLowerCase().includes(q));
 
-    const loadItems = async () => {
-      if (expandedRows[bill.id] && items.length === 0) {
-        setLoadingItems(true);
-        const data = await fetchServiceItems(bill.id);
-        setItems(data);
-        setLoadingItems(false);
-      }
-    };
+    if (!matchesSearch) return false;
 
-    useEffect(() => {
-      if (expandedRows[bill.id]) {
-        loadItems();
-      }
-    }, [expandedRows[bill.id]]);
+    if (statusFilter === "all") return true;
+    const stat = (b.paymentStatus || "").toLowerCase();
+    if (statusFilter === "paid") return stat === "paid";
+    if (statusFilter === "pending") return stat === "pending";
+    if (statusFilter === "partial") return stat === "partial";
 
-    return (
-      <>
-        <TableRow sx={{ '& > *': { borderBottom: 'unset' } }}>
-          <TableCell>
-            <IconButton
-              aria-label="expand row"
-              size="small"
-              onClick={() => toggleRowExpand(bill.id)}
-            >
-              {expandedRows[bill.id] ? <KeyboardArrowUp /> : <KeyboardArrowDown />}
-            </IconButton>
-          </TableCell>
-          <TableCell>
-            <Typography variant="body2" fontWeight="medium">
-              {bill.billNumber}
-            </Typography>
-          </TableCell>
-          <TableCell>{bill.customerName}</TableCell>
-          <TableCell>{bill.customerPhone || 'N/A'}</TableCell>
-          <TableCell align="right">{formatCurrency(bill.total)}</TableCell>
-          <TableCell align="right">{formatCurrency(bill.paidAmount)}</TableCell>
-          <TableCell>
-            <Chip
-              label={bill.paymentStatus || 'pending'}
-              color={getPaymentStatusColor(bill.paymentStatus)}
-              size="small"
-            />
-          </TableCell>
-          <TableCell>
-            {bill.createdAt ? format(new Date(bill.createdAt), 'dd/MM/yyyy') : 'N/A'}
-          </TableCell>
-          <TableCell>
-            <IconButton
-              size="small"
-              color="primary"
-              onClick={() => fetchBillDetails(bill.id)}
-            >
-              <ViewIcon />
-            </IconButton>
-          </TableCell>
-        </TableRow>
-        <TableRow>
-          <TableCell style={{ paddingBottom: 0, paddingTop: 0 }} colSpan={9}>
-            <Collapse in={expandedRows[bill.id]} timeout="auto" unmountOnExit>
-              <Box sx={{ margin: 2 }}>
-                <Typography variant="h6" gutterBottom component="div">
-                  Service Items
-                </Typography>
-                {loadingItems ? (
-                  <Box display="flex" justifyContent="center" p={2}>
-                    <CircularProgress size={24} />
-                  </Box>
-                ) : items.length > 0 ? (
-                  <Table size="small">
-                    <TableHead>
-                      <TableRow>
-                        <TableCell>Service Name</TableCell>
-                        <TableCell>Description</TableCell>
-                        <TableCell align="right">Price</TableCell>
-                        <TableCell align="right">Quantity</TableCell>
-                        <TableCell align="right">GST %</TableCell>
-                        <TableCell align="right">GST Amount</TableCell>
-                        <TableCell align="right">Total</TableCell>
-                      </TableRow>
-                    </TableHead>
-                    <TableBody>
-                      {items.map((item) => (
-                        <TableRow key={item.id}>
-                          <TableCell>{item.serviceName}</TableCell>
-                          <TableCell>{item.serviceDescription || '-'}</TableCell>
-                          <TableCell align="right">{formatCurrency(item.price)}</TableCell>
-                          <TableCell align="right">{item.quantity}</TableCell>
-                          <TableCell align="right">{item.gstRate}%</TableCell>
-                          <TableCell align="right">{formatCurrency(item.gstAmount)}</TableCell>
-                          <TableCell align="right">{formatCurrency(item.total)}</TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                ) : (
-                  <Typography variant="body2" color="textSecondary" align="center">
-                    No items found
-                  </Typography>
-                )}
-              </Box>
-            </Collapse>
-          </TableCell>
-        </TableRow>
-      </>
-    );
+    return true;
+  });
+
+  const styles = {
+    container: {
+      padding: "24px",
+      backgroundColor: "#0f172a",
+      minHeight: "100vh",
+      fontFamily: "Inter, system-ui, -apple-system, sans-serif",
+      color: "#e2e8f0",
+    },
+    header: {
+      display: "flex",
+      justifyContent: "space-between",
+      alignItems: "center",
+      marginBottom: "24px",
+      flexWrap: "wrap",
+      gap: "16px",
+    },
+    title: {
+      fontSize: "24px",
+      fontWeight: "700",
+      color: "#ffffff",
+      margin: 0,
+      display: "flex",
+      alignItems: "center",
+      gap: "10px",
+    },
+    subtitle: {
+      color: "#94a3b8",
+      fontSize: "13px",
+      marginTop: "4px",
+    },
+    controlsRow: {
+      display: "flex",
+      justifyContent: "space-between",
+      alignItems: "center",
+      gap: "14px",
+      marginBottom: "20px",
+      flexWrap: "wrap",
+    },
+    searchBox: {
+      display: "flex",
+      alignItems: "center",
+      gap: "8px",
+      backgroundColor: "#1e293b",
+      padding: "8px 14px",
+      borderRadius: "8px",
+      border: "1px solid #334155",
+      width: "320px",
+      maxWidth: "100%",
+    },
+    searchInput: {
+      background: "transparent",
+      border: "none",
+      color: "#ffffff",
+      fontSize: "13px",
+      outline: "none",
+      width: "100%",
+    },
+    filterTabs: {
+      display: "flex",
+      gap: "6px",
+    },
+    filterTab: (active) => ({
+      padding: "6px 14px",
+      borderRadius: "8px",
+      border: active ? "1px solid #3b82f6" : "1px solid #334155",
+      backgroundColor: active ? "#2563eb" : "#1e293b",
+      color: active ? "#ffffff" : "#94a3b8",
+      cursor: "pointer",
+      fontSize: "12px",
+      fontWeight: "500",
+    }),
+    card: {
+      backgroundColor: "#1e293b",
+      border: "1px solid #334155",
+      borderRadius: "12px",
+      overflow: "hidden",
+      boxShadow: "0 4px 16px rgba(0,0,0,0.25)",
+    },
+    table: {
+      width: "100%",
+      borderCollapse: "collapse",
+      textAlign: "left",
+      fontSize: "13px",
+    },
+    th: {
+      padding: "12px 14px",
+      backgroundColor: "#111827",
+      color: "#94a3b8",
+      fontSize: "11px",
+      fontWeight: "600",
+      textTransform: "uppercase",
+      borderBottom: "1px solid #334155",
+    },
+    td: {
+      padding: "12px 14px",
+      borderBottom: "1px solid #334155",
+      color: "#e2e8f0",
+    },
+    badge: (status) => {
+      const s = (status || "").toLowerCase();
+      const isPaid = s === "paid";
+      const isPending = s === "pending";
+      return {
+        padding: "3px 10px",
+        borderRadius: "12px",
+        fontSize: "11px",
+        fontWeight: "600",
+        textTransform: "capitalize",
+        display: "inline-flex",
+        alignItems: "center",
+        gap: "4px",
+        backgroundColor: isPaid
+          ? "rgba(16,185,129,0.15)"
+          : isPending
+          ? "rgba(245,158,11,0.15)"
+          : "rgba(59,130,246,0.15)",
+        color: isPaid ? "#10b981" : isPending ? "#f59e0b" : "#3b82f6",
+        border: `1px solid ${
+          isPaid
+            ? "rgba(16,185,129,0.3)"
+            : isPending
+            ? "rgba(245,158,11,0.3)"
+            : "rgba(59,130,246,0.3)"
+        }`,
+      };
+    },
+    btnAction: {
+      backgroundColor: "#334155",
+      color: "#ffffff",
+      border: "none",
+      padding: "6px 10px",
+      borderRadius: "6px",
+      cursor: "pointer",
+      fontSize: "12px",
+      display: "inline-flex",
+      alignItems: "center",
+      gap: "4px",
+    },
+    modalOverlay: {
+      position: "fixed",
+      top: 0,
+      left: 0,
+      right: 0,
+      bottom: 0,
+      backgroundColor: "rgba(0,0,0,0.75)",
+      backdropFilter: "blur(4px)",
+      display: "flex",
+      alignItems: "center",
+      justifyContent: "center",
+      zIndex: 9999,
+      padding: "16px",
+    },
+    modalCard: {
+      backgroundColor: "#1e293b",
+      border: "1px solid #475569",
+      borderRadius: "14px",
+      width: "100%",
+      maxWidth: "680px",
+      maxHeight: "90vh",
+      overflowY: "auto",
+      padding: "24px",
+      boxShadow: "0 20px 40px rgba(0,0,0,0.5)",
+    },
   };
 
   return (
-    <Container maxWidth="xl" sx={{ mt: 4, mb: 4 }}>
-      <Paper sx={{ p: 3, mb: 3 }}>
-        <Box display="flex" justifyContent="space-between" alignItems="center" mb={3}>
-          <Typography variant="h5" component="h1">
-            Service Bills (HPS Only)
-          </Typography>
-          <Button
-            variant="outlined"
-            startIcon={<RefreshIcon />}
+    <div style={styles.container}>
+      <style>
+        {`
+          @media print {
+            body { background: #fff !important; color: #000 !important; }
+            .no-print { display: none !important; }
+            #printable-view-bill { display: block !important; padding: 20px; color: #000 !important; }
+          }
+        `}
+      </style>
+
+      {/* Header */}
+      <div style={styles.header} className="no-print">
+        <div>
+          <h2 style={styles.title}>
+            <FaReceipt color="#3b82f6" /> Service Bills History
+          </h2>
+          <p style={styles.subtitle}>
+            Browse, inspect, and reprint all issued service bills and receipts (SGD $)
+          </p>
+        </div>
+        <div style={{ display: "flex", gap: "10px" }}>
+          <button
             onClick={fetchBills}
-            disabled={loading}
+            style={{
+              ...styles.btnAction,
+              padding: "8px 14px",
+              backgroundColor: "#334155",
+            }}
+            title="Refresh list"
           >
-            Refresh
-          </Button>
-        </Box>
+            <FaSyncAlt /> Refresh
+          </button>
+          <button
+            onClick={() => navigate("/service")}
+            style={{
+              ...styles.btnAction,
+              padding: "8px 16px",
+              backgroundColor: "#2563eb",
+              fontWeight: "600",
+            }}
+          >
+            <FaPlus /> Create Service Bill
+          </button>
+        </div>
+      </div>
 
-        {/* Filters */}
-        <Grid container spacing={2} alignItems="center">
-          <Grid item xs={12} sm={3}>
-            <TextField
-              fullWidth
-              size="small"
-              label="Customer Name"
-              value={filters.customer_name}
-              onChange={(e) => handleFilterChange('customer_name', e.target.value)}
-              disabled={loading}
-            />
-          </Grid>
-          <Grid item xs={12} sm={3}>
-            <LocalizationProvider dateAdapter={AdapterDateFns}>
-              <DatePicker
-                label="From Date"
-                value={filters.from_date}
-                onChange={(date) => handleFilterChange('from_date', date)}
-                disabled={loading}
-                slotProps={{
-                  textField: {
-                    fullWidth: true,
-                    size: 'small'
-                  }
-                }}
-              />
-            </LocalizationProvider>
-          </Grid>
-          <Grid item xs={12} sm={3}>
-            <LocalizationProvider dateAdapter={AdapterDateFns}>
-              <DatePicker
-                label="To Date"
-                value={filters.to_date}
-                onChange={(date) => handleFilterChange('to_date', date)}
-                disabled={loading}
-                slotProps={{
-                  textField: {
-                    fullWidth: true,
-                    size: 'small'
-                  }
-                }}
-              />
-            </LocalizationProvider>
-          </Grid>
-          <Grid item xs={12} sm={3}>
-            <Box display="flex" gap={1}>
-              <Button
-                variant="contained"
-                startIcon={<SearchIcon />}
-                onClick={handleSearch}
-                fullWidth
-                disabled={loading}
-              >
-                Search
-              </Button>
-              <Button 
-                variant="outlined" 
-                onClick={handleReset}
-                disabled={loading}
-              >
-                Reset
-              </Button>
-            </Box>
-          </Grid>
-        </Grid>
-        
-        {/* HPS Filter Indicator */}
-        <Box mt={2}>
-          <Chip 
-            label="Filtering: HPS bills only" 
-            color="primary" 
-            size="small"
-            icon={<ReceiptIcon />}
+      {/* Controls */}
+      <div style={styles.controlsRow} className="no-print">
+        <div style={styles.searchBox}>
+          <FaSearch color="#64748b" />
+          <input
+            type="text"
+            placeholder="Search by bill #, customer name, phone..."
+            style={styles.searchInput}
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
           />
-        </Box>
-      </Paper>
+        </div>
 
-      {error && (
-        <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError(null)}>
-          {error}
-        </Alert>
-      )}
+        <div style={styles.filterTabs}>
+          {["all", "paid", "pending", "partial"].map((st) => (
+            <button
+              key={st}
+              style={styles.filterTab(statusFilter === st)}
+              onClick={() => setStatusFilter(st)}
+            >
+              {st === "all" ? "All Bills" : st.charAt(0).toUpperCase() + st.slice(1)}
+            </button>
+          ))}
+        </div>
+      </div>
 
-      <TableContainer component={Paper}>
-        <Table>
-          <TableHead>
-            <TableRow>
-              <TableCell />
-              <TableCell>Bill Number</TableCell>
-              <TableCell>Customer Name</TableCell>
-              <TableCell>Phone</TableCell>
-              <TableCell align="right">Total</TableCell>
-              <TableCell align="right">Paid</TableCell>
-              <TableCell>Status</TableCell>
-              <TableCell>Date</TableCell>
-              <TableCell>Actions</TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {loading ? (
-              <TableRow>
-                <TableCell colSpan={9} align="center" sx={{ py: 3 }}>
-                  <CircularProgress />
-                </TableCell>
-              </TableRow>
-            ) : bills.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={9} align="center" sx={{ py: 3 }}>
-                  <Typography variant="body1" color="textSecondary">
-                    No HPS service bills found
-                  </Typography>
-                </TableCell>
-              </TableRow>
-            ) : (
-              bills.map((bill) => <Row key={bill.id} bill={bill} />)
-            )}
-          </TableBody>
-        </Table>
-      </TableContainer>
+      {/* Table */}
+      <div style={styles.card} className="no-print">
+        {loading ? (
+          <div style={{ padding: "60px", textAlign: "center", color: "#94a3b8" }}>
+            Loading service bills...
+          </div>
+        ) : filteredBills.length > 0 ? (
+          <table style={styles.table}>
+            <thead>
+              <tr>
+                <th style={{ ...styles.th, width: "30px" }}></th>
+                <th style={styles.th}>Bill #</th>
+                <th style={styles.th}>Customer</th>
+                <th style={styles.th}>Date</th>
+                <th style={styles.th}>Payment Method</th>
+                <th style={styles.th}>Status</th>
+                <th style={styles.th}>Attachment</th>
+                <th style={{ ...styles.th, textAlign: "right" }}>Total (SGD)</th>
+                <th style={{ ...styles.th, textAlign: "right" }}>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filteredBills.map((b) => {
+                const isExpanded = !!expandedRows[b.id];
+                const items = b.items || [];
 
-      {/* Pagination */}
-      {pagination.pages > 1 && (
-        <Box display="flex" justifyContent="center" alignItems="center" mt={3}>
-          <Button
-            variant="outlined"
-            disabled={filters.page === 1 || loading}
-            onClick={() => handlePageChange(filters.page - 1)}
-          >
-            Previous
-          </Button>
-          <Typography sx={{ mx: 2 }}>
-            Page {filters.page} of {pagination.pages}
-          </Typography>
-          <Button
-            variant="outlined"
-            disabled={filters.page === pagination.pages || loading}
-            onClick={() => handlePageChange(filters.page + 1)}
-          >
-            Next
-          </Button>
-        </Box>
-      )}
-
-      {/* Bill Details Dialog */}
-      <Dialog
-        open={openDialog}
-        onClose={() => setOpenDialog(false)}
-        maxWidth="md"
-        fullWidth
-      >
-        {selectedBill && (
-          <>
-            <DialogTitle>
-              <Box display="flex" alignItems="center" gap={1}>
-                <ReceiptIcon />
-                <Typography variant="h6">
-                  Bill Details - {selectedBill.bill?.billNumber}
-                </Typography>
-              </Box>
-            </DialogTitle>
-            <DialogContent dividers>
-              {dialogLoading ? (
-                <Box display="flex" justifyContent="center" p={3}>
-                  <CircularProgress />
-                </Box>
-              ) : (
-                <>
-                  {/* Customer Information */}
-                  <Card variant="outlined" sx={{ mb: 3 }}>
-                    <CardContent>
-                      <Typography variant="subtitle1" gutterBottom fontWeight="bold">
-                        Customer Information
-                      </Typography>
-                      <Grid container spacing={2}>
-                        <Grid item xs={6}>
-                          <Typography variant="body2" color="textSecondary">
-                            Name: {selectedBill.bill?.customerName || 'N/A'}
-                          </Typography>
-                          <Typography variant="body2" color="textSecondary">
-                            Phone: {selectedBill.bill?.customerPhone || 'N/A'}
-                          </Typography>
-                        </Grid>
-                        <Grid item xs={6}>
-                          <Typography variant="body2" color="textSecondary">
-                            Email: {selectedBill.bill?.customerEmail || 'N/A'}
-                          </Typography>
-                          <Typography variant="body2" color="textSecondary">
-                            GST: {selectedBill.bill?.customerGST || 'N/A'}
-                          </Typography>
-                        </Grid>
-                        {selectedBill.bill?.customerAddress && (
-                          <Grid item xs={12}>
-                            <Typography variant="body2" color="textSecondary">
-                              Address: {selectedBill.bill.customerAddress}
-                            </Typography>
-                          </Grid>
+                return (
+                  <React.Fragment key={b.id}>
+                    <tr>
+                      <td style={{ ...styles.td, textAlign: "center" }}>
+                        {items.length > 0 && (
+                          <button
+                            onClick={() => toggleRow(b.id)}
+                            style={{
+                              background: "none",
+                              border: "none",
+                              color: "#94a3b8",
+                              cursor: "pointer",
+                              padding: "4px",
+                            }}
+                          >
+                            {isExpanded ? <FaChevronDown size={11} /> : <FaChevronRight size={11} />}
+                          </button>
                         )}
-                      </Grid>
-                    </CardContent>
-                  </Card>
-
-                  {/* Service Items */}
-                  <Typography variant="subtitle1" gutterBottom fontWeight="bold">
-                    Service Items
-                  </Typography>
-                  <TableContainer component={Paper} variant="outlined" sx={{ mb: 3 }}>
-                    <Table size="small">
-                      <TableHead>
-                        <TableRow>
-                          <TableCell>Service</TableCell>
-                          <TableCell>Description</TableCell>
-                          <TableCell align="right">Price</TableCell>
-                          <TableCell align="right">Qty</TableCell>
-                          <TableCell align="right">GST %</TableCell>
-                          <TableCell align="right">GST Amt</TableCell>
-                          <TableCell align="right">Total</TableCell>
-                        </TableRow>
-                      </TableHead>
-                      <TableBody>
-                        {selectedBill.items && selectedBill.items.length > 0 ? (
-                          selectedBill.items.map((item) => (
-                            <TableRow key={item.id}>
-                              <TableCell>{item.serviceName}</TableCell>
-                              <TableCell>{item.serviceDescription || '-'}</TableCell>
-                              <TableCell align="right">{formatCurrency(item.price)}</TableCell>
-                              <TableCell align="right">{item.quantity}</TableCell>
-                              <TableCell align="right">{item.gstRate}%</TableCell>
-                              <TableCell align="right">{formatCurrency(item.gstAmount)}</TableCell>
-                              <TableCell align="right">{formatCurrency(item.total)}</TableCell>
-                            </TableRow>
-                          ))
+                      </td>
+                      <td style={styles.td}>
+                        <span style={{ fontWeight: "600", color: "#38bdf8" }}>
+                          {b.billNumber || `BILL-${b.id}`}
+                        </span>
+                      </td>
+                      <td style={styles.td}>
+                        <div style={{ fontWeight: "600", color: "#ffffff" }}>
+                          {b.customerName || "Walk-in Customer"}
+                        </div>
+                        {b.customerPhone && (
+                          <div style={{ fontSize: "11px", color: "#94a3b8" }}>
+                            {b.customerPhone}
+                          </div>
+                        )}
+                      </td>
+                      <td style={styles.td}>
+                        <span style={{ color: "#94a3b8" }}>{formatDate(b.createdAt)}</span>
+                      </td>
+                      <td style={styles.td}>
+                        <span style={{ textTransform: "capitalize", color: "#cbd5e1" }}>
+                          {b.paymentMethod || "Cash"}
+                        </span>
+                      </td>
+                      <td style={styles.td}>
+                        <span style={styles.badge(b.paymentStatus)}>
+                          {b.paymentStatus === "paid" && <FaCheckCircle size={10} />}
+                          {b.paymentStatus === "pending" && <FaClock size={10} />}
+                          {b.paymentStatus || "Pending"}
+                        </span>
+                      </td>
+                      <td style={styles.td}>
+                        {b.attachment ? (
+                          <a
+                            href={`${API_BASE_URL}${b.attachment}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            style={{
+                              color: "#38bdf8",
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: "4px",
+                              fontSize: "12px",
+                              textDecoration: "none",
+                            }}
+                          >
+                            <FaPaperclip size={11} /> View File
+                          </a>
                         ) : (
-                          <TableRow>
-                            <TableCell colSpan={7} align="center">
-                              No items found
-                            </TableCell>
-                          </TableRow>
+                          <span style={{ color: "#64748b", fontSize: "11px" }}>None</span>
                         )}
-                      </TableBody>
-                    </Table>
-                  </TableContainer>
+                      </td>
+                      <td style={{ ...styles.td, textAlign: "right", fontWeight: "700", color: "#ffffff" }}>
+                        {formatSGD(b.total)}
+                      </td>
+                      <td style={{ ...styles.td, textAlign: "right" }}>
+                        <div style={{ display: "inline-flex", gap: "6px" }}>
+                          <button
+                            style={{ ...styles.btnAction, backgroundColor: "#2563eb" }}
+                            onClick={() => handleViewBill(b)}
+                            title="Inspect details"
+                          >
+                            <FaEye /> View
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
 
-                  {/* Bill Summary */}
-                  <Card variant="outlined">
-                    <CardContent>
-                      <Grid container spacing={2} justifyContent="flex-end">
-                        <Grid item xs={6} sm={4}>
-                          <Typography variant="body2" color="textSecondary">
-                            Subtotal:
-                          </Typography>
-                          <Typography variant="body2" color="textSecondary">
-                            Tax (GST):
-                          </Typography>
-                          <Typography variant="body2" color="textSecondary">
-                            Discount:
-                          </Typography>
-                          <Typography variant="body2" fontWeight="bold">
-                            Total:
-                          </Typography>
-                          <Typography variant="body2" color="textSecondary" sx={{ mt: 1 }}>
-                            Paid Amount:
-                          </Typography>
-                          <Typography variant="body2" color="textSecondary">
-                            Due Amount:
-                          </Typography>
-                        </Grid>
-                        <Grid item xs={6} sm={4}>
-                          <Typography variant="body2" align="right">
-                            {formatCurrency(selectedBill.bill?.subtotal)}
-                          </Typography>
-                          <Typography variant="body2" align="right">
-                            {formatCurrency(selectedBill.bill?.tax)}
-                          </Typography>
-                          <Typography variant="body2" align="right">
-                            {formatCurrency(selectedBill.bill?.discount)} 
-                            {selectedBill.bill?.discountType && ` (${selectedBill.bill.discountType})`}
-                          </Typography>
-                          <Typography variant="body2" fontWeight="bold" align="right">
-                            {formatCurrency(selectedBill.bill?.total)}
-                          </Typography>
-                          <Typography variant="body2" align="right" sx={{ mt: 1 }}>
-                            {formatCurrency(selectedBill.bill?.paidAmount)}
-                          </Typography>
-                          <Typography variant="body2" align="right">
-                            {formatCurrency((selectedBill.bill?.total || 0) - (selectedBill.bill?.paidAmount || 0))}
-                          </Typography>
-                        </Grid>
-                        <Grid item xs={12}>
-                          <Box display="flex" justifyContent="flex-end" mt={2}>
-                            <Chip
-                              label={`Payment Status: ${selectedBill.bill?.paymentStatus || 'pending'}`}
-                              color={getPaymentStatusColor(selectedBill.bill?.paymentStatus)}
-                            />
-                          </Box>
-                        </Grid>
-                      </Grid>
-                    </CardContent>
-                  </Card>
-                </>
-              )}
-            </DialogContent>
-            <DialogActions>
-              <Button onClick={() => setOpenDialog(false)}>Close</Button>
-              <Button
-                variant="contained"
-                onClick={() => window.open(`http://localhost:5000/api/service-bills/${selectedBill.bill?.id}/pdf`, '_blank')}
-                disabled={!selectedBill.bill?.id}
-              >
-                Download PDF
-              </Button>
-            </DialogActions>
-          </>
+                    {/* Expandable itemized services row */}
+                    {isExpanded && items.length > 0 && (
+                      <tr style={{ backgroundColor: "#0f172a" }}>
+                        <td colSpan="9" style={{ padding: "12px 24px" }}>
+                          <div style={{ fontSize: "12px", fontWeight: "600", color: "#94a3b8", marginBottom: "8px" }}>
+                            Itemized Services ({items.length}):
+                          </div>
+                          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "12px" }}>
+                            <thead>
+                              <tr style={{ color: "#64748b", borderBottom: "1px solid #334155" }}>
+                                <th style={{ textAlign: "left", padding: "4px 8px" }}>Service Name</th>
+                                <th style={{ textAlign: "left", padding: "4px 8px" }}>Description</th>
+                                <th style={{ textAlign: "center", padding: "4px 8px" }}>Qty</th>
+                                <th style={{ textAlign: "right", padding: "4px 8px" }}>Price</th>
+                                <th style={{ textAlign: "right", padding: "4px 8px" }}>Total</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {items.map((it, idx) => (
+                                <tr key={idx} style={{ borderBottom: "1px solid rgba(51, 65, 85, 0.4)" }}>
+                                  <td style={{ padding: "6px 8px", color: "#e2e8f0", fontWeight: "500" }}>
+                                    {it.service_name || it.product_name || "Service"}
+                                  </td>
+                                  <td style={{ padding: "6px 8px", color: "#94a3b8" }}>
+                                    {it.service_description || "—"}
+                                  </td>
+                                  <td style={{ padding: "6px 8px", textAlign: "center", color: "#cbd5e1" }}>
+                                    {it.quantity || 1}
+                                  </td>
+                                  <td style={{ padding: "6px 8px", textAlign: "right", color: "#cbd5e1" }}>
+                                    {formatSGD(it.price || it.sell_price)}
+                                  </td>
+                                  <td style={{ padding: "6px 8px", textAlign: "right", color: "#ffffff", fontWeight: "600" }}>
+                                    {formatSGD(it.total || (it.price || it.sell_price) * (it.quantity || 1))}
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </td>
+                      </tr>
+                    )}
+                  </React.Fragment>
+                );
+              })}
+            </tbody>
+          </table>
+        ) : (
+          <div style={{ padding: "60px", textAlign: "center", color: "#94a3b8" }}>
+            No service bills found matching your filter.
+          </div>
         )}
-      </Dialog>
-    </Container>
+      </div>
+
+      {/* View Bill Modal */}
+      {showModal && selectedBill && (
+        <div style={styles.modalOverlay} className="no-print">
+          <div style={styles.modalCard}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
+              <h3 style={{ margin: 0, fontSize: "17px", color: "#ffffff", display: "flex", alignItems: "center", gap: "8px" }}>
+                <FaReceipt color="#3b82f6" /> Service Bill: {selectedBill.billNumber || selectedBill.bill_number}
+              </h3>
+              <div style={{ display: "flex", gap: "8px" }}>
+                <button
+                  onClick={printModalBill}
+                  style={{ ...styles.btnAction, backgroundColor: "#2563eb" }}
+                >
+                  <FaPrint /> Print Bill
+                </button>
+                <button
+                  onClick={() => setShowModal(false)}
+                  style={{ background: "none", border: "none", color: "#94a3b8", cursor: "pointer", fontSize: "18px" }}
+                >
+                  <FaTimes />
+                </button>
+              </div>
+            </div>
+
+            {/* Bill Details */}
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", backgroundColor: "#0f172a", padding: "14px", borderRadius: "10px", border: "1px solid #334155", marginBottom: "16px", fontSize: "12px" }}>
+              <div>
+                <div><strong style={{ color: "#94a3b8" }}>Customer:</strong> {selectedBill.customerName || selectedBill.customer_name}</div>
+                <div style={{ marginTop: "4px" }}><strong style={{ color: "#94a3b8" }}>Phone:</strong> {selectedBill.customerPhone || selectedBill.customer_phone || "—"}</div>
+                <div style={{ marginTop: "4px" }}><strong style={{ color: "#94a3b8" }}>Email:</strong> {selectedBill.customerEmail || selectedBill.customer_email || "—"}</div>
+                <div style={{ marginTop: "4px" }}><strong style={{ color: "#94a3b8" }}>Address:</strong> {selectedBill.customerAddress || selectedBill.customer_address || "—"}</div>
+              </div>
+              <div>
+                <div><strong style={{ color: "#94a3b8" }}>Date:</strong> {formatDate(selectedBill.createdAt || selectedBill.created_at)}</div>
+                <div style={{ marginTop: "4px" }}><strong style={{ color: "#94a3b8" }}>Payment Mode:</strong> {selectedBill.paymentMethod || selectedBill.payment_method || "Cash"}</div>
+                <div style={{ marginTop: "4px" }}><strong style={{ color: "#94a3b8" }}>Payment Status:</strong> {selectedBill.paymentStatus || selectedBill.payment_status || "Paid"}</div>
+                {selectedBill.attachment && (
+                  <div style={{ marginTop: "6px" }}>
+                    <a
+                      href={`${API_BASE_URL}${selectedBill.attachment}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style={{ color: "#38bdf8", display: "inline-flex", alignItems: "center", gap: "4px", textDecoration: "none" }}
+                    >
+                      <FaPaperclip /> Download Attached Bill
+                    </a>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Itemized Services Table */}
+            <div style={{ border: "1px solid #334155", borderRadius: "8px", overflow: "hidden", marginBottom: "16px" }}>
+              <table style={styles.table}>
+                <thead>
+                  <tr>
+                    <th style={styles.th}>Service Item</th>
+                    <th style={{ ...styles.th, textAlign: "center" }}>Qty</th>
+                    <th style={{ ...styles.th, textAlign: "right" }}>Rate</th>
+                    <th style={{ ...styles.th, textAlign: "right" }}>Total</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(selectedBill.items || []).map((it, idx) => (
+                    <tr key={idx}>
+                      <td style={styles.td}>
+                        <div style={{ fontWeight: "600", color: "#ffffff" }}>{it.service_name || it.product_name || "Service"}</div>
+                        {it.service_description && <div style={{ fontSize: "11px", color: "#94a3b8" }}>{it.service_description}</div>}
+                      </td>
+                      <td style={{ ...styles.td, textAlign: "center" }}>{it.quantity || 1}</td>
+                      <td style={{ ...styles.td, textAlign: "right" }}>{formatSGD(it.price || it.sell_price)}</td>
+                      <td style={{ ...styles.td, textAlign: "right", fontWeight: "600" }}>
+                        {formatSGD(it.total || (it.price || it.sell_price) * (it.quantity || 1))}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Financial Summary */}
+            <div style={{ backgroundColor: "#0f172a", padding: "14px", borderRadius: "8px", border: "1px solid #334155", fontSize: "13px" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "6px", color: "#94a3b8" }}>
+                <span>Subtotal:</span>
+                <span>{formatSGD(selectedBill.subtotal || selectedBill.total)}</span>
+              </div>
+              {selectedBill.discount > 0 && (
+                <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "6px", color: "#f87171" }}>
+                  <span>Discount:</span>
+                  <span>-{formatSGD(selectedBill.discount)}</span>
+                </div>
+              )}
+              {selectedBill.tax > 0 && (
+                <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "6px", color: "#94a3b8" }}>
+                  <span>Tax / GST:</span>
+                  <span>{formatSGD(selectedBill.tax)}</span>
+                </div>
+              )}
+              <div style={{ display: "flex", justifyContent: "space-between", paddingTop: "8px", borderTop: "1px solid #334155", fontSize: "16px", fontWeight: "700", color: "#38bdf8" }}>
+                <span>Grand Total (SGD):</span>
+                <span>{formatSGD(selectedBill.total)}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
   );
 };
 
-export default ServiceBills;
+export default ServiceBillView;

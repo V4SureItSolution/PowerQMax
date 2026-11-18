@@ -1387,7 +1387,7 @@ export default function ItemsPage() {
             </div>
 
             <div style={modalStyles.formGroup}>
-              <label style={modalStyles.label}>Buy Price (₹)</label>
+              <label style={modalStyles.label}>Buy Price ($)</label>
               <input
                 style={modalStyles.input}
                 type="number"
@@ -1400,7 +1400,7 @@ export default function ItemsPage() {
             </div>
 
             <div style={modalStyles.formGroup}>
-              <label style={modalStyles.label}>Sell Price (₹)</label>
+              <label style={modalStyles.label}>Sell Price ($)</label>
               <input
                 style={modalStyles.input}
                 type="number"
@@ -1426,9 +1426,9 @@ export default function ItemsPage() {
             </div>
 
             <div style={modalStyles.formGroup}>
-              <label style={modalStyles.label}>Amount (₹)</label>
+              <label style={modalStyles.label}>Amount ($)</label>
               <div style={modalStyles.readOnlyField}>
-                ₹{parseFloat(editingItem.amount || 0).toFixed(2)}
+                ${parseFloat(editingItem.amount || 0).toFixed(2)}
               </div>
             </div>
 
@@ -1532,8 +1532,8 @@ export default function ItemsPage() {
                           <td style={modalStyles.importTd}>{item.model || '-'}</td>
                           <td style={modalStyles.importTd}>{item.type || '-'}</td>
                           <td style={modalStyles.importTd}>{item.watts || '-'}</td>
-                          <td style={modalStyles.importTd}>₹{item.buyPrice.toFixed(2)}</td>
-                          <td style={modalStyles.importTd}>₹{item.sellPrice.toFixed(2)}</td>
+                          <td style={modalStyles.importTd}>${item.buyPrice.toFixed(2)}</td>
+                          <td style={modalStyles.importTd}>${item.sellPrice.toFixed(2)}</td>
                           <td style={modalStyles.importTd}>{item.quantity}</td>
                         </tr>
                       ))}
@@ -1662,8 +1662,8 @@ export default function ItemsPage() {
                               <td style={{ padding: '10px', borderBottom: '1px solid #374151', color: '#f9fafb' }}>{item.product_name}</td>
                               <td style={{ padding: '10px', borderBottom: '1px solid #374151', color: '#f9fafb' }}>{item.product_model}</td>
                               <td style={{ padding: '10px', borderBottom: '1px solid #374151', color: '#f9fafb' }}>{item.quantity}</td>
-                              <td style={{ padding: '10px', borderBottom: '1px solid #374151', color: '#f9fafb' }}>₹{item.sell_price}</td>
-                              <td style={{ padding: '10px', borderBottom: '1px solid #374151', color: '#f9fafb' }}>₹{item.total}</td>
+                              <td style={{ padding: '10px', borderBottom: '1px solid #374151', color: '#f9fafb' }}>${item.sell_price}</td>
+                              <td style={{ padding: '10px', borderBottom: '1px solid #374151', color: '#f9fafb' }}>${item.total}</td>
                               <td style={{ padding: '10px', borderBottom: '1px solid #374151' }}>
                                 <span style={{
                                   padding: '4px 8px',
@@ -1790,10 +1790,10 @@ export default function ItemsPage() {
                 <th style={styles.th}>Model</th>
                 <th style={styles.th}>Type</th>
                 <th style={styles.th}>Warranty</th>
-                <th style={styles.th}>Buy Price (₹)</th>
-                <th style={styles.th}>Sell Price (₹)</th>
+                <th style={styles.th}>Buy Price ($)</th>
+                <th style={styles.th}>Sell Price ($)</th>
                 <th style={styles.th}>Quantity</th>
-                <th style={styles.th}>Amount (₹)</th>
+                <th style={styles.th}>Amount ($)</th>
                 <th style={styles.th}>Actions</th>
               </tr>
             </thead>
@@ -1823,13 +1823,13 @@ export default function ItemsPage() {
                     
                     <td style={styles.td}>{item.watts || '-'}</td>
                     
-                    <td style={styles.td}>₹{item.buyPrice?.toFixed(2) || '0.00'}</td>
+                    <td style={styles.td}>${item.buyPrice?.toFixed(2) || '0.00'}</td>
                     
-                    <td style={styles.td}>₹{item.sellPrice?.toFixed(2) || '0.00'}</td>
+                    <td style={styles.td}>${item.sellPrice?.toFixed(2) || '0.00'}</td>
                     
                     <td style={styles.td}>{item.quantity || 0}</td>
                     
-                    <td style={styles.td}>₹{parseFloat(item.amount || 0).toFixed(2)}</td>
+                    <td style={styles.td}>${parseFloat(item.amount || 0).toFixed(2)}</td>
                     
                     <td style={styles.td}>
                       <div style={styles.actionButtons}>

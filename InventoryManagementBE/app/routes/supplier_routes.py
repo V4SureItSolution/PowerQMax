@@ -404,7 +404,8 @@ def create_supplier():
             company=data['company'].strip(),
             email=data.get('email', '').strip() if data.get('email') else None,
             phone=data.get('phone', '').strip() if data.get('phone') else None,
-            address=data.get('address', '').strip() if data.get('address') else None
+            address=data.get('address', '').strip() if data.get('address') else None,
+            category=data.get('category', 'General').strip() if data.get('category') else 'General'
         )
         
         print(f"Creating supplier: {new_supplier.name}, {new_supplier.company}")
@@ -455,6 +456,8 @@ def update_supplier(supplier_id):
             supplier.phone = data['phone'].strip() if data['phone'] else None
         if 'address' in data:
             supplier.address = data['address'].strip() if data['address'] else None
+        if 'category' in data:
+            supplier.category = data['category'].strip() if data['category'] else 'General'
         
         supplier.updated_at = datetime.utcnow()
         db.session.commit()

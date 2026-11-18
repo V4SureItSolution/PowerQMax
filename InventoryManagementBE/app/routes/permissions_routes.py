@@ -31,18 +31,18 @@ MODULES_JSON = {
       "id": "billing",
       "name": "Billing",
       "submodules": [
-        { "id": "create_bill", "name": "Create Bill" },
-        { "id": "bill_reports", "name": "Bill Reports" },
         { "id": "service_bill", "name": "Service Bill" },
         { "id": "service_bills", "name": "Service Bills" },
         { "id": "quotations", "name": "Quotations" },
         { "id": "invoices", "name": "Invoices" },
+        { "id": "delivery_orders", "name": "Delivery Orders" },
+        { "id": "purchase_orders", "name": "Purchase Orders" },
         { "id": "discount", "name": "Discount" }
       ]
     },
     {
       "id": "suppliers",
-      "name": "Suppliers",
+      "name": "Suppliers & HR",
       "submodules": [
         { "id": "add_supplier", "name": "Add Supplier" },
         { "id": "supplier_list", "name": "Supplier List" },
@@ -50,14 +50,14 @@ MODULES_JSON = {
         { "id": "employee", "name": "Employee" },
         { "id": "user_type", "name": "User Type" },
         { "id": "attendance", "name": "Attendance" },
-        { "id": "company", "name": "Company" }
+        { "id": "salary", "name": "Salary" }
       ]
     },
     {
       "id": "crm",
       "name": "CRM",
       "submodules": [
-        { "id": "enquiries", "name": "Enquiries" },
+        { "id": "reminders", "name": "Reminders" },
         { "id": "customer_details", "name": "Customer Details" },
         { "id": "usersettings", "name": "User Settings" }
       ]

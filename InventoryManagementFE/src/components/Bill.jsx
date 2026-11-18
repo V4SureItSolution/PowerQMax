@@ -1,4 +1,4 @@
-// Bill.jsx
+﻿// Bill.jsx
 import React, { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
 
@@ -1781,7 +1781,7 @@ const Bill = () => {
             ${discount > 0 ? `
             <div class="discount-section">
               <div class="discount-amount">
-                Discount Amount: -₹${discountAmount.toFixed(2)}
+                Discount Amount: -$${discountAmount.toFixed(2)}
                 ${!manualDiscount && customerType === 'internal' ? ' (Staff discount)' : ''}
               </div>
             </div>
@@ -1805,9 +1805,9 @@ const Bill = () => {
                       ${product.name.length > 12 ? product.name.substring(0, 10) + '...' : product.name}
                       ${product.model ? `<small class="bill-item-small">${product.model}</small>` : ''}
                     </span>
-                    <span>₹${product.sellPrice}</span>
+                    <span>$${product.sellPrice}</span>
                     <span>${product.quantity}</span>
-                    <span>₹${product.total.toFixed(2)}</span>
+                    <span>$${product.total.toFixed(2)}</span>
                   </div>
                 `).join('')}
               </div>
@@ -1816,31 +1816,31 @@ const Bill = () => {
             <div class="bill-summary">
               <div class="summary-row">
                 <span>Subtotal:</span>
-                <span>₹${subtotal.toFixed(2)}</span>
+                <span>$${subtotal.toFixed(2)}</span>
               </div>
               
               ${discount > 0 ? `
               <div class="summary-row">
-                <span>Discount (${discount}${discountType === 'percentage' ? '%' : '₹'}):</span>
-                <span>-₹${discountAmount.toFixed(2)}</span>
+                <span>Discount (${discount}${discountType === 'percentage' ? '%' : '$'}):</span>
+                <span>-$${discountAmount.toFixed(2)}</span>
               </div>
               ` : ''}
               
               <div class="summary-row">
                 <span>After Discount:</span>
-                <span>₹${(subtotal - discountAmount).toFixed(2)}</span>
+                <span>$${(subtotal - discountAmount).toFixed(2)}</span>
               </div>
               
               ${tax > 0 ? `
               <div class="summary-row">
-                <span>Tax (${tax}${taxType === 'percentage' ? '%' : '₹'}):</span>
-                <span>+₹${taxAmount.toFixed(2)}</span>
+                <span>Tax (${tax}${taxType === 'percentage' ? '%' : '$'}):</span>
+                <span>+$${taxAmount.toFixed(2)}</span>
               </div>
               ` : ''}
               
               <div class="summary-row summary-row-total">
                 <span>Total:</span>
-                <span>₹${total.toFixed(2)}</span>
+                <span>$${total.toFixed(2)}</span>
               </div>
             </div>
             
@@ -1852,7 +1852,7 @@ const Bill = () => {
               
               <div class="payment-row">
                 <span>Paid Amount:</span>
-                <span>₹${paidAmount.toFixed(2)}</span>
+                <span>$${paidAmount.toFixed(2)}</span>
               </div>
               
               <div class="payment-row">
@@ -1865,14 +1865,14 @@ const Bill = () => {
               ${due > 0 && paymentStatus !== 'pending' ? `
               <div class="payment-row">
                 <span>Due Amount:</span>
-                <span>₹${due.toFixed(2)}</span>
+                <span>$${due.toFixed(2)}</span>
               </div>
               ` : ''}
               
               ${paymentMethod === 'cash' && paidAmount >= total ? `
               <div class="payment-row">
                 <span>Change:</span>
-                <span class="change-amount">₹${change.toFixed(2)}</span>
+                <span class="change-amount">$${change.toFixed(2)}</span>
               </div>
               ` : ''}
             </div>
@@ -2198,19 +2198,19 @@ const Bill = () => {
     message += `ITEMS:\n`;
     
     activeProducts.forEach(p => {
-      message += `${p.name.substring(0, 15)}... ${p.quantity}x ₹${p.sellPrice} = ₹${p.total.toFixed(2)}\n`;
+      message += `${p.name.substring(0, 15)}... ${p.quantity}x $${p.sellPrice} = $${p.total.toFixed(2)}\n`;
     });
     
     message += `================\n`;
-    message += `Subtotal: ₹${subtotal.toFixed(2)}\n`;
-    if (discountAmount > 0) message += `Discount: -₹${discountAmount.toFixed(2)}\n`;
-    if (taxAmount > 0) message += `Tax: +₹${taxAmount.toFixed(2)}\n`;
-    message += `*TOTAL: ₹${total.toFixed(2)}*\n`;
+    message += `Subtotal: $${subtotal.toFixed(2)}\n`;
+    if (discountAmount > 0) message += `Discount: -$${discountAmount.toFixed(2)}\n`;
+    if (taxAmount > 0) message += `Tax: +$${taxAmount.toFixed(2)}\n`;
+    message += `*TOTAL: $${total.toFixed(2)}*\n`;
     message += `================\n`;
     message += `Payment: ${paymentMethod.toUpperCase()}\n`;
-    message += `Paid: ₹${paidAmount.toFixed(2)}\n`;
+    message += `Paid: $${paidAmount.toFixed(2)}\n`;
     message += `Status: ${paymentStatus.toUpperCase()}\n`;
-    if (due > 0) message += `Due: ₹${due.toFixed(2)}\n`;
+    if (due > 0) message += `Due: $${due.toFixed(2)}\n`;
     message += `================\n`;
     message += `Thank you for shopping with us!\n`;
     message += `Goods once sold not returnable\n`;
@@ -2444,7 +2444,7 @@ const Bill = () => {
                       {product.model || ''} | Stock: {product.quantity}
                     </div>
                   </div>
-                  <div style={baseStyles.resultPrice}>₹{product.sellPrice}</div>
+                  <div style={baseStyles.resultPrice}>${product.sellPrice}</div>
                 </div>
               ))}
             </div>
@@ -2476,7 +2476,7 @@ const Bill = () => {
                       <span style={{fontSize: '9px', color: '#856404'}}>(Zero quantity)</span>
                     )}
                   </div>
-                  <div style={baseStyles.itemPrice}>₹{product.sellPrice}</div>
+                  <div style={baseStyles.itemPrice}>${product.sellPrice}</div>
                   <input
                     type="number"
                     style={baseStyles.itemQuantity}
@@ -2485,7 +2485,7 @@ const Bill = () => {
                     max={product.maxQuantity}
                     onChange={(e) => updateQuantity(product.id, e.target.value)}
                   />
-                  <div style={baseStyles.itemTotal}>₹{product.total.toFixed(2)}</div>
+                  <div style={baseStyles.itemTotal}>${product.total.toFixed(2)}</div>
                   <button
                     style={baseStyles.removeBtn}
                     onClick={() => removeProduct(product.id)}
@@ -2678,7 +2678,7 @@ const Bill = () => {
                     onChange={(e) => handleDiscountTypeChange(e.target.value)}
                   >
                     <option value="percentage">Percentage (%)</option>
-                    <option value="fixed">Fixed Amount (₹)</option>
+                    <option value="fixed">Fixed Amount ($)</option>
                   </select>
                   
                   <input
@@ -2695,7 +2695,7 @@ const Bill = () => {
               )}
               
               <div style={baseStyles.discountAmount}>
-                Discount Amount: -₹{discountAmount.toFixed(2)}
+                Discount Amount: -${discountAmount.toFixed(2)}
                 {!manualDiscount && customerType === 'internal' && (
                   <span style={{fontSize: '8px', marginLeft: '5px', color: '#666'}}>
                     (Staff discount)
@@ -2744,9 +2744,9 @@ const Bill = () => {
                           <small style={baseStyles.billItemSmall}>{product.model}</small>
                         )}
                       </span>
-                      <span>₹{product.sellPrice}</span>
+                      <span>${product.sellPrice}</span>
                       <span>{product.quantity}</span>
-                      <span>₹{product.total.toFixed(2)}</span>
+                      <span>${product.total.toFixed(2)}</span>
                     </div>
                   ))
                 )}
@@ -2756,7 +2756,7 @@ const Bill = () => {
             <div className="bill-summary">
               <div className="summary-row">
                 <span>Subtotal:</span>
-                <span>₹{subtotal.toFixed(2)}</span>
+                <span>${subtotal.toFixed(2)}</span>
               </div>
               
               <div className="summary-row">
@@ -2764,16 +2764,16 @@ const Bill = () => {
                   Discount 
                   {discount > 0 && (
                     <span style={{fontSize: '8px', color: '#666'}}>
-                      {' '}({discount}{discountType === 'percentage' ? '%' : '₹'})
+                      {' '}({discount}{discountType === 'percentage' ? '%' : '$'})
                     </span>
                   )}:
                 </span>
-                <span>-₹{discountAmount.toFixed(2)}</span>
+                <span>-${discountAmount.toFixed(2)}</span>
               </div>
               
               <div className="summary-row">
                 <span>After Discount:</span>
-                <span>₹{(subtotal - discountAmount).toFixed(2)}</span>
+                <span>${(subtotal - discountAmount).toFixed(2)}</span>
               </div>
               
               {tax > 0 && (
@@ -2782,17 +2782,17 @@ const Bill = () => {
                     Tax 
                     {tax > 0 && (
                       <span style={{fontSize: '8px', color: '#666'}}>
-                        {' '}({tax}{taxType === 'percentage' ? '%' : '₹'})
+                        {' '}({tax}{taxType === 'percentage' ? '%' : '$'})
                       </span>
                     )}:
                   </span>
-                  <span>+₹{taxAmount.toFixed(2)}</span>
+                  <span>+${taxAmount.toFixed(2)}</span>
                 </div>
               )}
               
               <div className="summary-row summary-row-total">
                 <span>Total:</span>
-                <span>₹{total.toFixed(2)}</span>
+                <span>${total.toFixed(2)}</span>
               </div>
             </div>
             
@@ -2829,7 +2829,7 @@ const Bill = () => {
                       </div>
                       <div style={baseStyles.paymentRow}>
                         <span>Change:</span>
-                        <span style={dynamicStyles.changeAmount}>₹{change.toFixed(2)}</span>
+                        <span style={dynamicStyles.changeAmount}>${change.toFixed(2)}</span>
                       </div>
                     </>
                   )}
@@ -2933,7 +2933,7 @@ const Bill = () => {
               {due > 0 && paymentStatus !== 'pending' && (
                 <div style={baseStyles.paymentRow}>
                   <span>Due Amount:</span>
-                  <span>₹{due.toFixed(2)}</span>
+                  <span>${due.toFixed(2)}</span>
                 </div>
               )}
               

@@ -20,15 +20,36 @@ class Attendance(db.Model):
     employee = db.relationship('Employee', backref='attendances')
     
     def to_dict(self):
+        emp_name = None
+        emp_code = None
+        if self.employee:
+            emp_name = getattr(self.employee, 'full_name', getattr(self.employee, 'name', None))
+            emp_code = getattr(self.employee, 'employee_id', None)
         return {
             'id': self.id,
             'employee_id': self.employee_id,
-            'employee_name': self.employee.name if self.employee else None,
+            'employee_name': emp_name,
+            'employee_code': emp_code,
             'date': self.date.isoformat() if self.date else None,
             'check_in_time': self.check_in_time.isoformat() if self.check_in_time else None,
             'check_out_time': self.check_out_time.isoformat() if self.check_out_time else None,
             'status': self.status,
-            'total_hours': self.total_hours,
-            'overtime': self.overtime,
-            'notes': self.notes
+            'total_hours': self.total_hours or 0.0,
+            'overtime': self.overtime or 0.0,
+            'notes': self.notes or ''
         }
+
+
+def ensure_attendance_schema(engine=None):
+    """Ensure attendance table exists and has necessary columns."""
+    try:
+        from sqlalchemy import inspect, text
+        target_engine = engine or db.engine
+        inspector = inspect(target_engine)
+        tables = inspector.get_table_names()
+
+        if 'attendance' not in tables:
+            Attendance.__table__.create(target_engine, checkfirst=True)
+            print("Created attendance table")
+    except Exception as e:
+        print(f"Error in ensure_attendance_schema: {e}")

@@ -392,7 +392,7 @@ const EmployeeManager = () => {
   const formatDate = (dateString) => {
     if (!dateString) return '-';
     const date = new Date(dateString);
-    return date.toLocaleDateString('en-IN', {
+    return date.toLocaleDateString('en-SG', {
       day: '2-digit',
       month: '2-digit',
       year: 'numeric'

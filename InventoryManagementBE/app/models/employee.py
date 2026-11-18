@@ -45,6 +45,11 @@ class Employee(db.Model):
     def __init__(self, **kwargs):
         super(Employee, self).__init__(**kwargs)
     
+    @property
+    def name(self):
+        """Compatibility property for code accessing employee.name"""
+        return self.full_name
+    
     def to_dict(self):
         """Convert model to dictionary"""
         return {

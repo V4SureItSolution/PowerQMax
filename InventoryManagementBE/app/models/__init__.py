@@ -1,5 +1,6 @@
-from app.models.attendance import Attendance
-from app.models.billing import Bill, BillItem, Payment
+from app.models.attendance import Attendance, ensure_attendance_schema
+from app.models.salary import Salary, ensure_salary_schema
+from app.models.billing import Bill, BillItem, Payment, ensure_billing_schema
 from app.models.discount import DiscountRange, DiscountLog  
 from app.models.employee import Employee
 from app.models.invoice import Invoice, InvoiceItem, ensure_invoice_schema
@@ -9,15 +10,19 @@ from app.models.product import Product
 from app.models.quotation import Quotation, QuotationItem
 from app.models.purchase_order import PurchaseOrder, PurchaseOrderItem, ensure_purchase_order_schema
 from app.models.service import Service, ServiceBillItem
-from app.models.supplier import Supplier, Item
+from app.models.supplier import Supplier, Item, ensure_supplier_schema
 from app.models.usertype import UserType
 from app.models.enquiry import Enquiry
 
 __all__ = [
     'Attendance',
+    'ensure_attendance_schema',
+    'Salary',
+    'ensure_salary_schema',
     'Bill',
     'BillItem',
     'Payment',
+    'ensure_billing_schema',
     'DiscountRange',  
     'DiscountLog',    
     'Employee',
@@ -38,6 +43,7 @@ __all__ = [
     'ServiceBillItem',
     'Supplier',
     'Item',
+    'ensure_supplier_schema',
     'UserType',
     'Enquiry',
 ]

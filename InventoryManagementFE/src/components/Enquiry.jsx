@@ -29,7 +29,7 @@ const todayStr = () => new Date().toISOString().split("T")[0];
 const formatDate = (d) => {
   if (!d) return "—";
   const dt = new Date(d + "T00:00:00");
-  return dt.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+  return dt.toLocaleDateString("en-SG", { day: "2-digit", month: "short", year: "numeric" });
 };
 
 // ─────────────────────── Notification Banner ───────────────────────
@@ -147,7 +147,7 @@ const Modal = ({ show, onClose, onSave, initial }) => {
       <div style={modalStyles.box}>
         <div style={modalStyles.header}>
           <h3 style={{ margin: 0, color: "#4da6ff" }}>
-            {initial ? "✏️ Edit Enquiry" : "➕ New Enquiry"}
+            {initial ? "✏️ Edit Reminder" : "➕ New Reminder"}
           </h3>
           <button style={modalStyles.closeBtn} onClick={onClose}><FaTimes /></button>
         </div>
@@ -202,7 +202,7 @@ const Modal = ({ show, onClose, onSave, initial }) => {
         <div style={modalStyles.footer}>
           <button style={modalStyles.cancelBtn} onClick={onClose}>Cancel</button>
           <button style={modalStyles.saveBtn} onClick={handleSave}>
-            {initial ? "💾 Update" : "➕ Add Enquiry"}
+            {initial ? "💾 Update" : "➕ Add Reminder"}
           </button>
         </div>
       </div>
@@ -350,7 +350,7 @@ const EnquiryPage = () => {
   };
 
   const handleDelete = async (id) => {
-    if (!window.confirm("Delete this enquiry?")) return;
+    if (!window.confirm("Delete this reminder?")) return;
     await fetch(`${API}/enquiries/${id}`, { method: "DELETE" });
     fetchAll();
   };
@@ -376,7 +376,7 @@ const EnquiryPage = () => {
 
   const handleCancel = async (enq) => {
     if (enq.status === "Cancelled") return;
-    if (!window.confirm(`Cancel enquiry for ${enq.customer_name}?`)) return;
+    if (!window.confirm(`Cancel reminder for ${enq.customer_name}?`)) return;
     try {
       await fetch(`${API}/enquiries/${enq.id}`, {
         method: "PUT",
@@ -467,11 +467,11 @@ const EnquiryPage = () => {
       {/* Header */}
       <div style={pageStyles.pageHeader}>
         <div>
-          <h2 style={pageStyles.title}>📋 Enquiry Management</h2>
-          <p style={pageStyles.subtitle}>Manage customer enquiries and follow-ups</p>
+          <h2 style={pageStyles.title}>🔔 Reminders & Follow-ups</h2>
+          <p style={pageStyles.subtitle}>Manage customer reminders, meetups and follow-ups</p>
         </div>
         <button style={pageStyles.addBtn} onClick={() => { setEditTarget(null); setShowModal(true); }}>
-          <FaUserPlus style={{ marginRight: 8 }} /> New Enquiry
+          <FaUserPlus style={{ marginRight: 8 }} /> New Reminder
         </button>
       </div>
 
@@ -513,13 +513,13 @@ const EnquiryPage = () => {
 
       {/* Table */}
       {loading ? (
-        <div style={{ textAlign: "center", padding: 60, color: "#6b7280" }}>Loading enquiries...</div>
+        <div style={{ textAlign: "center", padding: 60, color: "#6b7280" }}>Loading reminders...</div>
       ) : filtered.length === 0 ? (
         <div style={pageStyles.emptyState}>
           <div style={{ fontSize: 56 }}>📭</div>
-          <div style={{ color: "#6b7280", marginTop: 12 }}>No enquiries found</div>
+          <div style={{ color: "#6b7280", marginTop: 12 }}>No reminders found</div>
           <button style={pageStyles.addBtn} onClick={() => { setEditTarget(null); setShowModal(true); }}>
-            Create your first enquiry
+            Create your first reminder
           </button>
         </div>
       ) : (
@@ -609,7 +609,7 @@ const EnquiryPage = () => {
                           <button
                             style={pageStyles.cancelBtn}
                             onClick={() => handleCancel(e)}
-                            title="Cancel Enquiry"
+                            title="Cancel Reminder"
                           >
                             <FaBan />
                           </button>

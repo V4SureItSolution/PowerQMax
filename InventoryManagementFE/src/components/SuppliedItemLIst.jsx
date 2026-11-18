@@ -335,7 +335,7 @@ const ItemsListPage = () => {
           </div>
           <div class="summary-item">
             <div class="summary-label">Total Value</div>
-            <div class="summary-value">₹${filteredItems.reduce((sum, item) => sum + (item.buy_price || 0), 0).toFixed(2)}</div>
+            <div class="summary-value">$${filteredItems.reduce((sum, item) => sum + (item.buy_price || 0), 0).toFixed(2)}</div>
           </div>
         </div>
         
@@ -376,7 +376,7 @@ const ItemsListPage = () => {
               <th>Model</th>
               <th>Type</th>
               <th>Warrenty</th>
-              <th>Buy Price (₹)</th>
+              <th>Buy Price ($)</th>
               <th>Added Date</th>
             </tr>
           </thead>
@@ -391,7 +391,7 @@ const ItemsListPage = () => {
           <td>${item.model || ''}</td>
           <td>${item.type || '—'}</td>
           <td>${item.watts || 0}W</td>
-          <td>₹${item.buy_price?.toFixed(2) || '0.00'}</td>
+          <td>$${item.buy_price?.toFixed(2) || '0.00'}</td>
           <td>${formatDate(item.created_at)}</td>
         </tr>
       `;
@@ -943,7 +943,7 @@ const ItemsListPage = () => {
                   <th style={styles.th}>Model</th>
                   <th style={styles.th}>Type</th>
                   <th style={styles.th}>Warrenty</th>
-                  <th style={styles.th}>Buy Price (₹)</th>
+                  <th style={styles.th}>Buy Price ($)</th>
                   <th style={styles.th}>Added Date</th>
                   <th style={styles.th}>Attachment</th>
                 </tr>
@@ -973,7 +973,7 @@ const ItemsListPage = () => {
                     </td>
                     <td style={styles.td}>
                       <strong style={{ color: '#10b981', fontSize: '16px' }}>
-                        ₹{item.buy_price?.toFixed(2) || '0.00'}
+                        ${item.buy_price?.toFixed(2) || '0.00'}
                       </strong>
                     </td>
                     <td style={styles.td}>

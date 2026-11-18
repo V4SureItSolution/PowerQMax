@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect } from "react";
 
 const fmt = (n) => {
   if (n === null) return "∞";
-  return "₹" + Number(n).toLocaleString("en-IN", {
+  return "$" + Number(n).toLocaleString("en-SG", {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
@@ -258,7 +258,7 @@ const DiscountPage = () => {
     return (
       <div className="dp-field">
         {(fieldKey === "min" || fieldKey === "max") && (
-          <span className="dp-sym">₹</span>
+          <span className="dp-sym">$</span>
         )}
         <input
           ref={inputRef}
@@ -467,7 +467,7 @@ const DiscountPage = () => {
 
             <label className="dp-calc-label">Enter Amount</label>
             <div className="dp-calc-inp-wrap">
-              <span className="dp-calc-sym">₹</span>
+              <span className="dp-calc-sym">$</span>
               <input
                 className="dp-calc-inp"
                 type="number"
@@ -508,7 +508,7 @@ const DiscountPage = () => {
                   <div className="dp-no-match">
                     <span>⚠</span>
                     <p>
-                      ₹{calcAmtN.toLocaleString("en-IN")} doesn't fall in any
+                      ${calcAmtN.toLocaleString("en-SG")} doesn't fall in any
                       defined range.
                     </p>
                   </div>

@@ -84,6 +84,14 @@ const QuotationPage = () => {
   const [search, setSearch] = useState("");
   const [products, setProducts] = useState([]);
   const [items, setItems] = useState([]);
+  const [manualItem, setManualItem] = useState({
+    name: "",
+    model: "",
+    price: "",
+    quantity: 1,
+    unit: "nos",
+    gst: 0
+  });
   const [discount, setDiscount] = useState(0);
   const [discountType, setDiscountType] = useState("fixed");
   const [loading, setLoading] = useState(false);
@@ -277,9 +285,9 @@ const QuotationPage = () => {
         'Customer Phone': q.customerPhone || '',
         'Customer Email': q.customerEmail || '',
         'Valid Until': new Date(q.validUntil).toLocaleDateString(),
-        'Subtotal (₹)': (q.subtotal || 0).toFixed(2),
-        'Discount (₹)': (q.discount || 0).toFixed(2),
-        'Total (₹)': (q.total || 0).toFixed(2),
+        'Subtotal ($)': (q.subtotal || 0).toFixed(2),
+        'Discount ($)': (q.discount || 0).toFixed(2),
+        'Total ($)': (q.total || 0).toFixed(2),
         'Items Count': q.items?.length || 0
       }));
 
@@ -342,10 +350,10 @@ const QuotationPage = () => {
       doc.setFontSize(11);
       doc.setTextColor(0, 0, 0);
       doc.text(`Total Quotations: ${filteredQuotations.length}`, 14, filterY + 5);
-      doc.text(`Total Amount: ₹${totalAmount.toFixed(2)}`, 14, filterY + 12);
+      doc.text(`Total Amount: $${totalAmount.toFixed(2)}`, 14, filterY + 12);
 
       const tableColumn = [
-        'Quotation #', 'Date', 'Customer', 'Phone', 'Valid Until', 'Total (₹)'
+        'Quotation #', 'Date', 'Customer', 'Phone', 'Valid Until', 'Total ($)'
       ];
 
       const tableRows = filteredQuotations.map(q => [
@@ -519,6 +527,50 @@ const QuotationPage = () => {
     setTimeout(() => setSuccess(''), 2000);
   };
 
+  // ADD MANUAL PRODUCT / ITEM (Editable Sell Price)
+  const addManualItem = () => {
+    if (!manualItem.name.trim()) {
+      setError("Please enter product / item name");
+      setTimeout(() => setError(''), 3000);
+      return;
+    }
+    const price = parseFloat(manualItem.price);
+    if (isNaN(price) || price < 0) {
+      setError("Please enter a valid sell price");
+      setTimeout(() => setError(''), 3000);
+      return;
+    }
+    const qty = parseInt(manualItem.quantity) || 1;
+    setItems([
+      ...items,
+      {
+        name: manualItem.name.trim(),
+        model: manualItem.model.trim(),
+        price: price,
+        quantity: qty,
+        unit: manualItem.unit || 'nos',
+        gst: parseFloat(manualItem.gst) || 0
+      }
+    ]);
+    setManualItem({ name: "", model: "", price: "", quantity: 1, unit: "nos", gst: 0 });
+    setSuccess("Item added to quotation");
+    setTimeout(() => setSuccess(''), 2000);
+  };
+
+  // CHANGE SELL PRICE INLINE
+  const changePrice = (index, newPrice) => {
+    const updated = [...items];
+    updated[index].price = Math.max(0, parseFloat(newPrice) || 0);
+    setItems(updated);
+  };
+
+  // CHANGE ITEM NAME INLINE
+  const changeItemName = (index, newName) => {
+    const updated = [...items];
+    updated[index].name = newName;
+    setItems(updated);
+  };
+
   // CHANGE QTY
   const changeQty = (index, qty) => {
     if (qty < 1) qty = 1;
@@ -613,7 +665,11 @@ const QuotationPage = () => {
       discountRate: discount,
       notes: notes.trim() || '',
       items: items.map((item) => ({
-        productId: item.productId,
+        productId: item.productId || null,
+        productName: item.name,
+        name: item.name,
+        productModel: item.model || '',
+        model: item.model || '',
         quantity: item.quantity,
         unit: item.unit || 'nos',
         price: item.price,
@@ -1324,7 +1380,8 @@ const QuotationPage = () => {
                   <th style={styles.th}>Customer</th>
                   <th style={styles.th}>Phone</th>
                   <th style={styles.th}>Valid Until</th>
-                  <th style={styles.th}>Total</th>
+                  <th style={styles.th}>Total ($)</th>
+                  <th style={styles.th}>Approval Status</th>
                   <th style={styles.th}>Actions</th>
                 </tr>
               </thead>
@@ -1336,7 +1393,39 @@ const QuotationPage = () => {
                     <td style={styles.td}>{quotation.customerName}</td>
                     <td style={styles.td}>{quotation.customerPhone}</td>
                     <td style={styles.td}>{new Date(quotation.validUntil).toLocaleDateString()}</td>
-                    <td style={styles.td}>₹{quotation.total?.toFixed(2)}</td>
+                    <td style={styles.td}>${quotation.total?.toFixed(2)}</td>
+                    <td style={styles.td}>
+                      <span
+                        style={{
+                          padding: "3px 10px",
+                          borderRadius: "12px",
+                          fontSize: "11px",
+                          fontWeight: "600",
+                          textTransform: "capitalize",
+                          backgroundColor:
+                            quotation.approvalStatus === "approved"
+                              ? "rgba(16,185,129,0.15)"
+                              : quotation.approvalStatus === "rejected"
+                              ? "rgba(239,68,68,0.15)"
+                              : "rgba(245,158,11,0.15)",
+                          color:
+                            quotation.approvalStatus === "approved"
+                              ? "#10b981"
+                              : quotation.approvalStatus === "rejected"
+                              ? "#ef4444"
+                              : "#f59e0b",
+                          border: `1px solid ${
+                            quotation.approvalStatus === "approved"
+                              ? "rgba(16,185,129,0.3)"
+                              : quotation.approvalStatus === "rejected"
+                              ? "rgba(239,68,68,0.3)"
+                              : "rgba(245,158,11,0.3)"
+                          }`,
+                        }}
+                      >
+                        {quotation.approvalStatus || "Pending"}
+                      </span>
+                    </td>
                     <td style={styles.td}>
                       <div style={styles.actionButtons}>
                         <button
@@ -1662,48 +1751,89 @@ const QuotationPage = () => {
                 </div>
               )}
 
-              {/* Step 2: Add Products */}
+              {/* Step 2: Add Products / Items (Manual Entry & Changeable Sell Price) */}
               {modalStep === 2 && (
                 <div style={styles.stepContent}>
-                  {/* Product Search */}
-                  <div ref={searchRef} style={styles.searchWrapper}>
-                    <div style={styles.searchContainer}>
-                      <input
-                        style={styles.searchInput}
-                        placeholder="Search product by name, model or SKU... (min 2 characters)"
-                        value={search}
-                        onChange={(e) => setSearch(e.target.value)}
-                      />
-                      {searchLoading && <span style={styles.loadingText}>Searching...</span>}
+                  {/* Manual Product / Item Entry with Changeable Sell Price */}
+                  <div style={{
+                    backgroundColor: "#1e293b",
+                    padding: "16px",
+                    borderRadius: "10px",
+                    border: "1px solid #334155",
+                    marginBottom: "16px"
+                  }}>
+                    <div style={{ fontSize: "13px", fontWeight: "600", color: "#38bdf8", marginBottom: "12px" }}>
+                      ➕ Add Item Manually (Changeable Sell Price)
+                    </div>
+                    <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr 1fr 1fr 1fr", gap: "10px" }}>
+                      <div>
+                        <label style={{ fontSize: "11px", color: "#94a3b8", display: "block", marginBottom: "4px" }}>Item Name / Description *</label>
+                        <input
+                          style={styles.input}
+                          placeholder="e.g. Electrical Main Panel Upgrade"
+                          value={manualItem.name}
+                          onChange={(e) => setManualItem({ ...manualItem, name: e.target.value })}
+                        />
+                      </div>
+                      <div>
+                        <label style={{ fontSize: "11px", color: "#94a3b8", display: "block", marginBottom: "4px" }}>Model / Specs</label>
+                        <input
+                          style={styles.input}
+                          placeholder="e.g. 100A 3-Phase"
+                          value={manualItem.model}
+                          onChange={(e) => setManualItem({ ...manualItem, model: e.target.value })}
+                        />
+                      </div>
+                      <div>
+                        <label style={{ fontSize: "11px", color: "#94a3b8", display: "block", marginBottom: "4px" }}>Sell Price (SGD $) *</label>
+                        <input
+                          type="number"
+                          step="0.01"
+                          style={styles.input}
+                          placeholder="0.00"
+                          value={manualItem.price}
+                          onChange={(e) => setManualItem({ ...manualItem, price: e.target.value })}
+                        />
+                      </div>
+                      <div>
+                        <label style={{ fontSize: "11px", color: "#94a3b8", display: "block", marginBottom: "4px" }}>Qty</label>
+                        <input
+                          type="number"
+                          min="1"
+                          style={styles.input}
+                          value={manualItem.quantity}
+                          onChange={(e) => setManualItem({ ...manualItem, quantity: Math.max(1, parseInt(e.target.value) || 1) })}
+                        />
+                      </div>
+                      <div>
+                        <label style={{ fontSize: "11px", color: "#94a3b8", display: "block", marginBottom: "4px" }}>Unit</label>
+                        <input
+                          style={styles.input}
+                          placeholder="nos"
+                          value={manualItem.unit}
+                          onChange={(e) => setManualItem({ ...manualItem, unit: e.target.value })}
+                        />
+                      </div>
                     </div>
 
-                    {searchError && (
-                      <div style={styles.searchError}>
-                        {searchError}
-                      </div>
-                    )}
-
-                    {products.length > 0 && (
-                      <div style={styles.dropdown}>
-                        {products.map((p) => (
-                          <div key={p.id} style={styles.dropdownItem} onClick={() => addProduct(p)}>
-                            <div style={styles.productInfo}>
-                              <strong>{p.name}</strong>
-                              {p.model && <span style={styles.productModel}>({p.model})</span>}
-                              {p.type && <span style={styles.productType}> - {p.type}</span>}
-                            </div>
-                            <div style={styles.productPrice}>
-                              ₹{p.sellPrice || p.price || 0}
-                              {p.stock !== undefined && (
-                                <span style={{ ...styles.stockInfo, color: p.stock < 5 ? '#ef4444' : '#94a3b8' }}>
-                                  Stock: {p.stock}
-                                </span>
-                              )}
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    )}
+                    <div style={{ display: "flex", justifyContent: "flex-end", marginTop: "12px" }}>
+                      <button
+                        type="button"
+                        onClick={addManualItem}
+                        style={{
+                          backgroundColor: "#2563eb",
+                          color: "#fff",
+                          border: "none",
+                          padding: "8px 16px",
+                          borderRadius: "6px",
+                          cursor: "pointer",
+                          fontSize: "12px",
+                          fontWeight: "600",
+                        }}
+                      >
+                        + Add to Quotation
+                      </button>
+                    </div>
                   </div>
 
                   {/* Products Table */}
@@ -1712,9 +1842,9 @@ const QuotationPage = () => {
                       <table style={styles.table}>
                         <thead>
                           <tr>
-                            <th style={styles.th}>Product</th>
+                            <th style={styles.th}>Product / Item Name</th>
                             <th style={styles.th}>Unit</th>
-                            <th style={styles.th}>Price</th>
+                            <th style={styles.th}>Sell Price (SGD)</th>
                             <th style={styles.th}>Qty</th>
                             <th style={styles.th}>GST</th>
                             <th style={styles.th}>Total</th>
@@ -1725,7 +1855,11 @@ const QuotationPage = () => {
                           {items.map((item, index) => (
                             <tr key={index}>
                               <td style={styles.td}>
-                                <div>{item.name}</div>
+                                <input
+                                  style={{ ...styles.input, padding: '4px 8px', fontSize: '12px' }}
+                                  value={item.name}
+                                  onChange={(e) => changeItemName(index, e.target.value)}
+                                />
                                 {item.model && <small style={styles.modelText}>{item.model}</small>}
                               </td>
                               <td style={styles.td}>
@@ -1739,7 +1873,16 @@ const QuotationPage = () => {
                                   }}
                                 />
                               </td>
-                              <td style={styles.td}>${item.price.toFixed(2)}</td>
+                              <td style={styles.td}>
+                                <input
+                                  type="number"
+                                  step="0.01"
+                                  style={{ ...styles.qtyInput, width: '90px', textAlign: 'right' }}
+                                  value={item.price}
+                                  onChange={(e) => changePrice(index, e.target.value)}
+                                  title="Changeable sell price"
+                                />
+                              </td>
                               <td style={styles.td}>
                                 <input
                                   type="number"
@@ -1770,7 +1913,7 @@ const QuotationPage = () => {
 
                       <div style={styles.summaryRow}>
                         <span>Subtotal:</span>
-                        <span>₹{subtotal.toFixed(2)}</span>
+                        <span>${subtotal.toFixed(2)}</span>
                       </div>
 
                       <div style={styles.discountRow}>
@@ -1782,7 +1925,7 @@ const QuotationPage = () => {
                             setDiscount(0);
                           }}
                         >
-                          <option value="fixed">Fixed (₹)</option>
+                          <option value="fixed">Fixed ($)</option>
                           <option value="percentage">Percentage (%)</option>
                         </select>
                         <input
@@ -1800,13 +1943,13 @@ const QuotationPage = () => {
                       {discountAmount > 0 && (
                         <div style={styles.summaryRow}>
                           <span>Discount:</span>
-                          <span style={styles.discountAmount}>-₹{discountAmount.toFixed(2)}</span>
+                          <span style={styles.discountAmount}>-${discountAmount.toFixed(2)}</span>
                         </div>
                       )}
 
                       <div style={styles.totalRow}>
                         <span>Total:</span>
-                        <span style={styles.totalAmount}>₹{total.toFixed(2)}</span>
+                        <span style={styles.totalAmount}>${total.toFixed(2)}</span>
                       </div>
 
                       {Object.keys(gstDetails).length > 0 && Object.keys(gstDetails).some(rate => rate > 0) && (
@@ -1818,7 +1961,7 @@ const QuotationPage = () => {
                               <div key={rate} style={styles.gstRow}>
                                 <span>GST @{rate}%:</span>
                                 <span>
-                                  CGST: ₹{details.cgst.toFixed(2)} | SGST: ₹{details.sgst.toFixed(2)}
+                                  CGST: ${details.cgst.toFixed(2)} | SGST: ${details.sgst.toFixed(2)}
                                 </span>
                               </div>
                             ) : null

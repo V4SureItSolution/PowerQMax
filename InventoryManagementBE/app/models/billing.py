@@ -58,6 +58,9 @@ class Bill(db.Model):
     payment_bank_name = db.Column(db.String(100), nullable=True)
     payment_cheque_number = db.Column(db.String(50), nullable=True)
     cash_received = db.Column(db.Float, default=0)
+
+    # Attachments (e.g. Service bill attachments, receipts)
+    attachment = db.Column(db.String(500), nullable=True)
     
     # Metadata
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
@@ -148,6 +151,7 @@ class Bill(db.Model):
                 'cashReceived': round(self.cash_received, 2) if self.cash_received else 0
             },
             'items': [item.to_dict() for item in self.items],
+            'attachment': self.attachment,
             'createdAt': self.created_at.isoformat() if self.created_at else None,
             'updatedAt': self.updated_at.isoformat() if self.updated_at else None,
             'createdBy': self.created_by,
@@ -217,3 +221,27 @@ class Payment(db.Model):
             'notes': self.notes,
             'createdAt': self.created_at.isoformat() if self.created_at else None
         }
+
+
+def ensure_billing_schema(engine=None):
+    """
+    Ensure bills table has attachment column.
+    """
+    try:
+        from sqlalchemy import inspect, text
+        target_engine = engine or db.engine
+        inspector = inspect(target_engine)
+        tables = inspector.get_table_names()
+
+        if 'bills' in tables:
+            columns = {c['name'] for c in inspector.get_columns('bills')}
+            with target_engine.connect() as conn:
+                if 'attachment' not in columns:
+                    try:
+                        conn.execute(text("ALTER TABLE bills ADD COLUMN attachment VARCHAR(500) NULL"))
+                        conn.commit()
+                        print("Added column attachment to bills table")
+                    except Exception as ce:
+                        print(f"Could not add column attachment to bills: {ce}")
+    except Exception as e:
+        print(f"Error in ensure_billing_schema: {e}")

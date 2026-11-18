@@ -10,6 +10,7 @@ class Supplier(db.Model):
     email = db.Column(db.String(100))
     phone = db.Column(db.String(20))
     address = db.Column(db.Text)
+    category = db.Column(db.String(100), default='General')
     created_by = db.Column(db.Integer, db.ForeignKey('login.id'), nullable=True)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
@@ -27,6 +28,7 @@ class Supplier(db.Model):
             'email': self.email,
             'phone': self.phone,
             'address': self.address,
+            'category': self.category or 'General',
             'created_by': self.created_by,
             'items': [item.to_dict() for item in self.items] if self.items else [],
             'created_at': self.created_at.isoformat() if self.created_at else None,
@@ -71,3 +73,27 @@ class Item(db.Model):
             'created_at': self.created_at.isoformat() if self.created_at else None,
             'updated_at': self.updated_at.isoformat() if self.updated_at else None
         }
+
+
+def ensure_supplier_schema(engine=None):
+    """
+    Ensure suppliers table has category column.
+    """
+    try:
+        from sqlalchemy import inspect, text
+        target_engine = engine or db.engine
+        inspector = inspect(target_engine)
+        tables = inspector.get_table_names()
+
+        if 'suppliers' in tables:
+            columns = {c['name'] for c in inspector.get_columns('suppliers')}
+            with target_engine.connect() as conn:
+                if 'category' not in columns:
+                    try:
+                        conn.execute(text("ALTER TABLE suppliers ADD COLUMN category VARCHAR(100) DEFAULT 'General'"))
+                        conn.commit()
+                        print("Added column category to suppliers table")
+                    except Exception as ce:
+                        print(f"Could not add column category to suppliers: {ce}")
+    except Exception as e:
+        print(f"Error in ensure_supplier_schema: {e}")

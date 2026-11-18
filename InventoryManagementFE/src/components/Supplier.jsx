@@ -13,7 +13,8 @@ const SupplierPage = () => {
     email: '',
     phone: '',
     address: '',
-    company: ''
+    company: '',
+    category: 'General'
   });
 
   // State for items list - now each supplier has their own items
@@ -244,7 +245,8 @@ const SupplierPage = () => {
         company: currentSupplier.company || 'Unnamed Company',
         email: currentSupplier.email || null,
         phone: currentSupplier.phone || null,
-        address: currentSupplier.address || null
+        address: currentSupplier.address || null,
+        category: currentSupplier.category || 'General'
       };
 
       console.log('Sending supplier data:', supplierData);
@@ -507,7 +509,8 @@ const SupplierPage = () => {
       email: '',
       phone: '',
       address: '',
-      company: ''
+      company: '',
+      category: 'General'
     });
     setShowSupplierPopup(true);
   };
@@ -528,7 +531,8 @@ const SupplierPage = () => {
       email: '',
       phone: '',
       address: '',
-      company: ''
+      company: '',
+      category: 'General'
     });
   };
 
@@ -580,6 +584,7 @@ const SupplierPage = () => {
         return (
           supplier.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
           supplier.company?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+          supplier.category?.toLowerCase().includes(searchTerm.toLowerCase()) ||
           supplier.email?.toLowerCase().includes(searchTerm.toLowerCase()) ||
           supplier.phone?.toLowerCase().includes(searchTerm.toLowerCase()) ||
           supplier.address?.toLowerCase().includes(searchTerm.toLowerCase())
@@ -1137,6 +1142,7 @@ const SupplierPage = () => {
             <option value="all">All Fields</option>
             <option value="name">Name</option>
             <option value="company">Company</option>
+            <option value="category">Category</option>
             <option value="email">Email</option>
             <option value="phone">Phone</option>
             <option value="address">Address</option>
@@ -1174,19 +1180,15 @@ const SupplierPage = () => {
                     <tr>
                       <th style={styles.th}>Name</th>
                       <th style={styles.th}>Company</th>
+                      <th style={styles.th}>Category</th>
                       <th style={styles.th}>Email</th>
                       <th style={styles.th}>Phone</th>
                       <th style={styles.th}>Address</th>
-                      <th style={styles.th}>Items</th>
-                      <th style={styles.th}>Total Qty</th>
                       <th style={styles.th}>Actions</th>
                     </tr>
                   </thead>
                   <tbody>
                     {currentSuppliers.map(supplier => {
-                      const supplierItems = items.filter(item => item.supplier_id === supplier.id);
-                      const totalQuantity = supplierItems.reduce((sum, item) => sum + (item.quantity || 0), 0);
-                      const pendingCount = supplierItems.filter(item => item.status === 'Pending').length;
                       return (
                         <tr 
                           key={supplier.id}
@@ -1205,26 +1207,23 @@ const SupplierPage = () => {
                           <td style={styles.td}>
                             <span>{supplier.company}</span>
                           </td>
+                          <td style={styles.td}>
+                            <span style={{
+                              background: 'rgba(59, 130, 246, 0.2)',
+                              color: '#60a5fa',
+                              border: '1px solid rgba(59, 130, 246, 0.4)',
+                              padding: '3px 10px',
+                              borderRadius: '12px',
+                              fontSize: '12px',
+                              fontWeight: '500',
+                              display: 'inline-block'
+                            }}>
+                              🏷️ {supplier.category || 'General'}
+                            </span>
+                          </td>
                           <td style={styles.td}>{supplier.email || '—'}</td>
                           <td style={styles.td}>{supplier.phone || '—'}</td>
                           <td style={styles.td}>{supplier.address || '—'}</td>
-                          <td style={styles.td}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                              <span style={styles.itemBadge}>
-                                {supplierItems.length} {supplierItems.length === 1 ? 'item' : 'items'}
-                              </span>
-                              {pendingCount > 0 && (
-                                <span style={{ background: '#f59e0b', padding: '2px 6px', borderRadius: '12px', fontSize: '11px', color: '#000' }}>
-                                  {pendingCount} pending
-                                </span>
-                              )}
-                            </div>
-                          </td>
-                          <td style={styles.td}>
-                            <span style={styles.quantityBadge}>
-                              {totalQuantity}
-                            </span>
-                          </td>
                           <td style={styles.td}>
                             <div style={styles.actionButtons}>
                               <button
@@ -1377,7 +1376,7 @@ const SupplierPage = () => {
                 <th style={styles.th}>Type</th>
                 <th style={styles.th}>Model</th>
                 <th style={styles.th}>Warranty</th>
-                <th style={styles.th}>Buy Price (₹)</th>
+                <th style={styles.th}>Buy Price ($)</th>
                 <th style={styles.th}>Quantity</th>
                 <th style={styles.th}>Attachment</th>
                 <th style={styles.th}>Actions</th>
@@ -1413,7 +1412,7 @@ const SupplierPage = () => {
                       <span style={{ color: '#f59e0b' }}>{item.watts}W</span>
                     </td>
                     <td style={styles.td}>
-                      <span style={{ fontWeight: '600', color: '#10b981' }}>₹{item.buy_price?.toFixed(2)}</span>
+                      <span style={{ fontWeight: '600', color: '#10b981' }}>${item.buy_price?.toFixed(2)}</span>
                     </td>
                     <td style={styles.td}>
                       <span style={styles.quantityBadge}>{item.quantity || 0}</span>
@@ -1485,7 +1484,7 @@ const SupplierPage = () => {
                     <th style={styles.th}>Type</th>
                     <th style={styles.th}>Model</th>
                     <th style={styles.th}>Warranty</th>
-                    <th style={styles.th}>Buy Price (₹)</th>
+                    <th style={styles.th}>Buy Price ($)</th>
                     <th style={styles.th}>Quantity</th>
                     <th style={styles.th}>Attachment</th>
                   </tr>
@@ -1513,7 +1512,7 @@ const SupplierPage = () => {
                         <span style={{ color: '#f59e0b' }}>{item.watts}W</span>
                       </td>
                       <td style={styles.td}>
-                        <span style={{ fontWeight: '600', color: '#10b981' }}>₹{item.buy_price?.toFixed(2)}</span>
+                        <span style={{ fontWeight: '600', color: '#10b981' }}>${item.buy_price?.toFixed(2)}</span>
                       </td>
                       <td style={styles.td}>
                         <span style={styles.quantityBadge}>{item.quantity || 0}</span>
@@ -1625,6 +1624,30 @@ const SupplierPage = () => {
                   style={styles.input}
                   disabled={loading}
                 />
+              </div>
+
+              <div style={styles.formGroup}>
+                <label style={styles.label}>Supplier Category</label>
+                <input
+                  type="text"
+                  name="category"
+                  value={currentSupplier.category || ''}
+                  onChange={handleSupplierChange}
+                  placeholder="e.g., Electronics, Batteries, Hardware..."
+                  style={styles.input}
+                  disabled={loading}
+                  list="supplier-categories-list"
+                />
+                <datalist id="supplier-categories-list">
+                  <option value="Electronics" />
+                  <option value="Batteries" />
+                  <option value="Solar Panels" />
+                  <option value="Inverters" />
+                  <option value="Hardware" />
+                  <option value="Raw Materials" />
+                  <option value="Maintenance & Spares" />
+                  <option value="General" />
+                </datalist>
               </div>
 
               <div style={{ ...styles.formGroup, ...styles.fullWidth }}>
@@ -1740,7 +1763,7 @@ const SupplierPage = () => {
               </div>
 
               <div style={styles.formGroup}>
-                <label style={styles.label}>Buy Price (₹)</label>
+                <label style={styles.label}>Buy Price ($)</label>
                 <input
                   type="number"
                   name="buyPrice"

@@ -32,9 +32,15 @@ class Quotation(db.Model):
     # Additional
     notes = db.Column(db.Text)
     status = db.Column(db.String(20), default='draft')
+
+    # Quotation Approval Details
+    approval_status = db.Column(db.String(20), default='pending')  # 'pending', 'approved', 'rejected'
+    approved_by = db.Column(db.String(100), nullable=True)
+    approved_at = db.Column(db.DateTime, nullable=True)
+    rejection_reason = db.Column(db.Text, nullable=True)
+
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
-    # created_by = db.Column(db.Integer, db.ForeignKey('users.id'))  # Comment this out if no users table
     
     # Relationships
     items = db.relationship('QuotationItem', backref='quotation', lazy=True, cascade='all, delete-orphan')
@@ -81,6 +87,14 @@ class Quotation(db.Model):
             'total': self.total,
             'notes': self.notes,
             'status': self.status,
+            'approvalStatus': self.approval_status or 'pending',
+            'approval_status': self.approval_status or 'pending',
+            'approvedBy': self.approved_by,
+            'approved_by': self.approved_by,
+            'approvedAt': self.approved_at.isoformat() if self.approved_at else None,
+            'approved_at': self.approved_at.isoformat() if self.approved_at else None,
+            'rejectionReason': self.rejection_reason,
+            'rejection_reason': self.rejection_reason,
             'items': [item.to_dict() for item in self.items],
             'createdAt': self.created_at.isoformat() if self.created_at else None
         }
@@ -91,9 +105,9 @@ class QuotationItem(db.Model):
     
     id = db.Column(db.Integer, primary_key=True)
     quotation_id = db.Column(db.Integer, db.ForeignKey('quotations.id'), nullable=False)
-    product_id = db.Column(db.Integer, db.ForeignKey('products.id'), nullable=False)
+    product_id = db.Column(db.Integer, db.ForeignKey('products.id'), nullable=True)
     
-    # Snapshot of product details at time of quotation
+    # Snapshot of product details at time of quotation (supports manual entry)
     product_name = db.Column(db.String(100), nullable=False)
     product_model = db.Column(db.String(50))
     price = db.Column(db.Float, nullable=False)
@@ -102,7 +116,7 @@ class QuotationItem(db.Model):
     gst = db.Column(db.Float, default=0)
     total = db.Column(db.Float, nullable=False)
     
-    # Relationship
+    # Relationship (optional if product_id is null)
     product = db.relationship('Product')
     
     def calculate_total(self):
@@ -125,3 +139,53 @@ class QuotationItem(db.Model):
             'gst': self.gst,
             'total': self.total
         }
+
+
+def ensure_quotation_schema(engine=None):
+    """Ensure quotation tables and approval columns exist."""
+    try:
+        from sqlalchemy import inspect, text
+        target_engine = engine or db.engine
+        inspector = inspect(target_engine)
+        tables = inspector.get_table_names()
+
+        if 'quotations' not in tables:
+            Quotation.__table__.create(target_engine, checkfirst=True)
+            print("Created quotations table")
+        else:
+            cols = [col['name'] for col in inspector.get_columns('quotations')]
+            with target_engine.connect() as conn:
+                if 'approval_status' not in cols:
+                    try:
+                        conn.execute(text("ALTER TABLE quotations ADD COLUMN approval_status VARCHAR(20) DEFAULT 'pending'"))
+                        print("Added approval_status column to quotations")
+                    except Exception as e:
+                        print(f"Error adding approval_status column: {e}")
+                if 'approved_by' not in cols:
+                    try:
+                        conn.execute(text("ALTER TABLE quotations ADD COLUMN approved_by VARCHAR(100) NULL"))
+                        print("Added approved_by column to quotations")
+                    except Exception as e:
+                        print(f"Error adding approved_by column: {e}")
+                if 'approved_at' not in cols:
+                    try:
+                        conn.execute(text("ALTER TABLE quotations ADD COLUMN approved_at DATETIME NULL"))
+                        print("Added approved_at column to quotations")
+                    except Exception as e:
+                        print(f"Error adding approved_at column: {e}")
+                if 'rejection_reason' not in cols:
+                    try:
+                        conn.execute(text("ALTER TABLE quotations ADD COLUMN rejection_reason TEXT NULL"))
+                        print("Added rejection_reason column to quotations")
+                    except Exception as e:
+                        print(f"Error adding rejection_reason column: {e}")
+                conn.commit()
+
+        if 'quotation_items' not in tables:
+            QuotationItem.__table__.create(target_engine, checkfirst=True)
+            print("Created quotation_items table")
+        else:
+            # Check if product_id can be null
+            pass
+    except Exception as e:
+        print(f"Error in ensure_quotation_schema: {e}")

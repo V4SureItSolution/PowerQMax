@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+﻿import React, { useState, useEffect, useCallback } from 'react';
 import {
   Box,
   Container,
@@ -217,20 +217,20 @@ const RecentBills = () => {
                   <td>${item.product_name}</td>
                   <td>${item.product_model || '-'}</td>
                   <td>${item.quantity}</td>
-                  <td>₹${item.sell_price}</td>
-                  <td>₹${item.total}</td>
+                  <td>$${item.sell_price}</td>
+                  <td>$${item.total}</td>
                 </tr>
               `).join('')}
             </tbody>
           </table>
           
           <div class="totals">
-            <div>Subtotal: ₹${bill.subtotal}</div>
-            <div>Discount: ₹${bill.discount}</div>
-            <div>Tax: ₹${bill.tax}</div>
-            <div><strong>Total: ₹${bill.total}</strong></div>
-            <div>Paid: ₹${bill.paidAmount}</div>
-            <div>Balance: ₹${(bill.total - bill.paidAmount).toFixed(2)}</div>
+            <div>Subtotal: $${bill.subtotal}</div>
+            <div>Discount: $${bill.discount}</div>
+            <div>Tax: $${bill.tax}</div>
+            <div><strong>Total: $${bill.total}</strong></div>
+            <div>Paid: $${bill.paidAmount}</div>
+            <div>Balance: $${(bill.total - bill.paidAmount).toFixed(2)}</div>
           </div>
           
           <div class="footer">
@@ -358,7 +358,7 @@ const RecentBills = () => {
                       Total Sales
                     </Typography>
                     <Typography variant="h4">
-                      ₹{stats.totalSales.toLocaleString()}
+                      ${stats.totalSales.toLocaleString()}
                     </Typography>
                   </Box>
                   <MoneyIcon sx={{ fontSize: 40, color: theme.palette.success.main, opacity: 0.7 }} />
@@ -376,7 +376,7 @@ const RecentBills = () => {
                       Average Bill
                     </Typography>
                     <Typography variant="h4">
-                      ₹{stats.averageBill.toLocaleString()}
+                      ${stats.averageBill.toLocaleString()}
                     </Typography>
                   </Box>
                   <TrendingUpIcon sx={{ fontSize: 40, color: theme.palette.warning.main, opacity: 0.7 }} />
@@ -542,11 +542,11 @@ const RecentBills = () => {
                       <TableCell>{bill.vehicleNumber || '-'}</TableCell>
                       <TableCell align="right">
                         <Typography fontWeight="bold">
-                          ₹{bill.total.toLocaleString()}
+                          ${bill.total.toLocaleString()}
                         </Typography>
                       </TableCell>
                       <TableCell align="right">
-                        ₹{bill.paidAmount.toLocaleString()}
+                        ${bill.paidAmount.toLocaleString()}
                       </TableCell>
                       <TableCell>
                         <Chip 
@@ -646,8 +646,8 @@ const RecentBills = () => {
                               <TableCell>{item.product_name}</TableCell>
                               <TableCell>{item.product_model || '-'}</TableCell>
                               <TableCell align="right">{item.quantity}</TableCell>
-                              <TableCell align="right">₹{item.sell_price}</TableCell>
-                              <TableCell align="right">₹{item.total}</TableCell>
+                              <TableCell align="right">${item.sell_price}</TableCell>
+                              <TableCell align="right">${item.total}</TableCell>
                             </TableRow>
                           ))}
                         </TableBody>
@@ -658,12 +658,12 @@ const RecentBills = () => {
                   <Grid item xs={12}>
                     <Box display="flex" justifyContent="flex-end" mt={2}>
                       <Box textAlign="right">
-                        <Typography>Subtotal: ₹{selectedBill.subtotal}</Typography>
-                        <Typography>Discount: ₹{selectedBill.discount}</Typography>
-                        <Typography>Tax: ₹{selectedBill.tax}</Typography>
-                        <Typography variant="h6">Total: ₹{selectedBill.total}</Typography>
-                        <Typography color="success.main">Paid: ₹{selectedBill.paidAmount}</Typography>
-                        <Typography color="error.main">Balance: ₹{(selectedBill.total - selectedBill.paidAmount).toFixed(2)}</Typography>
+                        <Typography>Subtotal: ${selectedBill.subtotal}</Typography>
+                        <Typography>Discount: ${selectedBill.discount}</Typography>
+                        <Typography>Tax: ${selectedBill.tax}</Typography>
+                        <Typography variant="h6">Total: ${selectedBill.total}</Typography>
+                        <Typography color="success.main">Paid: ${selectedBill.paidAmount}</Typography>
+                        <Typography color="error.main">Balance: ${(selectedBill.total - selectedBill.paidAmount).toFixed(2)}</Typography>
                       </Box>
                     </Box>
                   </Grid>

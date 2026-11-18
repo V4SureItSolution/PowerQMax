@@ -244,8 +244,8 @@ export default function LowStockPage() {
         'Current Stock': item.quantity || 0,
         'Status': item.quantity === 0 ? 'OUT OF STOCK' : 'LOW STOCK',
         'Required to reach 5': item.quantity === 0 ? lowStockThreshold : (lowStockThreshold - item.quantity) || 0,
-        'Buy Price (₹)': item.buyPrice || 0,
-        'Sell Price (₹)': item.sellPrice || 0,
+        'Buy Price ($)': item.buyPrice || 0,
+        'Sell Price ($)': item.sellPrice || 0,
       }));
 
       const worksheet = XLSX.utils.json_to_sheet(exportData);
@@ -738,7 +738,7 @@ export default function LowStockPage() {
                           {item.quantity === 0 ? lowStockThreshold : (lowStockThreshold - item.quantity)}
                         </span>
                       </td>
-                      <td style={styles.modalTd}>₹{item.buyPrice.toFixed(2)}</td>
+                      <td style={styles.modalTd}>${item.buyPrice.toFixed(2)}</td>
                       <td style={styles.modalTd}>
                         <input
                           type="number"
@@ -758,7 +758,7 @@ export default function LowStockPage() {
             <div style={styles.modalFooter}>
               <div>
                 <span style={{ color: '#9ca3af', marginRight: '10px' }}>Total Order Value:</span>
-                <span style={styles.totalAmount}>₹{calculateOrderTotal().toFixed(2)}</span>
+                <span style={styles.totalAmount}>${calculateOrderTotal().toFixed(2)}</span>
               </div>
               <div style={{ display: 'flex', gap: '10px' }}>
                 <button 
@@ -871,8 +871,8 @@ export default function LowStockPage() {
                 <th style={styles.th}>Current Stock</th>
                 <th style={styles.th}>Status</th>
                 <th style={styles.th}>Required to reach 5</th>
-                <th style={styles.th}>Buy Price (₹)</th>
-                <th style={styles.th}>Sell Price (₹)</th>
+                <th style={styles.th}>Buy Price ($)</th>
+                <th style={styles.th}>Sell Price ($)</th>
               </tr>
             </thead>
             <tbody>
@@ -897,8 +897,8 @@ export default function LowStockPage() {
                       </span>
                     </td>
                     <td style={{...styles.td, ...styles.requiredCell}}>{required}</td>
-                    <td style={styles.td}>₹{item.buyPrice.toFixed(2)}</td>
-                    <td style={styles.td}>₹{item.sellPrice.toFixed(2)}</td>
+                    <td style={styles.td}>${item.buyPrice.toFixed(2)}</td>
+                    <td style={styles.td}>${item.sellPrice.toFixed(2)}</td>
                   </tr>
                 );
               })}

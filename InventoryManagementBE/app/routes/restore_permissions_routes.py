@@ -10,10 +10,9 @@ restore_permissions_bp = Blueprint('restore_permissions', __name__)
 # All submodules from your modules configuration
 SUBMODULES = [
     "dashboard", "products", "category", "stock_in", "stock_out", "low_stock",
-    "create_bill", "bill_reports", "service_bill", "service_bills", 
-    "quotations", "invoices", "discount", "add_supplier", "supplier_list", 
-    "payment_tracking", "employee", "user_type", "attendance", "company", 
-    "enquiries", "customer_details", "usersettings"
+    "service_bill", "service_bills", "quotations", "invoices", "delivery_orders", "purchase_orders", "discount",
+    "add_supplier", "supplier_list", "payment_tracking", "employee", "user_type", "attendance", "salary",
+    "reminders", "customer_details", "usersettings"
 ]
 
 # Define permission presets for different user types
@@ -39,8 +38,8 @@ PERMISSION_PRESETS = {
             {
                 "submodule_id": submodule,
                 "view": True,
-                "add": True if submodule not in ["user_type", "company", "payment_tracking"] else False,
-                "edit": True if submodule in ["products", "category", "enquiries"] else False,
+                "add": True if submodule not in ["user_type", "salary", "payment_tracking"] else False,
+                "edit": True if submodule in ["products", "category", "reminders"] else False,
                 "delete": False
             }
             for submodule in SUBMODULES
@@ -55,7 +54,7 @@ PERMISSION_PRESETS = {
                 "view": True,
                 "add": True,
                 "edit": True,
-                "delete": True if submodule in ["products", "enquiries", "quotations", "invoices"] else False
+                "delete": True if submodule in ["products", "reminders", "quotations", "invoices"] else False
             }
             for submodule in SUBMODULES
         ]
@@ -80,9 +79,9 @@ PERMISSION_PRESETS = {
         'permissions': [
             {
                 "submodule_id": submodule,
-                "view": submodule in ["create_bill", "bill_reports", "service_bill", "service_bills", "quotations", "invoices", "discount", "customer_details"],
-                "add": submodule in ["create_bill", "service_bill", "quotations", "invoices"],
-                "edit": submodule in ["create_bill", "quotations", "invoices"],
+                "view": submodule in ["service_bill", "service_bills", "quotations", "invoices", "delivery_orders", "purchase_orders", "discount", "customer_details"],
+                "add": submodule in ["service_bill", "quotations", "invoices", "delivery_orders", "purchase_orders"],
+                "edit": submodule in ["quotations", "invoices", "delivery_orders", "purchase_orders"],
                 "delete": False
             }
             for submodule in SUBMODULES

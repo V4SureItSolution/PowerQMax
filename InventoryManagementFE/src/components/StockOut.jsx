@@ -183,9 +183,9 @@ const BillItemsPage = () => {
         'Product Name': item.product_name || '',
         'Model': item.product_model || '',
         'Type': item.product_type || '',
-        'Price (₹)': item.sell_price || 0,
+        'Price ($)': item.sell_price || 0,
         'Quantity': item.quantity || 0,
-        'Total (₹)': item.total || 0
+        'Total ($)': item.total || 0
       }));
 
       const worksheet = XLSX.utils.json_to_sheet(exportData);
@@ -246,9 +246,9 @@ const BillItemsPage = () => {
         item.product_name || '',
         item.product_model || '',
         item.product_type || '',
-        `₹${item.sell_price || 0}`,
+        `$${item.sell_price || 0}`,
         item.quantity || 0,
-        `₹${item.total || 0}`
+        `$${item.total || 0}`
       ]);
       
       doc.autoTable({
@@ -739,13 +739,13 @@ const BillItemsPage = () => {
                     {item.product_type || '-'}
                   </td>
                   <td style={styles.td}>
-                    ₹{item.sell_price || 0}
+                    ${item.sell_price || 0}
                   </td>
                   <td style={styles.td}>
                     {item.quantity || 0}
                   </td>
                   <td style={styles.td}>
-                    <strong>₹{item.total || 0}</strong>
+                    <strong>${item.total || 0}</strong>
                   </td>
                   <td style={styles.td}>
                     <button
@@ -865,13 +865,13 @@ const BillItemsPage = () => {
               )}
               
               <div style={styles.modalLabel}>Price per Unit</div>
-              <div style={styles.modalValue}>₹{selectedItem.sell_price}</div>
+              <div style={styles.modalValue}>${selectedItem.sell_price}</div>
               
               <div style={styles.modalLabel}>Quantity</div>
               <div style={styles.modalValue}>{selectedItem.quantity}</div>
               
               <div style={styles.modalLabel}>Total Amount</div>
-              <div style={styles.modalValue}><strong>₹{selectedItem.total}</strong></div>
+              <div style={styles.modalValue}><strong>${selectedItem.total}</strong></div>
             </div>
           </div>
         </div>

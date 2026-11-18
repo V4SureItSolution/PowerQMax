@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+﻿import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import * as XLSX from 'xlsx';
 import { saveAs } from 'file-saver';
@@ -589,7 +589,7 @@ const VisitBillPage = () => {
       const price = parseFloat(item.sellPrice || item.sell_price || 0);
       const total = parseFloat(item.total || 0);
       message += `• ${productName.substring(0, 20)}${productName.length > 20 ? '...' : ''}\n`;
-      message += `  ${qty} x ₹${price.toFixed(2)} = ₹${total.toFixed(2)}\n`;
+      message += `  ${qty} x $${price.toFixed(2)} = $${total.toFixed(2)}\n`;
     });
     
     if (items.length > 5) {
@@ -597,29 +597,29 @@ const VisitBillPage = () => {
     }
     
     message += `═══════════════════════\n`;
-    message += `*Subtotal:* ₹${(bill.subtotal || 0).toFixed(2)}\n`;
+    message += `*Subtotal:* $${(bill.subtotal || 0).toFixed(2)}\n`;
     
     if (bill.discountAmount > 0) {
       if (bill.discountType === 'percentage') {
-        message += `*Discount:* ${bill.discountValue}% (₹${bill.discountAmount.toFixed(2)})\n`;
+        message += `*Discount:* ${bill.discountValue}% ($${bill.discountAmount.toFixed(2)})\n`;
       } else {
-        message += `*Discount:* ₹${bill.discountAmount.toFixed(2)}\n`;
+        message += `*Discount:* $${bill.discountAmount.toFixed(2)}\n`;
       }
     }
     
     if (bill.tax > 0) {
-      message += `*Tax:* ₹${(bill.tax || 0).toFixed(2)}\n`;
+      message += `*Tax:* $${(bill.tax || 0).toFixed(2)}\n`;
     }
     
-    message += `*TOTAL AMOUNT:* ₹${(bill.total || 0).toFixed(2)}\n`;
-    message += `*Paid:* ₹${(bill.paidAmount || 0).toFixed(2)}\n`;
+    message += `*TOTAL AMOUNT:* $${(bill.total || 0).toFixed(2)}\n`;
+    message += `*Paid:* $${(bill.paidAmount || 0).toFixed(2)}\n`;
     
     if (dueAmount > 0) {
-      message += `*Due:* ₹${dueAmount.toFixed(2)}\n`;
+      message += `*Due:* $${dueAmount.toFixed(2)}\n`;
     }
     
     if (bill.changeAmount > 0) {
-      message += `*Change:* ₹${bill.changeAmount.toFixed(2)}\n`;
+      message += `*Change:* $${bill.changeAmount.toFixed(2)}\n`;
     }
     
     message += `*Payment Method:* ${(bill.paymentMethod || 'cash').toUpperCase()}\n`;
@@ -727,15 +727,15 @@ const VisitBillPage = () => {
         'Customer Email': bill.customerEmail || '',
         'Customer Type': (bill.customerType || 'external').toUpperCase(),
         'Items Count': bill.itemCount || 0,
-        'Subtotal (₹)': (bill.subtotal || 0).toFixed(2),
-        'Discount Value': bill.discountType === 'percentage' ? `${bill.discountValue}%` : `₹${bill.discountValue.toFixed(2)}`,
-        'Discount Amount (₹)': (bill.discountAmount || 0).toFixed(2),
+        'Subtotal ($)': (bill.subtotal || 0).toFixed(2),
+        'Discount Value': bill.discountType === 'percentage' ? `${bill.discountValue}%` : `$${bill.discountValue.toFixed(2)}`,
+        'Discount Amount ($)': (bill.discountAmount || 0).toFixed(2),
         'Discount Type': bill.discountType || 'amount',
-        'Tax (₹)': (bill.tax || 0).toFixed(2),
-        'Total (₹)': (bill.total || 0).toFixed(2),
-        'Paid (₹)': (bill.paidAmount || 0).toFixed(2),
-        'Change (₹)': (bill.changeAmount || 0).toFixed(2),
-        'Due (₹)': ((bill.total || 0) - (bill.paidAmount || 0)).toFixed(2),
+        'Tax ($)': (bill.tax || 0).toFixed(2),
+        'Total ($)': (bill.total || 0).toFixed(2),
+        'Paid ($)': (bill.paidAmount || 0).toFixed(2),
+        'Change ($)': (bill.changeAmount || 0).toFixed(2),
+        'Due ($)': ((bill.total || 0) - (bill.paidAmount || 0)).toFixed(2),
         'Payment Method': (bill.paymentMethod || 'cash').toUpperCase()
       }));
 
@@ -815,14 +815,14 @@ const VisitBillPage = () => {
       doc.setFontSize(11);
       doc.setTextColor(0, 0, 0);
       doc.text(`Total Bills: ${filteredBills.length}`, 14, filterY + 5);
-      doc.text(`Total Amount: ₹${totalAmount.toFixed(2)}`, 14, filterY + 12);
-      doc.text(`Total Discount: ₹${totalDiscount.toFixed(2)}`, 14, filterY + 19);
-      doc.text(`Total Paid: ₹${totalPaid.toFixed(2)}`, 14, filterY + 26);
-      doc.text(`Total Due: ₹${totalDue.toFixed(2)}`, 14, filterY + 33);
+      doc.text(`Total Amount: $${totalAmount.toFixed(2)}`, 14, filterY + 12);
+      doc.text(`Total Discount: $${totalDiscount.toFixed(2)}`, 14, filterY + 19);
+      doc.text(`Total Paid: $${totalPaid.toFixed(2)}`, 14, filterY + 26);
+      doc.text(`Total Due: $${totalDue.toFixed(2)}`, 14, filterY + 33);
       
       const tableColumn = [
         'Bill No', 'Date', 'Customer', 'Type', 'Items', 'Subtotal', 'Discount',
-        'Total (₹)', 'Paid (₹)', 'Due (₹)', 'Method'
+        'Total ($)', 'Paid ($)', 'Due ($)', 'Method'
       ];
       
       const tableRows = filteredBills.map(bill => {
@@ -831,7 +831,7 @@ const VisitBillPage = () => {
         if (bill.discountType === 'percentage') {
           discountDisplay = `${bill.discountValue}%`;
         } else {
-          discountDisplay = `₹${bill.discountAmount.toFixed(2)}`;
+          discountDisplay = `$${bill.discountAmount.toFixed(2)}`;
         }
         
         return [
@@ -889,9 +889,9 @@ const VisitBillPage = () => {
     // Format discount display
     let discountDisplay = '';
     if (processedBill.discountType === 'percentage') {
-      discountDisplay = `${processedBill.discountValue}% (₹${processedBill.discountAmount.toFixed(2)})`;
+      discountDisplay = `${processedBill.discountValue}% ($${processedBill.discountAmount.toFixed(2)})`;
     } else {
-      discountDisplay = `₹${processedBill.discountAmount.toFixed(2)}`;
+      discountDisplay = `$${processedBill.discountAmount.toFixed(2)}`;
     }
     
     printWindow.document.write(`
@@ -1085,22 +1085,22 @@ const VisitBillPage = () => {
               return `
                 <div class="item">
                   <span>${productName} ${productModel ? `(${productModel})` : ''}</span>
-                  <span>₹${sellPrice.toFixed(2)}</span>
+                  <span>$${sellPrice.toFixed(2)}</span>
                   <span>${quantity}</span>
-                  <span>₹${total.toFixed(2)}</span>
+                  <span>$${total.toFixed(2)}</span>
                 </div>
               `;
             }).join('') : '<div class="item"><span colspan="4">No items found</span></div>'}
           </div>
           
           <div class="summary">
-            <div class="summary-row"><span>Subtotal:</span><span>₹${processedBill.subtotal.toFixed(2)}</span></div>
+            <div class="summary-row"><span>Subtotal:</span><span>$${processedBill.subtotal.toFixed(2)}</span></div>
             <div class="summary-row"><span>Discount:</span><span>${discountDisplay}</span></div>
-            <div class="summary-row"><span>Tax:</span><span>₹${processedBill.tax.toFixed(2)}</span></div>
-            <div class="summary-row total"><span>Total:</span><span>₹${processedBill.total.toFixed(2)}</span></div>
-            <div class="summary-row"><span>Paid:</span><span>₹${processedBill.paidAmount.toFixed(2)}</span></div>
-            <div class="summary-row"><span>Change:</span><span>₹${processedBill.changeAmount.toFixed(2)}</span></div>
-            <div class="summary-row"><span>Due:</span><span class="amount-due">₹${processedBill.dueAmount.toFixed(2)}</span></div>
+            <div class="summary-row"><span>Tax:</span><span>$${processedBill.tax.toFixed(2)}</span></div>
+            <div class="summary-row total"><span>Total:</span><span>$${processedBill.total.toFixed(2)}</span></div>
+            <div class="summary-row"><span>Paid:</span><span>$${processedBill.paidAmount.toFixed(2)}</span></div>
+            <div class="summary-row"><span>Change:</span><span>$${processedBill.changeAmount.toFixed(2)}</span></div>
+            <div class="summary-row"><span>Due:</span><span class="amount-due">$${processedBill.dueAmount.toFixed(2)}</span></div>
             <div class="summary-row"><span>Payment:</span><span>${(processedBill.paymentMethod || 'cash').toUpperCase()}</span></div>
           </div>
           
@@ -1173,7 +1173,7 @@ const VisitBillPage = () => {
   };
 
   const formatCurrency = (amount) => {
-    return `₹${(parseFloat(amount) || 0).toFixed(2)}`;
+    return `$${(parseFloat(amount) || 0).toFixed(2)}`;
   };
 
   // Dark Theme Styles
@@ -2039,7 +2039,7 @@ const VisitBillPage = () => {
                         {discountDisplay}
                         {bill.discountType === 'percentage' && (
                           <small style={{color: '#9ca3af', marginLeft: '4px', fontSize: '10px'}}>
-                            (₹{bill.discountAmount.toFixed(2)})
+                            (${bill.discountAmount.toFixed(2)})
                           </small>
                         )}
                       </span>
@@ -2341,9 +2341,9 @@ const VisitBillPage = () => {
                         <td style={styles.modalTd}>
                           {productModel || '-'}
                         </td>
-                        <td style={styles.modalTd}>₹{sellPrice.toFixed(2)}</td>
+                        <td style={styles.modalTd}>${sellPrice.toFixed(2)}</td>
                         <td style={styles.modalTd}>{quantity}</td>
-                        <td style={styles.modalTd}>₹{total.toFixed(2)}</td>
+                        <td style={styles.modalTd}>${total.toFixed(2)}</td>
                       </tr>
                     );
                   })
@@ -2373,7 +2373,7 @@ const VisitBillPage = () => {
                         {new Date(payment.createdAt).toLocaleTimeString()} - {payment.method?.toUpperCase()}
                       </span>
                       <span style={{color: '#f9fafb', fontWeight: '500'}}>
-                        ₹{payment.amount.toFixed(2)}
+                        ${payment.amount.toFixed(2)}
                       </span>
                     </div>
                   ))}

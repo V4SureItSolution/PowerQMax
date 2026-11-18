@@ -53,6 +53,36 @@ def create_app():
         except Exception as e:
             print(f"Purchase order schema check skipped/failed: {e}")
 
+        try:
+            from app.models.attendance import ensure_attendance_schema
+            ensure_attendance_schema(db.engine)
+        except Exception as e:
+            print(f"Attendance schema check skipped/failed: {e}")
+
+        try:
+            from app.models.salary import ensure_salary_schema
+            ensure_salary_schema(db.engine)
+        except Exception as e:
+            print(f"Salary schema check skipped/failed: {e}")
+
+        try:
+            from app.models.billing import ensure_billing_schema
+            ensure_billing_schema(db.engine)
+        except Exception as e:
+            print(f"Billing schema check skipped/failed: {e}")
+
+        try:
+            from app.models.supplier import ensure_supplier_schema
+            ensure_supplier_schema(db.engine)
+        except Exception as e:
+            print(f"Supplier schema check skipped/failed: {e}")
+
+        try:
+            from app.models.quotation import ensure_quotation_schema
+            ensure_quotation_schema(db.engine)
+        except Exception as e:
+            print(f"Quotation schema check skipped/failed: {e}")
+
     # Register Blueprints
     from app.routes.login_routes import login_bp
     from app.routes.product_routes import product_bp
@@ -66,6 +96,7 @@ def create_app():
     from app.routes.usertype_routes import user_type_bp
     from app.routes.employee_routes import employee_bp
     from app.routes.attendance_routes import attendance_bp
+    from app.routes.salary_routes import salary_bp
     from app.routes.current_company_routes import company_bp
     from app.routes.enquiry_routes import enquiry_bp
     from app.routes.discount_routes import discount_bp
@@ -86,6 +117,7 @@ def create_app():
     app.register_blueprint(user_type_bp)
     app.register_blueprint(employee_bp, url_prefix="/api")
     app.register_blueprint(attendance_bp)
+    app.register_blueprint(salary_bp)
     app.register_blueprint(company_bp)
     app.register_blueprint(enquiry_bp, url_prefix="/api") 
     app.register_blueprint(discount_bp)

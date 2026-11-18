@@ -274,7 +274,7 @@ def validate_range_overlap(min_amount, max_amount, is_infinite, exclude_id=None)
                        existing.min_amount, existing.max_amount, existing.is_infinite):
                 return {
                     "valid": False,
-                    "error": f"Range overlaps with existing range: ₹{existing.min_amount:,.2f} - {'∞' if existing.is_infinite else f'₹{existing.max_amount:,.2f}'}"
+                    "error": f"Range overlaps with existing range: ${existing.min_amount:,.2f} - {'∞' if existing.is_infinite else f'${existing.max_amount:,.2f}'}"
                 }
         
         return {"valid": True}

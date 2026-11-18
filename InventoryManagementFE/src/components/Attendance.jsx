@@ -1,685 +1,1004 @@
 import React, { useState, useEffect } from "react";
-import { format } from "date-fns";
 import axios from "axios";
-import { 
-  FaUserCircle, 
-  FaClock, 
-  FaCalendarAlt, 
-  FaCheckCircle, 
-  FaTimesCircle,
-  FaHistory,
-  FaChartLine,
-  FaSignInAlt,
-  FaSignOutAlt
+import {
+  FaCalendarCheck,
+  FaCalendarDay,
+  FaChevronLeft,
+  FaChevronRight,
+  FaUserTimes,
+  FaCheckCircle,
+  FaClock,
+  FaSearch,
+  FaEdit,
+  FaTimes,
+  FaInfoCircle,
+  FaSpinner,
 } from "react-icons/fa";
 
+const API_BASE_URL = process.env.REACT_APP_API_URL || "http://localhost:5000";
+
 const Attendance = () => {
-  const [loading, setLoading] = useState(false);
-  const [todayAttendance, setTodayAttendance] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [rosterData, setRosterData] = useState({
+    date: new Date().toISOString().split("T")[0],
+    office_hours: "08:00 AM - 05:00 PM",
+    total_employees: 0,
+    present_count: 0,
+    absent_count: 0,
+    leave_count: 0,
+    roster: [],
+  });
+
+  const [selectedDate, setSelectedDate] = useState(
+    new Date().toISOString().split("T")[0]
+  );
+  const [searchTerm, setSearchTerm] = useState("");
+  const [statusFilter, setStatusFilter] = useState("All");
+
+  // Modal State for marking Absent / Leave / Overtime
+  const [showModal, setShowModal] = useState(false);
+  const [modalEmployee, setModalEmployee] = useState(null);
+  const [modalStatus, setModalStatus] = useState("absent");
+  const [modalNotes, setModalNotes] = useState("");
+  const [modalOvertime, setModalOvertime] = useState(0);
+  const [submitting, setSubmitting] = useState(false);
   const [toast, setToast] = useState(null);
-  const [attendanceHistory, setAttendanceHistory] = useState([]);
-  const [stats, setStats] = useState({ totalDays: 0, presentDays: 0, attendanceRate: 0 });
 
-  // Get user info from localStorage
-  const username = localStorage.getItem("username") || "Employee";
-  const email = localStorage.getItem("email") || "";
   const token = localStorage.getItem("token");
-
-  // Configure axios
   const api = axios.create({
-    baseURL: "http://localhost:5000/api",
+    baseURL: API_BASE_URL,
     headers: {
       "Content-Type": "application/json",
       Authorization: token ? `Bearer ${token}` : "",
     },
   });
 
-  useEffect(() => {
-    fetchToday();
-    fetchHistory();
-  }, []);
-
-  const showToast = (msg, isError = false) => {
+  const showNotification = (msg, isError = false) => {
     setToast({ msg, isError });
-    setTimeout(() => setToast(null), 3000);
+    setTimeout(() => setToast(null), 3500);
   };
 
-  const fetchToday = async () => {
-    try {
-      const res = await api.get("/attendance/today");
-      setTodayAttendance(res.data);
-    } catch (err) {
-      console.error("Error fetching today's attendance:", err);
-    }
-  };
+  useEffect(() => {
+    fetchDailyRoster(selectedDate);
+  }, [selectedDate]);
 
-  const fetchHistory = async () => {
-    try {
-      const res = await api.get("/attendance/history");
-      const attendances = res.data.attendances || [];
-      setAttendanceHistory(attendances);
-      
-      // Calculate stats
-      const totalDays = attendances.length;
-      const presentDays = attendances.filter(a => a.status === 'present').length;
-      const attendanceRate = totalDays > 0 ? ((presentDays / totalDays) * 100).toFixed(1) : 0;
-      setStats({ totalDays, presentDays, attendanceRate });
-    } catch (err) {
-      console.error("Error fetching history:", err);
-    }
-  };
-
-  const handleCheckIn = async () => {
+  const fetchDailyRoster = async (date) => {
     setLoading(true);
     try {
-      const res = await api.post("/attendance/check-in", {});
-      setTodayAttendance(res.data.data);
-      showToast("✓ Checked in successfully!");
-      fetchHistory();
+      const res = await api.get(`/api/attendance/daily-roster?date=${date}`);
+      if (res.data?.success) {
+        setRosterData(res.data);
+      }
     } catch (err) {
-      const errorMsg = err.response?.data?.error || "Failed to check in";
-      showToast(errorMsg, true);
+      console.error("Error fetching daily roster:", err);
+      showNotification("Failed to load attendance roster", true);
     } finally {
       setLoading(false);
     }
   };
 
-  const handleCheckOut = async () => {
-    setLoading(true);
+  const handleDateChange = (days) => {
+    const current = new Date(selectedDate);
+    current.setDate(current.getDate() + days);
+    setSelectedDate(current.toISOString().split("T")[0]);
+  };
+
+  const handleSetToday = () => {
+    setSelectedDate(new Date().toISOString().split("T")[0]);
+  };
+
+  // Open modal to mark absent, leave, or log daily overtime
+  const handleOpenMarkModal = (emp, defaultStatus = "absent") => {
+    setModalEmployee(emp);
+    setModalStatus(defaultStatus);
+    setModalNotes(emp.notes || "");
+    setModalOvertime(emp.daily_overtime || 0);
+    setShowModal(true);
+  };
+
+  // Submit absent/leave/present status with daily overtime
+  const handleSaveStatus = async (e) => {
+    e.preventDefault();
+    if (!modalEmployee) return;
+
+    setSubmitting(true);
     try {
-      const res = await api.put("/attendance/check-out", {});
-      setTodayAttendance(res.data.data);
-      showToast("✓ Checked out successfully!");
-      fetchHistory();
+      const res = await api.post("/api/attendance/mark-status", {
+        employee_id: modalEmployee.employee_id,
+        date: selectedDate,
+        status: modalStatus,
+        notes: modalNotes,
+        overtime_hours: parseFloat(modalOvertime) || 0,
+      });
+
+      if (res.data?.success) {
+        showNotification(
+          `${modalEmployee.employee_name} updated successfully`
+        );
+        setShowModal(false);
+        fetchDailyRoster(selectedDate);
+      }
     } catch (err) {
-      const errorMsg = err.response?.data?.error || "Failed to check out";
-      showToast(errorMsg, true);
+      console.error("Error marking status:", err);
+      showNotification("Failed to update status", true);
     } finally {
-      setLoading(false);
+      setSubmitting(false);
     }
   };
 
-  const isCheckedIn = !!todayAttendance?.check_in_time;
-  const isCheckedOut = !!todayAttendance?.check_out_time;
+  // Quick reset to Present (preserving any recorded overtime)
+  const handleQuickResetPresent = async (emp) => {
+    try {
+      const res = await api.post("/api/attendance/mark-status", {
+        employee_id: emp.employee_id,
+        date: selectedDate,
+        status: "present",
+        notes: "",
+        overtime_hours: emp.daily_overtime || 0,
+      });
 
-  const formatTime = (time) => {
-    if (!time) return "--:--";
-    return format(new Date(time), "hh:mm a");
+      if (res.data?.success) {
+        showNotification(`${emp.employee_name} marked as Present`);
+        fetchDailyRoster(selectedDate);
+      }
+    } catch (err) {
+      console.error("Error setting present:", err);
+      showNotification("Failed to reset status", true);
+    }
   };
 
-  const getDuration = () => {
-    if (!todayAttendance?.check_in_time) return null;
-    const start = new Date(todayAttendance.check_in_time);
-    const end = todayAttendance.check_out_time
-      ? new Date(todayAttendance.check_out_time)
-      : new Date();
-    const hours = Math.floor((end - start) / 3600000);
-    const minutes = Math.floor(((end - start) % 3600000) / 60000);
-    return `${hours}h ${minutes}m`;
-  };
+  // Filtered employees
+  const filteredRoster = (rosterData.roster || []).filter((emp) => {
+    const matchesSearch =
+      emp.employee_name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      emp.employee_code?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      emp.department?.toLowerCase().includes(searchTerm.toLowerCase());
 
-  // Dark theme styles matching UserTypeManager
+    if (!matchesSearch) return false;
+
+    if (statusFilter === "All") return true;
+    if (statusFilter === "Present") return emp.status === "present";
+    if (statusFilter === "Absent") return emp.status === "absent";
+    if (statusFilter === "Leave")
+      return emp.status === "leave" || emp.status === "half-day";
+
+    return true;
+  });
+
+  const totalDayOT = (rosterData.roster || []).reduce(
+    (sum, r) => sum + (parseFloat(r.daily_overtime) || 0),
+    0
+  );
+
+  const formattedDisplayDate = new Date(selectedDate).toLocaleDateString(
+    "en-SG",
+    {
+      weekday: "long",
+      year: "numeric",
+      month: "long",
+      day: "numeric",
+    }
+  );
+
+  const isToday =
+    selectedDate === new Date().toISOString().split("T")[0];
+
   const styles = {
     container: {
+      padding: "24px",
+      backgroundColor: "#0f172a",
       minHeight: "100vh",
-      backgroundColor: "#0a0e27",
-      padding: "40px 20px",
-      fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif'
-    },
-    content: {
-      maxWidth: "1200px",
-      margin: "0 auto",
+      fontFamily: "Inter, system-ui, -apple-system, sans-serif",
+      color: "#e2e8f0",
     },
     header: {
-      marginBottom: "40px",
-      textAlign: "center",
-    },
-    title: {
-      fontSize: "28px",
-      fontWeight: "600",
-      color: "#ffffff",
-      marginBottom: "12px",
-      borderBottom: "2px solid #2a2f4a",
-      display: "inline-block",
-      paddingBottom: "10px",
-    },
-    subtitle: {
-      fontSize: "14px",
-      color: "#a0a5c0",
-      marginTop: "12px",
-    },
-    statsGrid: {
-      display: "grid",
-      gridTemplateColumns: "repeat(auto-fit, minmax(250px, 1fr))",
-      gap: "20px",
-      marginBottom: "30px",
-    },
-    statCard: {
-      background: "#1a1f3e",
-      borderRadius: "12px",
-      padding: "24px",
-      boxShadow: "0 8px 32px rgba(0, 0, 0, 0.3)",
-      border: "1px solid #2a2f4a",
-      transition: "transform 0.2s, box-shadow 0.2s",
-      cursor: "pointer",
-    },
-    statIcon: {
-      fontSize: "32px",
-      marginBottom: "12px",
-    },
-    statValue: {
-      fontSize: "32px",
-      fontWeight: "700",
-      color: "#ffffff",
-      marginBottom: "8px",
-    },
-    statLabel: {
-      fontSize: "14px",
-      color: "#a0a5c0",
-      fontWeight: "500",
-    },
-    userCard: {
-      background: "#1a1f3e",
-      borderRadius: "12px",
-      padding: "24px",
-      marginBottom: "30px",
-      boxShadow: "0 8px 32px rgba(0, 0, 0, 0.3)",
-      border: "1px solid #2a2f4a",
-    },
-    userInfo: {
-      display: "flex",
-      alignItems: "center",
-      gap: "20px",
-      flexWrap: "wrap",
-    },
-    userAvatar: {
-      width: "70px",
-      height: "70px",
-      borderRadius: "50%",
-      background: "linear-gradient(135deg, #4c9aff 0%, #764ba2 100%)",
-      display: "flex",
-      alignItems: "center",
-      justifyContent: "center",
-      color: "white",
-      fontSize: "28px",
-      fontWeight: "600",
-    },
-    userDetails: {
-      flex: 1,
-    },
-    userName: {
-      fontSize: "24px",
-      fontWeight: "700",
-      color: "#ffffff",
-      marginBottom: "4px",
-    },
-    userEmail: {
-      fontSize: "14px",
-      color: "#a0a5c0",
-    },
-    userMeta: {
-      display: "flex",
-      gap: "16px",
-      marginTop: "8px",
-      fontSize: "13px",
-      color: "#6c72a0",
-    },
-    mainCard: {
-      background: "#1a1f3e",
-      borderRadius: "12px",
-      padding: "40px",
-      marginBottom: "30px",
-      boxShadow: "0 8px 32px rgba(0, 0, 0, 0.3)",
-      border: "1px solid #2a2f4a",
-      position: "relative",
-      overflow: "hidden",
-    },
-    mainCardDecor: {
-      position: "absolute",
-      top: "-50%",
-      right: "-10%",
-      width: "300px",
-      height: "300px",
-      background: "linear-gradient(135deg, rgba(76,154,255,0.1) 0%, rgba(118,75,162,0.1) 100%)",
-      borderRadius: "50%",
-    },
-    clockSection: {
-      textAlign: "center",
-      marginBottom: "40px",
-      position: "relative",
-      zIndex: 1,
-    },
-    currentTime: {
-      fontSize: "56px",
-      fontWeight: "700",
-      color: "#ffffff",
-      fontFamily: "monospace",
-      marginBottom: "8px",
-      letterSpacing: "2px",
-    },
-    currentDate: {
-      fontSize: "16px",
-      color: "#a0a5c0",
-      display: "flex",
-      alignItems: "center",
-      justifyContent: "center",
-      gap: "8px",
-    },
-    statusContainer: {
-      display: "flex",
-      justifyContent: "center",
-      gap: "30px",
-      marginBottom: "30px",
-      flexWrap: "wrap",
-    },
-    statusBox: {
-      textAlign: "center",
-      padding: "20px",
-      borderRadius: "12px",
-      flex: 1,
-      minWidth: "150px",
-      border: "1px solid #2a2f4a",
-    },
-    statusBoxIn: {
-      background: "linear-gradient(135deg, #10b981 0%, #059669 100%)",
-      color: "white",
-    },
-    statusBoxOut: {
-      background: "linear-gradient(135deg, #ef4444 0%, #dc2626 100%)",
-      color: "white",
-    },
-    statusBoxLabel: {
-      fontSize: "12px",
-      textTransform: "uppercase",
-      letterSpacing: "1px",
-      marginBottom: "8px",
-      opacity: 0.9,
-    },
-    statusBoxValue: {
-      fontSize: "24px",
-      fontWeight: "700",
-    },
-    durationCard: {
-      background: "linear-gradient(135deg, #fef3c7 0%, #fde68a 100%)",
-      padding: "24px",
-      borderRadius: "12px",
-      textAlign: "center",
-      marginBottom: "30px",
-    },
-    durationLabel: {
-      fontSize: "14px",
-      color: "#92400e",
-      marginBottom: "8px",
-      fontWeight: "600",
-    },
-    durationValue: {
-      fontSize: "36px",
-      fontWeight: "800",
-      color: "#92400e",
-    },
-    buttonGroup: {
-      display: "flex",
-      gap: "20px",
-      justifyContent: "center",
-    },
-    button: {
-      padding: "12px 28px",
-      fontSize: "15px",
-      fontWeight: "600",
-      border: "none",
-      borderRadius: "8px",
-      cursor: "pointer",
-      transition: "all 0.2s",
-      display: "flex",
-      alignItems: "center",
-      gap: "8px",
-    },
-    checkInBtn: {
-      background: "#10b981",
-      color: "white",
-    },
-    checkOutBtn: {
-      background: "#ef4444",
-      color: "white",
-    },
-    disabledBtn: {
-      background: "#2a2f4a",
-      color: "#6c72a0",
-      cursor: "not-allowed",
-    },
-    historySection: {
-      background: "#1a1f3e",
-      borderRadius: "12px",
-      padding: "32px",
-      boxShadow: "0 8px 32px rgba(0, 0, 0, 0.3)",
-      border: "1px solid #2a2f4a",
-    },
-    historyHeader: {
       display: "flex",
       justifyContent: "space-between",
       alignItems: "center",
+      flexWrap: "wrap",
+      gap: "16px",
       marginBottom: "24px",
-      paddingBottom: "16px",
-      borderBottom: "2px solid #2a2f4a",
     },
-    historyTitle: {
-      fontSize: "20px",
-      fontWeight: "600",
+    title: {
+      fontSize: "26px",
+      fontWeight: "700",
       color: "#ffffff",
+      margin: 0,
+      display: "flex",
+      alignItems: "center",
+      gap: "10px",
+    },
+    subtitle: {
+      color: "#94a3b8",
+      fontSize: "14px",
+      marginTop: "4px",
+    },
+    dateToolbar: {
       display: "flex",
       alignItems: "center",
       gap: "8px",
+      backgroundColor: "#1e293b",
+      padding: "6px 10px",
+      borderRadius: "10px",
+      border: "1px solid #334155",
     },
-    historyCount: {
+    dateButton: {
+      backgroundColor: "#334155",
+      color: "#ffffff",
+      border: "none",
+      padding: "8px 12px",
+      borderRadius: "6px",
+      cursor: "pointer",
+      display: "flex",
+      alignItems: "center",
+      gap: "6px",
       fontSize: "13px",
-      color: "#a0a5c0",
-      background: "#0a0e27",
-      padding: "4px 12px",
+      fontWeight: "500",
+    },
+    dateInput: {
+      backgroundColor: "#0f172a",
+      color: "#ffffff",
+      border: "1px solid #475569",
+      padding: "8px 12px",
+      borderRadius: "6px",
+      fontSize: "13px",
+      outline: "none",
+      cursor: "pointer",
+    },
+    officeBadge: {
+      backgroundColor: "rgba(59, 130, 246, 0.12)",
+      color: "#60a5fa",
+      border: "1px solid rgba(59, 130, 246, 0.3)",
+      padding: "6px 14px",
       borderRadius: "20px",
-      fontWeight: "600",
+      fontSize: "13px",
+      fontWeight: "500",
+      display: "inline-flex",
+      alignItems: "center",
+      gap: "8px",
+    },
+    noticeCard: {
+      backgroundColor: "rgba(30, 41, 59, 0.8)",
+      border: "1px solid #334155",
+      borderRadius: "12px",
+      padding: "14px 18px",
+      marginBottom: "24px",
+      display: "flex",
+      alignItems: "center",
+      gap: "12px",
+      fontSize: "13px",
+      color: "#94a3b8",
+    },
+    kpiGrid: {
+      display: "grid",
+      gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
+      gap: "16px",
+      marginBottom: "24px",
+    },
+    kpiCard: {
+      backgroundColor: "#1e293b",
+      borderRadius: "12px",
+      padding: "18px 20px",
+      border: "1px solid #334155",
+      display: "flex",
+      alignItems: "center",
+      gap: "16px",
+    },
+    kpiIcon: {
+      fontSize: "24px",
+      padding: "12px",
+      borderRadius: "10px",
+      backgroundColor: "rgba(255, 255, 255, 0.05)",
+      display: "flex",
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    kpiValue: {
+      fontSize: "24px",
+      fontWeight: "700",
+      color: "#ffffff",
+      margin: 0,
+    },
+    kpiLabel: {
+      fontSize: "12px",
+      color: "#94a3b8",
+      textTransform: "uppercase",
+      letterSpacing: "0.5px",
+      fontWeight: "500",
+    },
+    controlsRow: {
+      display: "flex",
+      justifyContent: "space-between",
+      alignItems: "center",
+      gap: "16px",
+      flexWrap: "wrap",
+      marginBottom: "20px",
+    },
+    searchBox: {
+      display: "flex",
+      alignItems: "center",
+      gap: "10px",
+      backgroundColor: "#1e293b",
+      padding: "8px 14px",
+      borderRadius: "8px",
+      border: "1px solid #334155",
+      flex: 1,
+      maxWidth: "350px",
+    },
+    searchInput: {
+      background: "transparent",
+      border: "none",
+      color: "#ffffff",
+      fontSize: "13px",
+      outline: "none",
+      width: "100%",
+    },
+    filterTabs: {
+      display: "flex",
+      gap: "8px",
+    },
+    filterTab: (active) => ({
+      padding: "8px 16px",
+      borderRadius: "8px",
+      border: active ? "1px solid #3b82f6" : "1px solid #334155",
+      backgroundColor: active ? "#2563eb" : "#1e293b",
+      color: active ? "#ffffff" : "#94a3b8",
+      cursor: "pointer",
+      fontSize: "13px",
+      fontWeight: "500",
+      transition: "all 0.2s",
+    }),
+    tableContainer: {
+      backgroundColor: "#1e293b",
+      borderRadius: "14px",
+      border: "1px solid #334155",
+      overflow: "hidden",
+      boxShadow: "0 4px 16px rgba(0,0,0,0.25)",
     },
     table: {
       width: "100%",
       borderCollapse: "collapse",
+      textAlign: "left",
     },
     th: {
-      textAlign: "left",
-      padding: "12px 16px",
+      padding: "14px 18px",
+      backgroundColor: "#1e293b",
+      color: "#94a3b8",
       fontSize: "12px",
       fontWeight: "600",
-      color: "#a0a5c0",
       textTransform: "uppercase",
       letterSpacing: "0.5px",
-      borderBottom: "1px solid #2a2f4a",
+      borderBottom: "1px solid #334155",
     },
     td: {
-      padding: "14px 16px",
-      fontSize: "14px",
-      color: "#e0e5f0",
-      borderBottom: "1px solid #2a2f4a",
+      padding: "14px 18px",
+      borderBottom: "1px solid #334155",
+      fontSize: "13px",
     },
-    statusBadge: {
+    badge: {
       display: "inline-flex",
       alignItems: "center",
-      gap: "4px",
-      padding: "4px 12px",
-      borderRadius: "20px",
+      gap: "6px",
+      padding: "4px 10px",
+      borderRadius: "14px",
       fontSize: "12px",
       fontWeight: "600",
+      textTransform: "capitalize",
     },
-    emptyState: {
-      textAlign: "center",
-      padding: "60px",
-      color: "#6c72a0",
+    badgePresent: {
+      backgroundColor: "rgba(16, 185, 129, 0.15)",
+      color: "#10b981",
+      border: "1px solid rgba(16, 185, 129, 0.3)",
     },
-    toast: {
-      position: "fixed",
-      bottom: "24px",
-      right: "24px",
-      padding: "12px 20px",
-      borderRadius: "8px",
-      fontSize: "14px",
+    badgeAbsent: {
+      backgroundColor: "rgba(239, 68, 68, 0.15)",
+      color: "#ef4444",
+      border: "1px solid rgba(239, 68, 68, 0.3)",
+    },
+    badgeLeave: {
+      backgroundColor: "rgba(245, 158, 11, 0.15)",
+      color: "#f59e0b",
+      border: "1px solid rgba(245, 158, 11, 0.3)",
+    },
+    actionBtn: {
+      padding: "6px 12px",
+      borderRadius: "6px",
+      fontSize: "12px",
       fontWeight: "500",
-      zIndex: 1000,
-      animation: "slideInRight 0.3s ease",
-      boxShadow: "0 4px 12px rgba(0,0,0,0.3)",
+      cursor: "pointer",
+      border: "none",
+      display: "inline-flex",
+      alignItems: "center",
+      gap: "6px",
+      transition: "opacity 0.2s",
     },
-    toastSuccess: {
-      background: "#10b981",
-      color: "white",
+    btnAbsent: {
+      backgroundColor: "rgba(239, 68, 68, 0.2)",
+      color: "#f87171",
+      border: "1px solid rgba(239, 68, 68, 0.4)",
     },
-    toastError: {
-      background: "#ef4444",
-      color: "white",
+    btnLeave: {
+      backgroundColor: "rgba(245, 158, 11, 0.2)",
+      color: "#fbbf24",
+      border: "1px solid rgba(245, 158, 11, 0.4)",
+    },
+    btnPresent: {
+      backgroundColor: "rgba(16, 185, 129, 0.2)",
+      color: "#34d399",
+      border: "1px solid rgba(16, 185, 129, 0.4)",
+    },
+    modalOverlay: {
+      position: "fixed",
+      top: 0,
+      left: 0,
+      right: 0,
+      bottom: 0,
+      backgroundColor: "rgba(0,0,0,0.75)",
+      backdropFilter: "blur(4px)",
+      display: "flex",
+      alignItems: "center",
+      justifyContent: "center",
+      zIndex: 9999,
+      padding: "16px",
+    },
+    modalContent: {
+      backgroundColor: "#1e293b",
+      borderRadius: "14px",
+      border: "1px solid #475569",
+      width: "100%",
+      maxWidth: "460px",
+      padding: "24px",
+      boxShadow: "0 20px 40px rgba(0,0,0,0.5)",
+    },
+    formGroup: {
+      marginBottom: "16px",
+    },
+    label: {
+      display: "block",
+      fontSize: "13px",
+      fontWeight: "500",
+      color: "#cbd5e1",
+      marginBottom: "6px",
+    },
+    input: {
+      width: "100%",
+      backgroundColor: "#0f172a",
+      border: "1px solid #334155",
+      borderRadius: "8px",
+      padding: "10px 12px",
+      color: "#ffffff",
+      fontSize: "13px",
+      outline: "none",
+      boxSizing: "border-box",
     },
   };
 
   return (
-    <>
-      <style>
-        {`
-          @keyframes slideInRight {
-            from {
-              opacity: 0;
-              transform: translateX(100px);
-            }
-            to {
-              opacity: 1;
-              transform: translateX(0);
-            }
-          }
-          
-          button:hover:not(:disabled) {
-            opacity: 0.85;
-            transform: translateY(-1px);
-          }
-          
-          button:active:not(:disabled) {
-            transform: translateY(0);
-          }
-          
-          .stat-card:hover {
-            transform: translateY(-4px);
-            box-shadow: 0 12px 40px rgba(0, 0, 0, 0.4);
-          }
-          
-          tr:hover {
-            background-color: #0f132e;
-          }
-          
-          input:focus, select:focus, textarea:focus {
-            outline: none;
-            border-color: #4c9aff;
-            box-shadow: 0 0 0 2px rgba(76, 154, 255, 0.2);
-          }
-        `}
-      </style>
-
-      <div style={styles.container}>
-        <div style={styles.content}>
-          {/* Header */}
-          <div style={styles.header}>
-            <h1 style={styles.title}>Attendance Tracker</h1>
-            <p style={styles.subtitle}>Track your daily attendance with ease</p>
-          </div>
-
-          {/* Stats Cards */}
-          <div style={styles.statsGrid}>
-            <div className="stat-card" style={styles.statCard}>
-              <FaChartLine style={styles.statIcon} color="#4c9aff" />
-              <div style={styles.statValue}>{stats.attendanceRate}%</div>
-              <div style={styles.statLabel}>Attendance Rate</div>
-            </div>
-            <div className="stat-card" style={styles.statCard}>
-              <FaCheckCircle style={styles.statIcon} color="#10b981" />
-              <div style={styles.statValue}>{stats.presentDays}</div>
-              <div style={styles.statLabel}>Days Present</div>
-            </div>
-            <div className="stat-card" style={styles.statCard}>
-              <FaHistory style={styles.statIcon} color="#f59e0b" />
-              <div style={styles.statValue}>{stats.totalDays}</div>
-              <div style={styles.statLabel}>Total Days</div>
-            </div>
-          </div>
-
-          {/* User Info Card */}
-          <div style={styles.userCard}>
-            <div style={styles.userInfo}>
-              <div style={styles.userAvatar}>
-                {username.charAt(0).toUpperCase()}
-              </div>
-              <div style={styles.userDetails}>
-                <div style={styles.userName}>{username}</div>
-                <div style={styles.userEmail}>{email}</div>
-                <div style={styles.userMeta}>
-                  <span>📧 Employee ID: {email.split('@')[0]}</span>
-                  <span>📍 Office Location</span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Main Attendance Card */}
-          <div style={styles.mainCard}>
-            <div style={styles.mainCardDecor}></div>
-            
-            <div style={styles.clockSection}>
-              <div style={styles.currentTime}>
-                {format(new Date(), "hh:mm:ss a")}
-              </div>
-              <div style={styles.currentDate}>
-                <FaCalendarAlt />
-                <span>{format(new Date(), "EEEE, MMMM d, yyyy")}</span>
-              </div>
-            </div>
-
-            <div style={styles.statusContainer}>
-              <div style={{...styles.statusBox, ...styles.statusBoxIn}}>
-                <div style={styles.statusBoxLabel}>
-                  <FaClock /> Check In
-                </div>
-                <div style={styles.statusBoxValue}>
-                  {formatTime(todayAttendance?.check_in_time)}
-                </div>
-              </div>
-              <div style={{...styles.statusBox, ...styles.statusBoxOut}}>
-                <div style={styles.statusBoxLabel}>
-                  <FaClock /> Check Out
-                </div>
-                <div style={styles.statusBoxValue}>
-                  {formatTime(todayAttendance?.check_out_time)}
-                </div>
-              </div>
-            </div>
-
-            {isCheckedIn && (
-              <div style={styles.durationCard}>
-                <div style={styles.durationLabel}>Today's Duration</div>
-                <div style={styles.durationValue}>
-                  {getDuration() || "Calculating..."}
-                </div>
-              </div>
-            )}
-
-            <div style={styles.buttonGroup}>
-              <button
-                onClick={handleCheckIn}
-                disabled={loading || isCheckedIn}
-                style={{
-                  ...styles.button,
-                  ...styles.checkInBtn,
-                  ...((loading || isCheckedIn) && styles.disabledBtn),
-                }}
-              >
-                <FaSignInAlt /> {loading ? "Processing..." : "Check In"}
-              </button>
-              <button
-                onClick={handleCheckOut}
-                disabled={loading || !isCheckedIn || isCheckedOut}
-                style={{
-                  ...styles.button,
-                  ...styles.checkOutBtn,
-                  ...((loading || !isCheckedIn || isCheckedOut) && styles.disabledBtn),
-                }}
-              >
-                <FaSignOutAlt /> {loading ? "Processing..." : "Check Out"}
-              </button>
-            </div>
-          </div>
-
-          {/* History Section */}
-          <div style={styles.historySection}>
-            <div style={styles.historyHeader}>
-              <h3 style={styles.historyTitle}>
-                <FaHistory /> Attendance History
-              </h3>
-              <span style={styles.historyCount}>
-                {attendanceHistory.length} records
-              </span>
-            </div>
-
-            <div style={{ overflowX: "auto" }}>
-              <table style={styles.table}>
-                <thead>
-                  <tr>
-                    <th style={styles.th}>Date</th>
-                    <th style={styles.th}>Day</th>
-                    <th style={styles.th}>Check In</th>
-                    <th style={styles.th}>Check Out</th>
-                    <th style={styles.th}>Duration</th>
-                    <th style={styles.th}>Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {attendanceHistory.length === 0 ? (
-                    <tr>
-                      <td colSpan="6" style={styles.emptyState}>
-                        <FaHistory size={48} style={{ marginBottom: "16px", opacity: 0.5 }} />
-                        <div>No attendance records yet</div>
-                        <div style={{ fontSize: "13px", marginTop: "8px" }}>
-                          Check in to start tracking
-                        </div>
-                      </td>
-                    </tr>
-                  ) : (
-                    attendanceHistory.map((rec) => {
-                      const status = rec.status === "present"
-                        ? { bg: "#10b981", color: "white", icon: "✓", label: "Present" }
-                        : rec.status === "late"
-                        ? { bg: "#f59e0b", color: "white", icon: "⚠", label: "Late" }
-                        : { bg: "#ef4444", color: "white", icon: "✗", label: "Absent" };
-
-                      return (
-                        <tr key={rec.id}>
-                          <td style={styles.td}>
-                            {format(new Date(rec.date), "MMM dd, yyyy")}
-                          </td>
-                          <td style={{...styles.td, color: "#a0a5c0"}}>
-                            {format(new Date(rec.date), "EEE")}
-                          </td>
-                          <td style={styles.td}>
-                            {rec.check_in_time ? format(new Date(rec.check_in_time), "hh:mm a") : "—"}
-                          </td>
-                          <td style={styles.td}>
-                            {rec.check_out_time ? format(new Date(rec.check_out_time), "hh:mm a") : "—"}
-                          </td>
-                          <td style={styles.td}>
-                            {rec.total_hours ? `${rec.total_hours}h` : "—"}
-                          </td>
-                          <td style={styles.td}>
-                            <span
-                              style={{
-                                ...styles.statusBadge,
-                                background: status.bg,
-                                color: status.color,
-                              }}
-                            >
-                              {status.icon} {status.label}
-                            </span>
-                          </td>
-                        </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-      </div>
-
+    <div style={styles.container}>
       {/* Toast Notification */}
       {toast && (
         <div
           style={{
-            ...styles.toast,
-            ...(toast.isError ? styles.toastError : styles.toastSuccess),
+            position: "fixed",
+            top: "20px",
+            right: "20px",
+            padding: "12px 20px",
+            borderRadius: "8px",
+            backgroundColor: toast.isError ? "#ef4444" : "#10b981",
+            color: "#ffffff",
+            fontWeight: "500",
+            zIndex: 10000,
+            boxShadow: "0 4px 12px rgba(0,0,0,0.3)",
           }}
         >
           {toast.msg}
         </div>
       )}
-    </>
+
+      {/* Header */}
+      <div style={styles.header}>
+        <div>
+          <h2 style={styles.title}>
+            <FaCalendarCheck color="#3b82f6" />
+            Staff Attendance
+          </h2>
+          <p style={styles.subtitle}>{formattedDisplayDate}</p>
+        </div>
+
+        <div style={{ display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
+          {rosterData.is_sunday ? (
+            <div
+              style={{
+                ...styles.officeBadge,
+                backgroundColor: "rgba(245, 158, 11, 0.15)",
+                color: "#fbbf24",
+                border: "1px solid rgba(245, 158, 11, 0.4)",
+              }}
+            >
+              ⚡ Sunday (2.0x Pay Multiplier)
+            </div>
+          ) : (
+            <div style={styles.officeBadge}>
+              <FaClock /> Office Time: 8:00 AM – 5:00 PM (1.5x OT)
+            </div>
+          )}
+
+          {/* Date Selector Toolbar */}
+          <div style={styles.dateToolbar}>
+            <button
+              style={styles.dateButton}
+              onClick={() => handleDateChange(-1)}
+              title="Previous Day"
+            >
+              <FaChevronLeft size={12} />
+            </button>
+            <input
+              type="date"
+              style={styles.dateInput}
+              value={selectedDate}
+              onChange={(e) => setSelectedDate(e.target.value)}
+            />
+            <button
+              style={styles.dateButton}
+              onClick={() => handleDateChange(1)}
+              title="Next Day"
+            >
+              <FaChevronRight size={12} />
+            </button>
+            {!isToday && (
+              <button
+                style={{ ...styles.dateButton, backgroundColor: "#2563eb" }}
+                onClick={handleSetToday}
+              >
+                Today
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Default Rule Notice */}
+      <div style={styles.noticeCard}>
+        <FaInfoCircle size={18} color="#38bdf8" />
+        <span>
+          <strong>Attendance & Daily Overtime:</strong> All employees are defaulted to{" "}
+          <strong style={{ color: "#34d399" }}>Present</strong> for regular office
+          hours (<strong>8:00 AM – 5:00 PM</strong>). Daily overtime beyond 5:00 PM is calculated on a daily basis:{" "}
+          <strong style={{ color: "#60a5fa" }}>1.5x</strong> on Mon–Sat and{" "}
+          <strong style={{ color: "#fbbf24" }}>2.0x</strong> on Sundays. You only need to manually
+          record if an employee is absent, on leave, or worked overtime.
+        </span>
+      </div>
+
+      {/* KPI Summary Cards */}
+      <div style={styles.kpiGrid}>
+        <div style={styles.kpiCard}>
+          <div style={{ ...styles.kpiIcon, color: "#3b82f6" }}>
+            <FaCalendarDay />
+          </div>
+          <div>
+            <div style={styles.kpiLabel}>Total Employees</div>
+            <div style={styles.kpiValue}>{rosterData.total_employees}</div>
+          </div>
+        </div>
+
+        <div style={styles.kpiCard}>
+          <div style={{ ...styles.kpiIcon, color: "#10b981" }}>
+            <FaCheckCircle />
+          </div>
+          <div>
+            <div style={styles.kpiLabel}>Present Today</div>
+            <div style={{ ...styles.kpiValue, color: "#10b981" }}>
+              {rosterData.present_count}
+            </div>
+          </div>
+        </div>
+
+        <div style={styles.kpiCard}>
+          <div style={{ ...styles.kpiIcon, color: "#ef4444" }}>
+            <FaUserTimes />
+          </div>
+          <div>
+            <div style={styles.kpiLabel}>Absent</div>
+            <div style={{ ...styles.kpiValue, color: "#ef4444" }}>
+              {rosterData.absent_count}
+            </div>
+          </div>
+        </div>
+
+        <div style={styles.kpiCard}>
+          <div style={{ ...styles.kpiIcon, color: "#f59e0b" }}>
+            <FaClock />
+          </div>
+          <div>
+            <div style={styles.kpiLabel}>On Leave</div>
+            <div style={{ ...styles.kpiValue, color: "#f59e0b" }}>
+              {rosterData.leave_count}
+            </div>
+          </div>
+        </div>
+
+        <div style={styles.kpiCard}>
+          <div style={{ ...styles.kpiIcon, color: "#a855f7" }}>
+            <FaClock />
+          </div>
+          <div>
+            <div style={styles.kpiLabel}>Daily OT Logged</div>
+            <div style={{ ...styles.kpiValue, color: "#c084fc" }}>
+              {totalDayOT.toFixed(1)} hrs
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Search & Status Filters */}
+      <div style={styles.controlsRow}>
+        <div style={styles.searchBox}>
+          <FaSearch color="#64748b" />
+          <input
+            type="text"
+            placeholder="Search employee by name, code, dept..."
+            style={styles.searchInput}
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+          />
+        </div>
+
+        <div style={styles.filterTabs}>
+          {["All", "Present", "Absent", "Leave"].map((tab) => (
+            <button
+              key={tab}
+              style={styles.filterTab(statusFilter === tab)}
+              onClick={() => setStatusFilter(tab)}
+            >
+              {tab}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Roster Table */}
+      <div style={styles.tableContainer}>
+        {loading ? (
+          <div style={{ padding: "60px", textAlign: "center", color: "#94a3b8" }}>
+            <FaSpinner size={32} className="animate-spin" color="#3b82f6" />
+            <div style={{ marginTop: "12px" }}>Loading attendance roster...</div>
+          </div>
+        ) : (
+          <table style={styles.table}>
+            <thead>
+              <tr>
+                <th style={styles.th}>Employee</th>
+                <th style={styles.th}>Department</th>
+                <th style={styles.th}>Designation</th>
+                <th style={styles.th}>Office Hours</th>
+                <th style={styles.th}>Status</th>
+                <th style={styles.th}>Daily Overtime</th>
+                <th style={styles.th}>Reason / Notes</th>
+                <th style={{ ...styles.th, textAlign: "right" }}>Attendance Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filteredRoster.length > 0 ? (
+                filteredRoster.map((emp) => {
+                  const isPresent = emp.status === "present";
+                  const isAbsent = emp.status === "absent";
+                  const isLeave = emp.status === "leave" || emp.status === "half-day";
+
+                  const badgeStyle = isPresent
+                    ? styles.badgePresent
+                    : isAbsent
+                    ? styles.badgeAbsent
+                    : styles.badgeLeave;
+
+                  return (
+                    <tr key={emp.employee_id}>
+                      <td style={styles.td}>
+                        <div style={{ fontWeight: "600", color: "#ffffff" }}>
+                          {emp.employee_name}
+                        </div>
+                        <div style={{ fontSize: "11px", color: "#94a3b8" }}>
+                          {emp.employee_code}
+                        </div>
+                      </td>
+                      <td style={styles.td}>
+                        <span style={{ color: "#cbd5e1" }}>
+                          {emp.department || "General"}
+                        </span>
+                      </td>
+                      <td style={styles.td}>
+                        <span style={{ color: "#94a3b8" }}>
+                          {emp.designation || "Staff"}
+                        </span>
+                      </td>
+                      <td style={styles.td}>
+                        <span style={{ color: "#94a3b8", fontSize: "12px" }}>
+                          8:00 AM – 5:00 PM (8h)
+                        </span>
+                      </td>
+                      <td style={styles.td}>
+                        <span style={{ ...styles.badge, ...badgeStyle }}>
+                          {isPresent && <FaCheckCircle size={11} />}
+                          {isAbsent && <FaUserTimes size={11} />}
+                          {isLeave && <FaClock size={11} />}
+                          {emp.status}
+                        </span>
+                      </td>
+                      <td style={styles.td}>
+                        {emp.daily_overtime > 0 ? (
+                          <span
+                            style={{
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: "5px",
+                              padding: "3px 9px",
+                              borderRadius: "12px",
+                              fontSize: "12px",
+                              fontWeight: "600",
+                              backgroundColor: emp.is_sunday
+                                ? "rgba(245, 158, 11, 0.18)"
+                                : "rgba(59, 130, 246, 0.18)",
+                              color: emp.is_sunday ? "#fbbf24" : "#60a5fa",
+                              border: `1px solid ${
+                                emp.is_sunday
+                                  ? "rgba(245, 158, 11, 0.4)"
+                                  : "rgba(59, 130, 246, 0.4)"
+                              }`,
+                            }}
+                          >
+                            <FaClock size={10} />
+                            +{emp.daily_overtime}h ({emp.is_sunday ? "2.0x Sun" : "1.5x OT"})
+                          </span>
+                        ) : (
+                          <span style={{ color: "#64748b", fontSize: "12px" }}>0 hrs</span>
+                        )}
+                      </td>
+                      <td style={styles.td}>
+                        <span style={{ color: emp.notes ? "#fbbf24" : "#64748b" }}>
+                          {emp.notes || "—"}
+                        </span>
+                      </td>
+                      <td style={{ ...styles.td, textAlign: "right" }}>
+                        <div
+                          style={{
+                            display: "inline-flex",
+                            gap: "8px",
+                            justifyContent: "flex-end",
+                          }}
+                        >
+                          {isPresent ? (
+                            <>
+                              <button
+                                style={{
+                                  ...styles.actionBtn,
+                                  backgroundColor: "rgba(59, 130, 246, 0.15)",
+                                  color: "#60a5fa",
+                                  border: "1px solid rgba(59, 130, 246, 0.35)",
+                                }}
+                                onClick={() => handleOpenMarkModal(emp, "present")}
+                                title="Log Overtime or edit details"
+                              >
+                                <FaClock /> Log Daily OT
+                              </button>
+                              <button
+                                style={{ ...styles.actionBtn, ...styles.btnAbsent }}
+                                onClick={() => handleOpenMarkModal(emp, "absent")}
+                                title="Mark this employee as Absent"
+                              >
+                                <FaUserTimes /> Absent
+                              </button>
+                              <button
+                                style={{ ...styles.actionBtn, ...styles.btnLeave }}
+                                onClick={() => handleOpenMarkModal(emp, "leave")}
+                                title="Mark this employee as On Leave"
+                              >
+                                <FaClock /> Leave
+                              </button>
+                            </>
+                          ) : (
+                            <>
+                              <button
+                                style={{ ...styles.actionBtn, ...styles.btnPresent }}
+                                onClick={() => handleQuickResetPresent(emp)}
+                                title="Restore to default Present"
+                              >
+                                <FaCheckCircle /> Set Present
+                              </button>
+                              <button
+                                style={{
+                                  ...styles.actionBtn,
+                                  backgroundColor: "#334155",
+                                  color: "#ffffff",
+                                }}
+                                onClick={() =>
+                                  handleOpenMarkModal(emp, emp.status)
+                                }
+                                title="Edit reason/status/overtime"
+                              >
+                                <FaEdit /> Edit
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              ) : (
+                <tr>
+                  <td
+                    colSpan="8"
+                    style={{ textAlign: "center", padding: "40px", color: "#94a3b8" }}
+                  >
+                    No employee records match the selected filter.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        )}
+      </div>
+
+      {/* Modal for Marking Absent / On Leave */}
+      {showModal && modalEmployee && (
+        <div style={styles.modalOverlay}>
+          <div style={styles.modalContent}>
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                marginBottom: "20px",
+              }}
+            >
+              <h3 style={{ margin: 0, fontSize: "18px", color: "#ffffff" }}>
+                Update Attendance: {modalEmployee.employee_name}
+              </h3>
+              <button
+                onClick={() => setShowModal(false)}
+                style={{
+                  background: "transparent",
+                  border: "none",
+                  color: "#94a3b8",
+                  cursor: "pointer",
+                  fontSize: "18px",
+                }}
+              >
+                <FaTimes />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveStatus}>
+              <div style={styles.formGroup}>
+                <label style={styles.label}>Date</label>
+                <input
+                  type="date"
+                  value={selectedDate}
+                  readOnly
+                  disabled
+                  style={{ ...styles.input, opacity: 0.7 }}
+                />
+              </div>
+
+              <div style={styles.formGroup}>
+                <label style={styles.label}>Attendance Status</label>
+                <select
+                  style={styles.input}
+                  value={modalStatus}
+                  onChange={(e) => setModalStatus(e.target.value)}
+                >
+                  <option value="present">Present (Standard 8am - 5pm)</option>
+                  <option value="absent">Absent</option>
+                  <option value="leave">On Leave (Full Day)</option>
+                  <option value="half-day">Half Day Leave</option>
+                </select>
+              </div>
+
+              <div style={styles.formGroup}>
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    marginBottom: "6px",
+                  }}
+                >
+                  <label style={styles.label}>Daily Overtime (Hours)</label>
+                  <span
+                    style={{
+                      fontSize: "11px",
+                      color: rosterData.is_sunday ? "#fbbf24" : "#60a5fa",
+                      fontWeight: "600",
+                    }}
+                  >
+                    {rosterData.is_sunday
+                      ? "⚡ Sunday Rate: 2.0x Multiplier"
+                      : "⏱️ Standard OT: 1.5x Multiplier"}
+                  </span>
+                </div>
+                <input
+                  type="number"
+                  step="0.5"
+                  min="0"
+                  max="24"
+                  placeholder="0.0"
+                  style={styles.input}
+                  value={modalOvertime}
+                  onChange={(e) => setModalOvertime(e.target.value)}
+                />
+                <div
+                  style={{
+                    fontSize: "11px",
+                    color: "#94a3b8",
+                    marginTop: "4px",
+                  }}
+                >
+                  {rosterData.is_sunday
+                    ? "Sunday hours are compensated at 2.0x hourly rate."
+                    : "Office hours are 8:00 AM – 5:00 PM. Work hours beyond 5:00 PM are compensated at 1.5x hourly rate."}
+                </div>
+              </div>
+
+              <div style={styles.formGroup}>
+                <label style={styles.label}>Reason / Remarks</label>
+                <textarea
+                  style={{ ...styles.input, minHeight: "80px", resize: "vertical" }}
+                  placeholder="e.g. Medical Leave (MC), Annual Leave, Urgent Personal Matter..."
+                  value={modalNotes}
+                  onChange={(e) => setModalNotes(e.target.value)}
+                />
+              </div>
+
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "flex-end",
+                  gap: "10px",
+                  marginTop: "24px",
+                }}
+              >
+                <button
+                  type="button"
+                  style={{
+                    backgroundColor: "#334155",
+                    color: "#ffffff",
+                    border: "none",
+                    padding: "10px 18px",
+                    borderRadius: "8px",
+                    cursor: "pointer",
+                    fontSize: "13px",
+                  }}
+                  onClick={() => setShowModal(false)}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  style={{
+                    backgroundColor:
+                      modalStatus === "absent"
+                        ? "#dc2626"
+                        : modalStatus === "present"
+                        ? "#10b981"
+                        : "#f59e0b",
+                    color: "#ffffff",
+                    border: "none",
+                    padding: "10px 20px",
+                    borderRadius: "8px",
+                    cursor: "pointer",
+                    fontSize: "13px",
+                    fontWeight: "600",
+                  }}
+                >
+                  {submitting ? "Saving..." : `Confirm ${modalStatus}`}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
   );
 };
 

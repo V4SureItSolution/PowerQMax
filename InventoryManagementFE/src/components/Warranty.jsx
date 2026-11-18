@@ -204,7 +204,7 @@ const Warranty = () => {
   const formatDate = (dateString) => {
     if (!dateString) return 'N/A';
     const date = new Date(dateString);
-    return date.toLocaleDateString('en-IN', {
+    return date.toLocaleDateString('en-SG', {
       year: 'numeric',
       month: 'long',
       day: 'numeric'
@@ -214,7 +214,7 @@ const Warranty = () => {
   const formatDateTime = (dateString) => {
     if (!dateString) return 'N/A';
     const date = new Date(dateString);
-    return date.toLocaleString('en-IN', {
+    return date.toLocaleString('en-SG', {
       year: 'numeric',
       month: 'short',
       day: 'numeric',
@@ -224,9 +224,9 @@ const Warranty = () => {
   };
 
   const formatCurrency = (amount) => {
-    return new Intl.NumberFormat('en-IN', {
+    return new Intl.NumberFormat('en-SG', {
       style: 'currency',
-      currency: 'INR'
+      currency: 'SGD'
     }).format(amount || 0);
   };
 

@@ -8,9 +8,17 @@ import logging
 import traceback
 import random
 import string
+import os
+import uuid
+from werkzeug.utils import secure_filename
 
 service_bp = Blueprint('service', __name__, url_prefix='/api')
 logger = logging.getLogger(__name__)
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+UPLOAD_FOLDER = os.path.join(os.path.dirname(BASE_DIR), 'uploads')
+ALLOWED_EXTENSIONS = {'pdf', 'doc', 'docx', 'jpg', 'jpeg', 'png', 'txt'}
+os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 
 # ==================== Service Management Routes ====================
 
@@ -430,6 +438,40 @@ def get_service_revenue():
 
 # ==================== Direct Service Bill Creation ====================
 
+@service_bp.route('/service-bills/upload', methods=['POST', 'OPTIONS'])
+def upload_service_bill_file():
+    """Upload a service bill document/attachment and return its path"""
+    if request.method == 'OPTIONS':
+        return '', 200
+    try:
+        if 'file' not in request.files:
+            return jsonify({'error': 'No file part in request'}), 400
+        file = request.files['file']
+        if file.filename == '':
+            return jsonify({'error': 'No selected file'}), 400
+        
+        ext = file.filename.rsplit('.', 1)[1].lower() if '.' in file.filename else ''
+        if ext not in ALLOWED_EXTENSIONS:
+            return jsonify({'error': f'File type not allowed. Allowed types: {", ".join(ALLOWED_EXTENSIONS)}'}), 400
+        
+        orig_name = secure_filename(file.filename)
+        unique_name = f"servicebill_{uuid.uuid4().hex[:8]}_{orig_name}"
+        save_path = os.path.join(UPLOAD_FOLDER, unique_name)
+        file.save(save_path)
+        
+        file_url = f"/uploads/{unique_name}"
+        return jsonify({
+            'success': True,
+            'filePath': file_url,
+            'fileName': orig_name,
+            'fileSize': os.path.getsize(save_path),
+            'message': 'File uploaded successfully'
+        }), 200
+    except Exception as e:
+        logger.error(f"Error uploading service bill file: {e}")
+        return jsonify({'error': str(e)}), 500
+
+
 @service_bp.route('/service-bills', methods=['POST'])
 def create_service_bill():
     """Create a service bill directly without going through billing_routes"""
@@ -494,7 +536,8 @@ def create_service_bill():
             payment_method=data.get('paymentMethod', 'cash'),
             total=total,
             subtotal=subtotal,
-            tax=total_gst
+            tax=total_gst,
+            attachment=data.get('attachment', '').strip() if data.get('attachment') else None
         )
         
         db.session.add(bill)
@@ -591,6 +634,7 @@ def get_service_bill(bill_id):
                 'paidAmount': bill.paid_amount,
                 'paymentMethod': bill.payment_method,
                 'paymentStatus': bill.payment_status,
+                'attachment': bill.attachment,
                 'createdAt': bill.created_at.isoformat() if bill.created_at else None
             },
             'items': [item.to_dict() for item in items]
@@ -645,6 +689,7 @@ def get_all_service_bills():
                 'total': bill.total,
                 'paidAmount': bill.paid_amount,
                 'paymentStatus': bill.payment_status,
+                'attachment': bill.attachment,
                 'createdAt': bill.created_at.isoformat() if bill.created_at else None
             } for bill in paginated_bills.items],
             'total': paginated_bills.total,
@@ -686,6 +731,7 @@ def get_service_bill_by_number(bill_number):
                 'paidAmount': bill.paid_amount,
                 'paymentMethod': bill.payment_method,
                 'paymentStatus': bill.payment_status,
+                'attachment': bill.attachment,
                 'createdAt': bill.created_at.isoformat() if bill.created_at else None
             },
             'items': [item.to_dict() for item in items]

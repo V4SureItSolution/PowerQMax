@@ -251,9 +251,9 @@ const PaymentTracking = () => {
 
   // Format currency
   const formatCurrency = (amount) => {
-    return new Intl.NumberFormat('en-IN', {
+    return new Intl.NumberFormat('en-SG', {
       style: 'currency',
-      currency: 'INR',
+      currency: 'SGD',
       minimumFractionDigits: 2
     }).format(amount || 0);
   };
@@ -832,7 +832,7 @@ const PaymentTracking = () => {
                     selectedSupplier.payments.map(payment => (
                       <tr key={payment.id}>
                         <td style={styles.td}>
-                          {new Date(payment.payment_date).toLocaleDateString('en-IN')}
+                          {new Date(payment.payment_date).toLocaleDateString('en-SG')}
                         </td>
                         <td style={styles.td}>{formatCurrency(payment.amount)}</td>
                         <td style={styles.td}>{payment.payment_method}</td>

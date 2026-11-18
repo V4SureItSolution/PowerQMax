@@ -126,7 +126,7 @@ const InvoicePage = () => {
     try {
       const date = new Date(dateString);
       if (isNaN(date.getTime())) return 'Invalid Date';
-      return date.toLocaleDateString('en-IN');
+      return date.toLocaleDateString('en-SG');
     } catch (error) {
       return 'Invalid Date';
     }
@@ -1439,7 +1439,7 @@ const InvoicePage = () => {
                   <th style={styles.th}>Customer</th>
                   <th style={styles.th}>Phone</th>
                   <th style={styles.th}>Due Date</th>
-                  <th style={styles.th}>Total</th>
+                  <th style={styles.th}>Total ($)</th>
                   <th style={styles.th}>Payment</th>
                   <th style={styles.th}>Actions</th>
                 </tr>
@@ -1452,7 +1452,7 @@ const InvoicePage = () => {
                     <td style={styles.td}>{invoice.customer_name || invoice.customerName}</td>
                     <td style={styles.td}>{invoice.customer_phone || invoice.customerPhone}</td>
                     <td style={styles.td}>{formatDate(invoice.due_date || invoice.dueDate)}</td>
-                    <td style={styles.td}>₹{safeNumber(invoice.total).toFixed(2)}</td>
+                    <td style={styles.td}>${safeNumber(invoice.total).toFixed(2)}</td>
                     <td style={styles.td}>
                       <span style={{
                         ...styles.statusBadge,
@@ -1660,14 +1660,14 @@ const InvoicePage = () => {
                             {(item.product_model || item.productModel) && <small style={styles.modelText}>{item.product_model || item.productModel}</small>}
                           </td>
                           <td style={styles.td}>{item.hsn_code || item.hsnCode || '-'}</td>
-                          <td style={styles.td}>₹{safeNumber(item.price).toFixed(2)}</td>
+                          <td style={styles.td}>${safeNumber(item.price).toFixed(2)}</td>
                           <td style={styles.td}>{item.quantity}</td>
                           <td style={styles.td}>{item.unit || 'nos'}</td>
                           <td style={styles.td}>{safeNumber(item.gst_rate || item.gst)}%</td>
-                          <td style={styles.td}>₹{safeNumber(item.cgst).toFixed(2)}</td>
-                          <td style={styles.td}>₹{safeNumber(item.sgst).toFixed(2)}</td>
-                          <td style={styles.td}>₹{safeNumber(item.igst).toFixed(2)}</td>
-                          <td style={styles.td}>₹{safeNumber(item.total).toFixed(2)}</td>
+                          <td style={styles.td}>${safeNumber(item.cgst).toFixed(2)}</td>
+                          <td style={styles.td}>${safeNumber(item.sgst).toFixed(2)}</td>
+                          <td style={styles.td}>${safeNumber(item.igst).toFixed(2)}</td>
+                          <td style={styles.td}>${safeNumber(item.total).toFixed(2)}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -1676,22 +1676,22 @@ const InvoicePage = () => {
               </div>
 
               <div style={styles.viewSummary}>
-                <div style={styles.viewSummaryItem}><strong>Subtotal:</strong> ₹{safeNumber(viewingInvoice.subtotal).toFixed(2)}</div>
+                <div style={styles.viewSummaryItem}><strong>Subtotal:</strong> ${safeNumber(viewingInvoice.subtotal).toFixed(2)}</div>
                 {safeNumber(viewingInvoice.discount) > 0 && (
-                  <div style={styles.viewSummaryItem}><strong>Discount:</strong> -₹{safeNumber(viewingInvoice.discount).toFixed(2)}</div>
+                  <div style={styles.viewSummaryItem}><strong>Discount:</strong> -${safeNumber(viewingInvoice.discount).toFixed(2)}</div>
                 )}
-                <div style={styles.viewSummaryItem}><strong>Taxable Amount:</strong> ₹{(safeNumber(viewingInvoice.subtotal) - safeNumber(viewingInvoice.discount)).toFixed(2)}</div>
+                <div style={styles.viewSummaryItem}><strong>Taxable Amount:</strong> ${(safeNumber(viewingInvoice.subtotal) - safeNumber(viewingInvoice.discount)).toFixed(2)}</div>
                 {safeNumber(viewingInvoice.cgst_total || viewingInvoice.cgstTotal) > 0 && (
-                  <div style={styles.viewSummaryItem}><strong>CGST:</strong> ₹{safeNumber(viewingInvoice.cgst_total || viewingInvoice.cgstTotal).toFixed(2)}</div>
+                  <div style={styles.viewSummaryItem}><strong>CGST:</strong> ${safeNumber(viewingInvoice.cgst_total || viewingInvoice.cgstTotal).toFixed(2)}</div>
                 )}
                 {safeNumber(viewingInvoice.sgst_total || viewingInvoice.sgstTotal) > 0 && (
-                  <div style={styles.viewSummaryItem}><strong>SGST:</strong> ₹{safeNumber(viewingInvoice.sgst_total || viewingInvoice.sgstTotal).toFixed(2)}</div>
+                  <div style={styles.viewSummaryItem}><strong>SGST:</strong> ${safeNumber(viewingInvoice.sgst_total || viewingInvoice.sgstTotal).toFixed(2)}</div>
                 )}
                 {safeNumber(viewingInvoice.igst_total || viewingInvoice.igstTotal) > 0 && (
-                  <div style={styles.viewSummaryItem}><strong>IGST:</strong> ₹{safeNumber(viewingInvoice.igst_total || viewingInvoice.igstTotal).toFixed(2)}</div>
+                  <div style={styles.viewSummaryItem}><strong>IGST:</strong> ${safeNumber(viewingInvoice.igst_total || viewingInvoice.igstTotal).toFixed(2)}</div>
                 )}
                 <div style={{ ...styles.viewSummaryItem, ...styles.viewTotal }}>
-                  <strong>Total:</strong> ₹{safeNumber(viewingInvoice.total).toFixed(2)}
+                  <strong>Total:</strong> ${safeNumber(viewingInvoice.total).toFixed(2)}
                 </div>
                 <div style={styles.viewAmountWords}>
                   <strong>Amount in Words:</strong> {numberToWords(safeNumber(viewingInvoice.total))} Only
@@ -1916,7 +1916,7 @@ const InvoicePage = () => {
                               {p.type && <span style={styles.productType}> - {p.type}</span>}
                             </div>
                             <div style={styles.productPrice}>
-                              ₹{p.sellPrice || p.price || 0}
+                              ${p.sellPrice || p.price || 0}
                               {p.quantity !== undefined && (
                                 <span style={{ ...styles.stockInfo, color: p.quantity < 5 ? '#ef4444' : '#94a3b8' }}>
                                   Stock: {p.quantity}
@@ -1953,7 +1953,7 @@ const InvoicePage = () => {
                                 {item.model && <small style={styles.modelText}>{item.model}</small>}
                               </td>
                               <td style={styles.td}>{item.hsnCode || "-"}</td>
-                              <td style={styles.td}>₹{safeNumber(item.price).toFixed(2)}</td>
+                              <td style={styles.td}>${safeNumber(item.price).toFixed(2)}</td>
                               <td style={styles.td}>
                                 <input
                                   type="number"
@@ -1973,7 +1973,7 @@ const InvoicePage = () => {
                                 />
                               </td>
                               <td style={styles.td}>{item.gst}%</td>
-                              <td style={styles.td}>₹{(item.price * item.quantity).toFixed(2)}</td>
+                              <td style={styles.td}>${(item.price * item.quantity).toFixed(2)}</td>
                               <td style={styles.td}>
                                 <button style={styles.deleteBtn} onClick={() => removeItem(index)}>
                                   Remove
@@ -2194,7 +2194,7 @@ const InvoicePage = () => {
 
                       <div style={styles.summaryRow}>
                         <span>Subtotal:</span>
-                        <span>₹{subtotal.toFixed(2)}</span>
+                        <span>${subtotal.toFixed(2)}</span>
                       </div>
 
                       <div style={styles.discountRow}>
@@ -2206,7 +2206,7 @@ const InvoicePage = () => {
                             setDiscount(0);
                           }}
                         >
-                          <option value="fixed">Fixed (₹)</option>
+                          <option value="fixed">Fixed ($)</option>
                           <option value="percentage">Percentage (%)</option>
                         </select>
                         <input
@@ -2224,13 +2224,13 @@ const InvoicePage = () => {
                       {discountAmount > 0 && (
                         <div style={styles.summaryRow}>
                           <span>Discount:</span>
-                          <span style={styles.discountAmount}>-₹{discountAmount.toFixed(2)}</span>
+                          <span style={styles.discountAmount}>-${discountAmount.toFixed(2)}</span>
                         </div>
                       )}
 
                       <div style={styles.summaryRow}>
                         <span>Taxable Amount:</span>
-                        <span>₹{taxableAmount.toFixed(2)}</span>
+                        <span>${taxableAmount.toFixed(2)}</span>
                       </div>
 
                       {Object.keys(gstDetails).length > 0 && (
@@ -2243,9 +2243,9 @@ const InvoicePage = () => {
                                 <span>GST @{rate}%:</span>
                                 <span>
                                   {isInterState ? (
-                                    <>IGST: ₹{details.igst.toFixed(2)}</>
+                                    <>IGST: ${details.igst.toFixed(2)}</>
                                   ) : (
-                                    <>CGST: ₹{details.cgst.toFixed(2)} | SGST: ₹{details.sgst.toFixed(2)}</>
+                                    <>CGST: ${details.cgst.toFixed(2)} | SGST: ${details.sgst.toFixed(2)}</>
                                   )}
                                 </span>
                               </div>
@@ -2256,7 +2256,7 @@ const InvoicePage = () => {
 
                       <div style={styles.totalRow}>
                         <span>Total:</span>
-                        <span style={styles.totalAmount}>₹{total.toFixed(2)}</span>
+                        <span style={styles.totalAmount}>${total.toFixed(2)}</span>
                       </div>
 
                       <div style={styles.amountWords}>

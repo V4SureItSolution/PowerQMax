@@ -9,7 +9,7 @@ import logging
 
 from flask_cors import CORS
 
-attendance_bp = Blueprint('attendance', __name__)
+attendance_bp = Blueprint('attendance', __name__, url_prefix='/api/attendance')
 CORS(attendance_bp)
 logger = logging.getLogger(__name__)
 
@@ -204,7 +204,7 @@ def get_today_attendance():
         else:
             return jsonify({
                 'employee_id': employee.id,
-                'employee_name': employee.name,
+                'employee_name': getattr(employee, 'full_name', getattr(employee, 'name', '')),
                 'date': today.isoformat(),
                 'check_in_time': None,
                 'check_out_time': None,
@@ -416,3 +416,376 @@ def update_attendance(attendance_id):
         logger.error(f"Update attendance error: {str(e)}")
         db.session.rollback()
         return jsonify({'error': str(e)}), 500
+
+
+# ✅ Get all attendances with filters (for HR/Admin view)
+@attendance_bp.route('/all', methods=['GET'])
+def get_all_attendances():
+    try:
+        query = Attendance.query.join(Employee, Attendance.employee_id == Employee.id)
+        
+        employee_id = request.args.get('employee_id', type=int)
+        status = request.args.get('status')
+        filter_date = request.args.get('date')
+        month = request.args.get('month', type=int)
+        year = request.args.get('year', type=int)
+        search = request.args.get('search')
+        
+        if employee_id:
+            query = query.filter(Attendance.employee_id == employee_id)
+        if status and status.lower() != 'all':
+            query = query.filter(Attendance.status == status)
+        if filter_date:
+            try:
+                d = datetime.strptime(filter_date, '%Y-%m-%d').date()
+                query = query.filter(Attendance.date == d)
+            except:
+                pass
+        if year:
+            query = query.filter(func.year(Attendance.date) == year)
+        if month:
+            query = query.filter(func.month(Attendance.date) == month)
+        if search:
+            search_term = f"%{search}%"
+            query = query.filter(
+                (Employee.full_name.ilike(search_term)) |
+                (Employee.employee_id.ilike(search_term))
+            )
+            
+        attendances = query.order_by(Attendance.date.desc(), Attendance.id.desc()).all()
+        return jsonify({
+            'success': True,
+            'count': len(attendances),
+            'attendances': [a.to_dict() for a in attendances]
+        }), 200
+    except Exception as e:
+        logger.error(f"Get all attendances error: {str(e)}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+# ✅ Admin mark / record attendance
+@attendance_bp.route('/record', methods=['POST'])
+def record_attendance():
+    try:
+        data = request.get_json() or {}
+        employee_id = data.get('employee_id')
+        rec_date = data.get('date')
+        status = data.get('status', 'present')
+        total_hours = float(data.get('total_hours') or 0.0)
+        overtime = float(data.get('overtime') or 0.0)
+        notes = data.get('notes', '')
+        
+        if not employee_id:
+            return jsonify({'error': 'employee_id is required'}), 400
+        if not rec_date:
+            return jsonify({'error': 'date is required'}), 400
+            
+        target_date = datetime.strptime(rec_date, '%Y-%m-%d').date()
+        
+        # Check if record already exists for this employee on this date
+        attendance = Attendance.query.filter_by(employee_id=employee_id, date=target_date).first()
+        if not attendance:
+            attendance = Attendance(
+                employee_id=employee_id,
+                date=target_date,
+                status=status,
+                total_hours=total_hours,
+                overtime=overtime,
+                notes=notes
+            )
+            db.session.add(attendance)
+        else:
+            attendance.status = status
+            attendance.total_hours = total_hours
+            attendance.overtime = overtime
+            attendance.notes = notes
+            
+        if data.get('check_in_time'):
+            try:
+                attendance.check_in_time = datetime.fromisoformat(data['check_in_time'])
+            except:
+                pass
+        if data.get('check_out_time'):
+            try:
+                attendance.check_out_time = datetime.fromisoformat(data['check_out_time'])
+            except:
+                pass
+                
+        db.session.commit()
+        return jsonify({
+            'success': True,
+            'message': 'Attendance recorded successfully',
+            'data': attendance.to_dict()
+        }), 200
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f"Record attendance error: {str(e)}")
+        return jsonify({'error': str(e)}), 500
+
+
+# ✅ Delete attendance record
+@attendance_bp.route('/<int:attendance_id>', methods=['DELETE'])
+def delete_attendance(attendance_id):
+    try:
+        attendance = Attendance.query.get(attendance_id)
+        if not attendance:
+            return jsonify({'error': 'Attendance record not found'}), 404
+        db.session.delete(attendance)
+        db.session.commit()
+        return jsonify({'success': True, 'message': 'Attendance record deleted'}), 200
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'error': str(e)}), 500
+
+
+# ✅ Daily Roster - All employees default to Present (Office hours: 8:00 AM - 5:00 PM)
+@attendance_bp.route('/daily-roster', methods=['GET'])
+def get_daily_roster():
+    """
+    Get daily attendance roster for all employees.
+    All employees default to 'present' (8:00 AM - 5:00 PM) unless manually marked absent or on leave.
+    Supports daily overtime tracking (1.5x for Mon-Sat, 2.0x for Sunday).
+    """
+    try:
+        date_str = request.args.get('date')
+        if date_str:
+            target_date = datetime.strptime(date_str, '%Y-%m-%d').date()
+        else:
+            target_date = date.today()
+
+        is_sunday = (target_date.weekday() == 6)
+        daily_multiplier = 2.0 if is_sunday else 1.5
+
+        # Get all employees
+        employees = Employee.query.order_by(Employee.id.asc()).all()
+
+        # Get all attendance records for this date
+        attendance_records = Attendance.query.filter_by(date=target_date).all()
+        attendance_map = {rec.employee_id: rec for rec in attendance_records}
+
+        roster = []
+        present_count = 0
+        absent_count = 0
+        leave_count = 0
+
+        for emp in employees:
+            emp_name = getattr(emp, 'full_name', getattr(emp, 'name', f"Employee #{emp.id}"))
+            emp_code = getattr(emp, 'employee_id', f"EMP{emp.id}")
+            department = getattr(emp, 'department', 'General')
+            designation = getattr(emp, 'designation', 'Staff')
+
+            rec = attendance_map.get(emp.id)
+            if rec:
+                status = (rec.status or 'present').lower()
+                notes = rec.notes or ''
+                att_id = rec.id
+                is_exception = status in ['absent', 'leave', 'half-day']
+                daily_ot = float(rec.overtime or 0.0)
+            else:
+                status = 'present'  # DEFAULT: Present
+                notes = ''
+                att_id = None
+                is_exception = False
+                daily_ot = 0.0
+
+            if status == 'absent':
+                absent_count += 1
+            elif status in ['leave', 'half-day']:
+                leave_count += 1
+            else:
+                present_count += 1
+
+            roster.append({
+                'employee_id': emp.id,
+                'employee_name': emp_name,
+                'employee_code': emp_code,
+                'department': department,
+                'designation': designation,
+                'status': status,
+                'is_exception': is_exception,
+                'attendance_id': att_id,
+                'notes': notes,
+                'date': target_date.isoformat(),
+                'standard_hours': '08:00 AM - 05:00 PM',
+                'daily_overtime': daily_ot,
+                'is_sunday': is_sunday,
+                'ot_multiplier': daily_multiplier,
+            })
+
+        return jsonify({
+            'success': True,
+            'date': target_date.isoformat(),
+            'office_hours': '08:00 AM - 05:00 PM',
+            'is_sunday': is_sunday,
+            'day_name': target_date.strftime('%A'),
+            'ot_multiplier': daily_multiplier,
+            'total_employees': len(employees),
+            'present_count': present_count,
+            'absent_count': absent_count,
+            'leave_count': leave_count,
+            'roster': roster
+        }), 200
+
+    except Exception as e:
+        logger.error(f"Daily roster error: {str(e)}", exc_info=True)
+        return jsonify({'error': str(e)}), 500
+
+
+# ✅ Mark Status - Easily mark an employee as absent, leave, or reset to present, and set daily overtime
+@attendance_bp.route('/mark-status', methods=['POST'])
+def mark_attendance_status():
+    """
+    Manually mark an employee as absent, leave, or reset to present, with optional daily overtime hours.
+    """
+    try:
+        data = request.get_json() or {}
+        emp_id = data.get('employee_id')
+        date_str = data.get('date')
+        new_status = data.get('status', 'absent').lower()
+        notes = data.get('notes', '')
+        overtime_hours = float(data.get('overtime_hours', 0.0) or 0.0)
+
+        if not emp_id:
+            return jsonify({'error': 'employee_id is required'}), 400
+
+        if date_str:
+            target_date = datetime.strptime(date_str, '%Y-%m-%d').date()
+        else:
+            target_date = date.today()
+
+        emp = Employee.query.get(emp_id)
+        if not emp:
+            return jsonify({'error': f'Employee with id {emp_id} not found'}), 404
+
+        existing = Attendance.query.filter_by(
+            employee_id=emp_id,
+            date=target_date
+        ).first()
+
+        if new_status == 'present':
+            # Setting back to default present with optional daily OT
+            if existing:
+                existing.status = 'present'
+                existing.total_hours = 8.0
+                existing.overtime = overtime_hours
+                existing.notes = notes
+                attendance_record = existing
+            else:
+                attendance_record = Attendance(
+                    employee_id=emp_id,
+                    date=target_date,
+                    status='present',
+                    total_hours=8.0,
+                    overtime=overtime_hours,
+                    notes=notes
+                )
+                db.session.add(attendance_record)
+        else:
+            # Mark absent, leave, etc.
+            hours = 4.0 if new_status == 'half-day' else 0.0
+            if existing:
+                existing.status = new_status
+                existing.total_hours = hours
+                existing.overtime = overtime_hours
+                existing.notes = notes
+                attendance_record = existing
+            else:
+                attendance_record = Attendance(
+                    employee_id=emp_id,
+                    date=target_date,
+                    status=new_status,
+                    total_hours=hours,
+                    overtime=overtime_hours,
+                    notes=notes
+                )
+                db.session.add(attendance_record)
+
+        db.session.commit()
+
+        return jsonify({
+            'success': True,
+            'message': f'Attendance updated successfully',
+            'data': attendance_record.to_dict()
+        }), 200
+
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f"Mark status error: {str(e)}", exc_info=True)
+        return jsonify({'error': str(e)}), 500
+
+
+# ✅ Get Monthly Daily-Overtime Breakdown for an Employee
+@attendance_bp.route('/employee/<int:emp_id>/monthly-overtime', methods=['GET'])
+def get_employee_monthly_overtime(emp_id):
+    """
+    Retrieve itemized daily overtime records for an employee for a specific month and year.
+    Calculates total standard OT hours (1.5x on weekdays/Sat) and total Sunday OT hours (2.0x on Sunday).
+    """
+    try:
+        month_param = request.args.get('month')  # e.g., 'November' or '11'
+        year_param = request.args.get('year', datetime.utcnow().year, type=int)
+
+        month_map = {
+            'january': 1, 'february': 2, 'march': 3, 'april': 4,
+            'may': 5, 'june': 6, 'july': 7, 'august': 8,
+            'september': 9, 'october': 10, 'november': 11, 'december': 12
+        }
+
+        if month_param and month_param.lower() in month_map:
+            month_num = month_map[month_param.lower()]
+        else:
+            try:
+                month_num = int(month_param) if month_param else datetime.utcnow().month
+            except:
+                month_num = datetime.utcnow().month
+
+        # Query all attendances for this employee in this month with overtime > 0
+        from sqlalchemy import extract
+        attendances = Attendance.query.filter(
+            Attendance.employee_id == emp_id,
+            extract('year', Attendance.date) == year_param,
+            extract('month', Attendance.date) == month_num,
+            Attendance.overtime > 0
+        ).order_by(Attendance.date.asc()).all()
+
+        daily_records = []
+        total_standard_ot = 0.0
+        total_sunday_ot = 0.0
+
+        for att in attendances:
+            att_date = att.date
+            is_sunday = (att_date.weekday() == 6)
+            ot_hours = float(att.overtime or 0.0)
+
+            if is_sunday:
+                total_sunday_ot += ot_hours
+                multiplier = 2.0
+            else:
+                total_standard_ot += ot_hours
+                multiplier = 1.5
+
+            daily_records.append({
+                'date': att_date.isoformat(),
+                'day_name': att_date.strftime('%A'),
+                'hours': ot_hours,
+                'is_sunday': is_sunday,
+                'multiplier': multiplier,
+                'notes': att.notes or ''
+            })
+
+        return jsonify({
+            'success': True,
+            'employee_id': emp_id,
+            'month': month_param,
+            'year': year_param,
+            'total_standard_ot_hours': round(total_standard_ot, 2),
+            'total_sunday_ot_hours': round(total_sunday_ot, 2),
+            'record_count': len(daily_records),
+            'daily_records': daily_records
+        }), 200
+
+    except Exception as e:
+        logger.error(f"Monthly overtime error: {str(e)}", exc_info=True)
+        return jsonify({'error': str(e)}), 500
+
+

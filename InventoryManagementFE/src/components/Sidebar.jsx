@@ -21,6 +21,7 @@ import {
   FaCog,
   FaPercent,
   FaClipboardCheck,
+  FaCheckCircle,
   FaShieldAlt,
   FaPlusCircle,
   FaListAlt,
@@ -34,6 +35,8 @@ import {
   FaFileContract,
   FaReceipt,
   FaChartLine,
+  FaBell,
+  FaMoneyCheckAlt,
 } from "react-icons/fa";
 
 const Sidebar = ({ isOpen }) => {
@@ -53,6 +56,13 @@ const Sidebar = ({ isOpen }) => {
 
     // For other roles, check the permissions array
     if (!Array.isArray(userPermissions)) return false;
+
+    // Quotation approval permission can inherit from quotations if not explicitly set
+    if (submodule_id === "quotation_approval") {
+      const hasDirect = userPermissions.some(p => p.submodule_id === "quotation_approval" && p.view === true);
+      if (hasDirect) return true;
+      return userPermissions.some(p => p.submodule_id === "quotations" && p.view === true);
+    }
 
     // Delivery orders permission can also inherit from invoices/quotations if not explicitly set
     if (submodule_id === "delivery_orders") {
@@ -213,7 +223,7 @@ const Sidebar = ({ isOpen }) => {
           )}
 
           {/* Inventory Management */}
-          {isSectionVisible(["products", "category", "stock_in", "stock_out", "low_stock"]) && (
+          {isSectionVisible(["products", "category", "stock_in", "stock_out", "low_stock", "warranty"]) && (
             <>
               <div style={styles.sectionTitle}>Inventory</div>
               {hasPermission("products") && (
@@ -223,67 +233,19 @@ const Sidebar = ({ isOpen }) => {
                 </NavLink>
               )}
 
-              {hasPermission("category") && (
+              {(hasPermission("category") || hasPermission("stock_in") || hasPermission("stock_out") || hasPermission("low_stock") || hasPermission("warranty")) && (
                 <NavLink to="/type" style={getLinkStyle}>
                   <FaTags style={styles.icon} />
                   <span style={styles.text}>Category</span>
-                </NavLink>
-              )}
-
-              {hasPermission("stock_in") && (
-                <NavLink to="/itemlist" style={getLinkStyle}>
-                  <FaArrowDown style={styles.icon} />
-                  <span style={styles.text}>Stock In</span>
-                </NavLink>
-              )}
-
-              {hasPermission("stock_out") && (
-                <NavLink to="/stockout" style={getLinkStyle}>
-                  <FaArrowUp style={styles.icon} />
-                  <span style={styles.text}>Stock Out</span>
-                </NavLink>
-              )}
-
-              {hasPermission("low_stock") && (
-                <NavLink to="/lowstock" style={getLinkStyle}>
-                  <FaExclamationTriangle style={styles.icon} />
-                  <span style={styles.text}>Low Stock</span>
-                </NavLink>
-              )}
-            </>
-          )}
-
-          {/* Warranty Section */}
-          {isSectionVisible(["warranty"]) && (
-            <>
-              <div style={styles.sectionTitle}>Warranty</div>
-              {hasPermission("warranty") && (
-                <NavLink to="/warranty" style={getLinkStyle}>
-                  <FaShieldAlt style={styles.icon} />
-                  <span style={styles.text}>Warranty</span>
                 </NavLink>
               )}
             </>
           )}
 
           {/* Billing Section */}
-          {isSectionVisible(["create_bill", "bill_reports", "service_bill", "service_bills", "sales_bills", "quotations", "invoices", "delivery_orders", "purchase_orders", "discount"]) && (
+          {isSectionVisible(["service_bill", "service_bills", "quotations", "quotation_approval", "invoices", "delivery_orders", "purchase_orders", "discount"]) && (
             <>
               <div style={styles.sectionTitle}>Billing</div>
-              {hasPermission("create_bill") && (
-                <NavLink to="/bill" style={getLinkStyle}>
-                  <FaReceipt style={styles.icon} />
-                  <span style={styles.text}>Create Bill</span>
-                </NavLink>
-              )}
-
-              {hasPermission("bill_reports") && (
-                <NavLink to="/billreport" style={getLinkStyle}>
-                  <FaChartLine style={styles.icon} />
-                  <span style={styles.text}>Bill Reports</span>
-                </NavLink>
-              )}
-
               {hasPermission("service_bill") && (
                 <NavLink to="/service" style={getLinkStyle}>
                   <FaShoppingCart style={styles.icon} />
@@ -298,17 +260,17 @@ const Sidebar = ({ isOpen }) => {
                 </NavLink>
               )}
 
-              {hasPermission("sales_bills") && (
-                <NavLink to="/employeebill" style={getLinkStyle}>
-                  <FaUserCircle style={styles.icon} />
-                  <span style={styles.text}>SalesBill(emp)</span>
-                </NavLink>
-              )}
-
               {hasPermission("quotations") && (
                 <NavLink to="/quotation" style={getLinkStyle}>
                   <FaClipboardList style={styles.icon} />
                   <span style={styles.text}>Quotations</span>
+                </NavLink>
+              )}
+
+              {hasPermission("quotation_approval") && (
+                <NavLink to="/quotation-approval" style={getLinkStyle}>
+                  <FaCheckCircle style={styles.icon} />
+                  <span style={styles.text}>Quotation Approval</span>
                 </NavLink>
               )}
 
@@ -342,8 +304,8 @@ const Sidebar = ({ isOpen }) => {
             </>
           )}
 
-          {/* Supplier Section */}
-          {isSectionVisible(["add_supplier", "supplier_list", "payment_tracking", "employee", "user_type", "attendance", "company"]) && (
+          {/* Supplier & HR Section */}
+          {isSectionVisible(["add_supplier", "supplier_list", "payment_tracking", "employee", "user_type", "attendance", "salary"]) && (
             <>
               <div style={styles.sectionTitle}>Suppliers & HR</div>
               {hasPermission("add_supplier") && (
@@ -381,30 +343,30 @@ const Sidebar = ({ isOpen }) => {
                 </NavLink>
               )}
 
-              {/* {hasPermission("attendance") && (
+              {hasPermission("attendance") && (
                 <NavLink to="/attendance" style={getLinkStyle}>
                   <FaCalendarCheck style={styles.icon} />
                   <span style={styles.text}>Attendance</span>
                 </NavLink>
-              )} */}
+              )}
 
-              {hasPermission("company") && (
-                <NavLink to="/company" style={getLinkStyle}>
-                  <FaBuilding style={styles.icon} />
-                  <span style={styles.text}>Company</span>
+              {hasPermission("salary") && (
+                <NavLink to="/salary" style={getLinkStyle}>
+                  <FaMoneyCheckAlt style={styles.icon} />
+                  <span style={styles.text}>Salary</span>
                 </NavLink>
               )}
             </>
           )}
 
           {/* CRM Section */}
-          {isSectionVisible(["enquiries", "customer_details", "usersettings"]) && (
+          {isSectionVisible(["reminders", "enquiries", "customer_details", "usersettings"]) && (
             <>
               <div style={styles.sectionTitle}>CRM</div>
-              {hasPermission("enquiries") && (
-                <NavLink to="/enquiry" style={getLinkStyle}>
-                  <FaPhoneAlt style={styles.icon} />
-                  <span style={styles.text}>Enquiries</span>
+              {(hasPermission("reminders") || hasPermission("enquiries")) && (
+                <NavLink to="/reminders" style={getLinkStyle}>
+                  <FaBell style={styles.icon} />
+                  <span style={styles.text}>Reminders</span>
                 </NavLink>
               )}
 

@@ -36,8 +36,8 @@ class DiscountRange(db.Model):
     
     def __repr__(self):
         if self.is_infinite:
-            return f'<DiscountRange ₹{self.min_amount} - ∞: {self.discount_percent}%>'
-        return f'<DiscountRange ₹{self.min_amount} - ₹{self.max_amount}: {self.discount_percent}%>'
+            return f'<DiscountRange ${self.min_amount} - ∞: {self.discount_percent}%>'
+        return f'<DiscountRange ${self.min_amount} - ${self.max_amount}: {self.discount_percent}%>'
 
 
 class DiscountLog(db.Model):
