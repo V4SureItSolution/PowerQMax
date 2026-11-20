@@ -481,20 +481,21 @@ def create_service_bill():
         # Log received data for debugging
         logger.info(f"Received service bill data: {data}")
         
-        # Validate required fields
-        if not data.get('customerName'):
-            return jsonify({'error': 'Customer name is required'}), 400
+        # Customer name optional, default to Walk-in Customer
+        customer_name = (data.get('customerName') or 'Walk-in Customer').strip()
         
         if not data.get('items') or len(data['items']) == 0:
             return jsonify({'error': 'At least one service item is required'}), 400
         
-        # Generate bill number
-        now = datetime.now()
-        year = now.strftime('%y')
-        month = now.strftime('%m')
-        day = now.strftime('%d')
-        random_part = ''.join(random.choices(string.ascii_uppercase + string.digits, k=6))
-        bill_number = f"HPS-SV-{year}{month}{day}-{random_part}"
+        # Bill number: use provided billNumber or generate with PQM-SB-
+        bill_number = data.get('billNumber') or data.get('bill_number')
+        if not bill_number:
+            now = datetime.now()
+            year = now.strftime('%y')
+            month = now.strftime('%m')
+            day = now.strftime('%d')
+            random_part = ''.join(random.choices(string.digits, k=4))
+            bill_number = f"PQM-SB-{year}{month}{day}-{random_part}"
         
         # Calculate totals
         subtotal = 0
@@ -509,34 +510,37 @@ def create_service_bill():
             total_gst += (price * gst_rate / 100) * quantity
         
         # Apply discount
-        discount = float(data.get('discount', 0))
+        discount_val = float(data.get('discount', 0))
         discount_type = data.get('discountType', 'percentage')
         
         discount_amount = 0
-        if discount > 0:
+        if discount_val > 0:
             if discount_type == 'percentage':
-                discount_amount = (subtotal * discount) / 100
+                discount_amount = (subtotal * discount_val) / 100
             else:
-                discount_amount = min(discount, subtotal)
+                discount_amount = min(discount_val, subtotal)
+        elif data.get('discountAmount'):
+            discount_amount = float(data.get('discountAmount', 0))
         
-        total = subtotal + total_gst - discount_amount
+        total = round(max(0, subtotal + total_gst - discount_amount), 2)
         
         # Create new bill
         bill = Bill(
             bill_number=bill_number,
-            customer_name=data['customerName'],
+            customer_name=customer_name,
             customer_phone=data.get('customerPhone', ''),
             customer_email=data.get('customerEmail', ''),
             customer_gst=data.get('customerGST', ''),
             customer_address=data.get('customerAddress', ''),
             customer_type=data.get('customerType', 'regular'),
-            discount=discount,
+            discount=round(discount_amount, 2),
             discount_type=discount_type,
-            paid_amount=float(data.get('paidAmount', 0)),
+            paid_amount=float(data.get('paidAmount', total)),
             payment_method=data.get('paymentMethod', 'cash'),
+            payment_status=data.get('paymentStatus', 'paid').lower(),
             total=total,
-            subtotal=subtotal,
-            tax=total_gst,
+            subtotal=round(subtotal, 2),
+            tax=round(total_gst, 2),
             attachment=data.get('attachment', '').strip() if data.get('attachment') else None
         )
         
@@ -680,18 +684,29 @@ def get_all_service_bills():
         # Paginate
         paginated_bills = query.paginate(page=page, per_page=per_page, error_out=False)
         
+        result_bills = []
+        for b in paginated_bills.items:
+            items = ServiceBillItem.query.filter_by(bill_id=b.id).all()
+            result_bills.append({
+                'id': b.id,
+                'billNumber': b.bill_number,
+                'customerName': b.customer_name,
+                'customerPhone': b.customer_phone,
+                'total': b.total,
+                'subtotal': b.subtotal,
+                'discount': b.discount,
+                'discountType': b.discount_type,
+                'tax': b.tax,
+                'paidAmount': b.paid_amount,
+                'paymentMethod': b.payment_method or 'cash',
+                'paymentStatus': b.payment_status or 'paid',
+                'attachment': b.attachment,
+                'createdAt': b.created_at.isoformat() if b.created_at else None,
+                'items': [item.to_dict() for item in items]
+            })
+
         return jsonify({
-            'bills': [{
-                'id': bill.id,
-                'billNumber': bill.bill_number,
-                'customerName': bill.customer_name,
-                'customerPhone': bill.customer_phone,
-                'total': bill.total,
-                'paidAmount': bill.paid_amount,
-                'paymentStatus': bill.payment_status,
-                'attachment': bill.attachment,
-                'createdAt': bill.created_at.isoformat() if bill.created_at else None
-            } for bill in paginated_bills.items],
+            'bills': result_bills,
             'total': paginated_bills.total,
             'pages': paginated_bills.pages,
             'current_page': paginated_bills.page

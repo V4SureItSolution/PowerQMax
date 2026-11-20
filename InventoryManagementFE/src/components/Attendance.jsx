@@ -11,7 +11,6 @@ import {
   FaSearch,
   FaEdit,
   FaTimes,
-  FaInfoCircle,
   FaSpinner,
 } from "react-icons/fa";
 
@@ -555,19 +554,6 @@ const Attendance = () => {
             )}
           </div>
         </div>
-      </div>
-
-      {/* Default Rule Notice */}
-      <div style={styles.noticeCard}>
-        <FaInfoCircle size={18} color="#38bdf8" />
-        <span>
-          <strong>Attendance & Daily Overtime:</strong> All employees are defaulted to{" "}
-          <strong style={{ color: "#34d399" }}>Present</strong> for regular office
-          hours (<strong>8:00 AM – 5:00 PM</strong>). Daily overtime beyond 5:00 PM is calculated on a daily basis:{" "}
-          <strong style={{ color: "#60a5fa" }}>1.5x</strong> on Mon–Sat and{" "}
-          <strong style={{ color: "#fbbf24" }}>2.0x</strong> on Sundays. You only need to manually
-          record if an employee is absent, on leave, or worked overtime.
-        </span>
       </div>
 
       {/* KPI Summary Cards */}

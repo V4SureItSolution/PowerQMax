@@ -96,6 +96,13 @@ const InvoicePage = () => {
   const [search, setSearch] = useState("");
   const [products, setProducts] = useState([]);
   const [items, setItems] = useState([]);
+  const [manualItem, setManualItem] = useState({
+    name: "",
+    price: "",
+    quantity: 1,
+    unit: "nos",
+    gst: 0
+  });
   const [discount, setDiscount] = useState(0);
   const [discountType, setDiscountType] = useState("fixed");
   const [loading, setLoading] = useState(false);
@@ -114,6 +121,7 @@ const InvoicePage = () => {
   const [paymentMethod, setPaymentMethod] = useState('cash');
   const [paymentStatus, setPaymentStatus] = useState('unpaid');
   const [isInterState, setIsInterState] = useState(false);
+  const [editingInvoiceId, setEditingInvoiceId] = useState(null);
 
   // Refs
   const searchRef = useRef(null);
@@ -456,6 +464,7 @@ const InvoicePage = () => {
     setIntermediaryBank("Intermediary Bank JP Morgan Chase Bank, New York, USA (for Telegraphic Transfer in USD)");
     setIntermediarySwiftCode("CHASUS33");
     setItems([]);
+    setManualItem({ name: "", price: "", quantity: 1, unit: "nos", gst: 0 });
     setDiscount(0);
     setDiscountType("fixed");
     setNotes("");
@@ -472,6 +481,126 @@ const InvoicePage = () => {
     setError('');
     setSuccess('');
     setSavedInvoice(null);
+    setEditingInvoiceId(null);
+  };
+
+  // EDIT INVOICE HANDLER
+  const handleEditInvoice = async (invoice) => {
+    setEditingInvoiceId(invoice.id);
+    setError("");
+    setSuccess("");
+
+    let inv = invoice;
+    try {
+      const res = await api.get(`/invoice/${invoice.id}`);
+      if (res.data?.invoice) {
+        inv = res.data.invoice;
+      }
+    } catch (e) {
+      console.warn("Could not fetch detailed invoice, using table data", e);
+    }
+
+    setCustomer({
+      name: inv.customerName || inv.customer_name || "",
+      phone: inv.customerPhone || inv.customer_phone || "",
+      email: inv.customerEmail || inv.customer_email || "",
+      address: inv.customerAddress || inv.customer_address || "",
+      gstin: inv.customerGstin || inv.customer_gstin || "",
+      attn: inv.attn || "",
+    });
+
+    setYourPoNo(inv.yourPoNo || inv.your_po_no || "");
+    setOurDoNo(inv.ourDoNo || inv.our_do_no || "");
+    setAccountName(inv.accountName || inv.account_name || "PowerQ Max Engineering Pte Ltd");
+    setPaynowUen(inv.paynowUen || inv.paynow_uen || "202649167W");
+    setBankName(inv.bankName || inv.bank_name || "Oversea-Chinese Banking Corporation Limited (OCBC)");
+    setAccountNo(inv.accountNo || inv.account_no || "702-421991-001");
+    setBankCode(inv.bankCode || inv.bank_code || "7339");
+    setBranchCode(inv.branchCode || inv.branch_code || "702");
+    setSwiftCode(inv.swiftCode || inv.swift_code || "OCBCSGSG");
+    setBankAddress(inv.bankAddress || inv.bank_address || "OCBC Bank\n65 Chulia Street,\nOCBC Centre,\nSingapore 049513");
+    setIntermediaryBank(inv.intermediaryBank || inv.intermediary_bank || "Intermediary Bank JP Morgan Chase Bank, New York, USA (for Telegraphic Transfer in USD)");
+    setIntermediarySwiftCode(inv.intermediarySwiftCode || inv.intermediary_swift_code || "CHASUS33");
+
+    const formatDateYMD = (val) => {
+      if (!val) return "";
+      try {
+        const d = new Date(val);
+        return isNaN(d.getTime()) ? val : d.toISOString().split("T")[0];
+      } catch {
+        return val;
+      }
+    };
+
+    setInvoiceDate(formatDateYMD(inv.invoiceDate || inv.invoice_date) || new Date().toISOString().split("T")[0]);
+    setDueDate(formatDateYMD(inv.dueDate || inv.due_date) || new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split("T")[0]);
+    setPaymentMethod(inv.paymentMethod || inv.payment_method || "cash");
+    setPaymentStatus(inv.paymentStatus || inv.payment_status || "unpaid");
+    setIsInterState(safeNumber(inv.igstTotal || inv.igst_total) > 0);
+    setDiscount(inv.discountRate !== undefined ? inv.discountRate : (inv.discount || 0));
+    setDiscountType(inv.discountType || inv.discount_type || "fixed");
+    setNotes(inv.notes || "");
+
+    const loadedItems = (inv.items || []).map((it, idx) => ({
+      id: it.id || idx,
+      productId: it.productId || it.product_id || null,
+      name: it.productName || it.product_name || it.name || "",
+      model: it.productModel || it.product_model || it.model || "",
+      price: parseFloat(it.price) || 0,
+      quantity: parseInt(it.quantity) || 1,
+      unit: it.unit || "nos",
+      gst: parseFloat(it.gst || it.gst_rate) || 0,
+      total: (parseFloat(it.price) || 0) * (parseInt(it.quantity) || 1),
+    }));
+
+    setItems(loadedItems);
+    setModalStep(1);
+    setShowViewModal(false);
+    setShowModal(true);
+  };
+
+  // ADD MANUAL ITEM
+  const addManualItem = () => {
+    if (!manualItem.name.trim()) {
+      setError("Please enter item name / description");
+      setTimeout(() => setError(""), 2500);
+      return;
+    }
+    const price = parseFloat(manualItem.price);
+    if (isNaN(price) || price < 0) {
+      setError("Please enter a valid sell price");
+      setTimeout(() => setError(""), 2500);
+      return;
+    }
+    const qty = parseInt(manualItem.quantity) || 1;
+    setItems([
+      ...items,
+      {
+        name: manualItem.name.trim(),
+        price: price,
+        quantity: qty,
+        unit: manualItem.unit || "nos",
+        gst: parseFloat(manualItem.gst) || 0,
+        total: price * qty
+      }
+    ]);
+    setManualItem({ name: "", price: "", quantity: 1, unit: "nos", gst: 0 });
+    setSuccess("Item added to invoice");
+    setTimeout(() => setSuccess(""), 2000);
+  };
+
+  // CHANGE SELL PRICE INLINE
+  const changePrice = (index, newPrice) => {
+    const updated = [...items];
+    updated[index].price = Math.max(0, parseFloat(newPrice) || 0);
+    setItems(updated);
+  };
+
+  // CHANGE ITEM NAME INLINE
+  const changeItemName = (index, newName) => {
+    const updated = [...items];
+    updated[index].name = newName;
+    setItems(updated);
   };
 
   // ADD PRODUCT
@@ -509,7 +638,6 @@ const InvoicePage = () => {
 
   // CHANGE QTY
   const changeQty = (index, qty) => {
-    if (qty < 1) qty = 1;
     const updated = [...items];
     updated[index].quantity = qty;
     setItems(updated);
@@ -533,7 +661,7 @@ const InvoicePage = () => {
   };
 
   // CALCULATIONS
-  const subtotal = items.reduce((sum, item) => sum + (item.price * item.quantity), 0);
+  const subtotal = items.reduce((sum, item) => sum + ((parseFloat(item.price) || 0) * (parseInt(item.quantity) || 0)), 0);
 
   const calculateDiscount = () => {
     if (discountType === "percentage") {
@@ -554,7 +682,7 @@ const InvoicePage = () => {
 
     items.forEach(item => {
       const gstRate = item.gst || 0;
-      const itemTotal = (item.price * item.quantity);
+      const itemTotal = ((parseFloat(item.price) || 0) * (parseInt(item.quantity) || 0));
       const taxableValue = itemTotal * (100 / (100 + gstRate));
       const gstAmount = itemTotal - taxableValue;
 
@@ -636,36 +764,64 @@ const InvoicePage = () => {
       paymentStatus,
       isInterState,
       items: items.map((item) => ({
-        productId: item.productId,
-        quantity: item.quantity,
+        productId: item.productId || null,
+        productName: (item.name || '').trim(),
+        name: (item.name || '').trim(),
+        model: item.model || '',
+        quantity: Math.max(1, parseInt(item.quantity) || 1),
         unit: item.unit || 'nos',
-        price: item.price,
-        hsnCode: item.hsnCode,
-        gst: item.gst || 0
+        price: parseFloat(item.price) || 0,
+        hsnCode: item.hsnCode || '',
+        gst: parseFloat(item.gst) || 0
       }))
     };
 
     try {
-      const res = await api.post('/invoice', payload);
+      let res;
+      if (editingInvoiceId) {
+        res = await api.put(`/invoice/${editingInvoiceId}`, payload);
+        if (res.data && res.data.success) {
+          setSavedInvoice(res.data.invoice);
+          setSuccess(`✅ Invoice Updated Successfully!`);
 
-      if (res.data && res.data.success) {
-        setSavedInvoice(res.data.invoice);
-        setSuccess(`✅ Invoice Created Successfully!\nInvoice Number: ${res.data.invoiceNumber}`);
+          fetchInvoices();
+          fetchDashboardStats();
 
-        fetchInvoices();
-        fetchDashboardStats();
+          setTimeout(() => {
+            const invNum = res.data.invoice?.invoice_number || res.data.invoice?.invoiceNumber || '';
+            if (window.confirm(`Invoice ${invNum} updated successfully!\n\nDo you want to print it?`)) {
+              handlePrintInvoice(res.data.invoice);
+            }
 
-        setTimeout(() => {
-          if (window.confirm(`Invoice ${res.data.invoiceNumber} saved successfully!\n\nDo you want to print it?`)) {
-            handlePrintInvoice(res.data.invoice);
-          }
-
-          resetForm();
-          setShowModal(false);
-          setSuccess('');
-        }, 2000);
+            resetForm();
+            setShowModal(false);
+            setSuccess('');
+          }, 1500);
+        } else {
+          setError(res.data?.error || 'Failed to update invoice');
+        }
       } else {
-        setError(res.data?.error || 'Failed to save invoice');
+        res = await api.post('/invoice', payload);
+
+        if (res.data && res.data.success) {
+          setSavedInvoice(res.data.invoice);
+          setSuccess(`✅ Invoice Created Successfully!\nInvoice Number: ${res.data.invoiceNumber}`);
+
+          fetchInvoices();
+          fetchDashboardStats();
+
+          setTimeout(() => {
+            if (window.confirm(`Invoice ${res.data.invoiceNumber} saved successfully!\n\nDo you want to print it?`)) {
+              handlePrintInvoice(res.data.invoice);
+            }
+
+            resetForm();
+            setShowModal(false);
+            setSuccess('');
+          }, 2000);
+        } else {
+          setError(res.data?.error || 'Failed to save invoice');
+        }
       }
 
     } catch (err) {
@@ -752,40 +908,25 @@ const InvoicePage = () => {
     };
 
     const items = invoice.items || [];
-    const totalRowsCount = Math.max(7, items.length);
-
     let rowsHtml = '';
-    for (let i = 0; i < totalRowsCount; i++) {
+    for (let i = 0; i < items.length; i++) {
       const rowNo = i + 1;
-      if (i < items.length) {
-        const item = items[i];
-        const desc = (item.product_name || item.productName || '') + (item.product_model ? ` (${item.product_model})` : '');
-        const qty = item.quantity !== undefined ? item.quantity : '';
-        const unit = item.unit || 'nos';
-        const price = safeNumber(item.price).toFixed(2);
-        const amount = safeNumber(item.total || (item.price * item.quantity)).toFixed(2);
-        rowsHtml += `
-          <tr>
-            <td class="col-no">${rowNo}</td>
-            <td class="col-desc">${desc}</td>
-            <td class="col-qty">${qty}</td>
-            <td class="col-unit">${unit}</td>
-            <td class="col-price">${price}</td>
-            <td class="col-amount">${amount}</td>
-          </tr>
-        `;
-      } else {
-        rowsHtml += `
-          <tr>
-            <td class="col-no">${rowNo}</td>
-            <td class="col-desc"></td>
-            <td class="col-qty"></td>
-            <td class="col-unit"></td>
-            <td class="col-price"></td>
-            <td class="col-amount"></td>
-          </tr>
-        `;
-      }
+      const item = items[i];
+      const desc = (item.product_name || item.productName || item.name || '') + (item.product_model || item.model ? ` (${item.product_model || item.model})` : '');
+      const qty = item.quantity !== undefined ? item.quantity : '';
+      const unit = item.unit || 'nos';
+      const price = safeNumber(item.price).toFixed(2);
+      const amount = safeNumber(item.total || (item.price * item.quantity)).toFixed(2);
+      rowsHtml += `
+        <tr>
+          <td class="col-no">${rowNo}</td>
+          <td class="col-desc">${desc}</td>
+          <td class="col-qty">${qty}</td>
+          <td class="col-unit">${unit}</td>
+          <td class="col-price">${price}</td>
+          <td class="col-amount">${amount}</td>
+        </tr>
+      `;
     }
 
     const totalAmount = safeNumber(invoice.total).toFixed(2);
@@ -1471,6 +1612,17 @@ const InvoicePage = () => {
                           View
                         </button>
                         <button
+                          style={{
+                            ...styles.viewButton,
+                            backgroundColor: "rgba(59, 130, 246, 0.2)",
+                            color: "#60a5fa",
+                            border: "1px solid rgba(59, 130, 246, 0.4)",
+                          }}
+                          onClick={() => handleEditInvoice(invoice)}
+                        >
+                          Edit
+                        </button>
+                        <button
                           style={styles.printButton}
                           onClick={() => handlePrintInvoice(invoice)}
                         >
@@ -1709,6 +1861,19 @@ const InvoicePage = () => {
 
               <div style={styles.viewActions}>
                 <button
+                  style={{
+                    ...styles.viewButton,
+                    backgroundColor: "rgba(59, 130, 246, 0.2)",
+                    color: "#60a5fa",
+                    border: "1px solid rgba(59, 130, 246, 0.4)",
+                    padding: "6px 14px",
+                    fontSize: "13px"
+                  }}
+                  onClick={() => handleEditInvoice(viewingInvoice)}
+                >
+                  ✏️ Edit Invoice
+                </button>
+                <button
                   style={styles.printButton}
                   onClick={() => handlePrintInvoice(viewingInvoice)}
                 >
@@ -1727,6 +1892,7 @@ const InvoicePage = () => {
             {/* Modal Header */}
             <div style={styles.modalHeader}>
               <h3 style={styles.modalTitle}>
+                {editingInvoiceId ? "Edit Invoice - " : ""}
                 {modalStep === 1 ? "Customer Details" :
                   modalStep === 2 ? "Add Products" :
                     "Payment & Summary"}
@@ -1885,48 +2051,95 @@ const InvoicePage = () => {
                 </div>
               )}
 
-              {/* Step 2: Add Products */}
+              {/* Step 2: Add Products / Items Manually */}
               {modalStep === 2 && (
                 <div style={styles.stepContent}>
-                  {/* Product Search */}
-                  <div ref={searchRef} style={styles.searchWrapper}>
-                    <div style={styles.searchContainer}>
-                      <input
-                        style={styles.searchInput}
-                        placeholder="Search product by name, model or SKU... (min 2 characters)"
-                        value={search}
-                        onChange={(e) => setSearch(e.target.value)}
-                      />
-                      {searchLoading && <span style={styles.loadingText}>Searching...</span>}
+                  {/* Manual Item Entry (Changeable Sell Price) */}
+                  <div style={{
+                    backgroundColor: "#1e293b",
+                    padding: "16px",
+                    borderRadius: "10px",
+                    border: "1px solid #334155",
+                    marginBottom: "16px"
+                  }}>
+                    <div style={{ fontSize: "13px", fontWeight: "600", color: "#38bdf8", marginBottom: "12px" }}>
+                      ➕ Add Item Manually (Changeable Sell Price)
+                    </div>
+                    <div style={{ display: "grid", gridTemplateColumns: "3fr 1.2fr 1fr 1fr", gap: "12px", width: "100%", boxSizing: "border-box" }}>
+                      <div>
+                        <label style={{ fontSize: "11px", color: "#94a3b8", display: "block", marginBottom: "4px" }}>Item Name / Description *</label>
+                        <textarea
+                          rows={2}
+                          style={{
+                            ...styles.input,
+                            width: "100%",
+                            boxSizing: "border-box",
+                            minHeight: "38px",
+                            padding: "6px 8px",
+                            resize: "vertical",
+                            lineHeight: "1.4",
+                            wordBreak: "break-word",
+                            whiteSpace: "pre-wrap"
+                          }}
+                          placeholder="e.g. Electrical Installation & Wiring"
+                          value={manualItem.name}
+                          onChange={(e) => setManualItem({ ...manualItem, name: e.target.value })}
+                        />
+                      </div>
+                      <div>
+                        <label style={{ fontSize: "11px", color: "#94a3b8", display: "block", marginBottom: "4px" }}>Sell Price (SGD $) *</label>
+                        <input
+                          type="number"
+                          step="0.01"
+                          style={{ ...styles.input, width: "100%", boxSizing: "border-box" }}
+                          placeholder="0.00"
+                          value={manualItem.price}
+                          onChange={(e) => setManualItem({ ...manualItem, price: e.target.value })}
+                        />
+                      </div>
+                      <div>
+                        <label style={{ fontSize: "11px", color: "#94a3b8", display: "block", marginBottom: "4px" }}>Qty</label>
+                        <input
+                          type="number"
+                          min="0"
+                          style={{ ...styles.input, width: "100%", boxSizing: "border-box" }}
+                          value={manualItem.quantity}
+                          onChange={(e) => setManualItem({ ...manualItem, quantity: e.target.value })}
+                          onBlur={(e) => {
+                            const v = parseInt(e.target.value);
+                            setManualItem({ ...manualItem, quantity: isNaN(v) || v < 1 ? 1 : v });
+                          }}
+                        />
+                      </div>
+                      <div>
+                        <label style={{ fontSize: "11px", color: "#94a3b8", display: "block", marginBottom: "4px" }}>Unit</label>
+                        <input
+                          style={{ ...styles.input, width: "100%", boxSizing: "border-box" }}
+                          placeholder="nos"
+                          value={manualItem.unit}
+                          onChange={(e) => setManualItem({ ...manualItem, unit: e.target.value })}
+                        />
+                      </div>
                     </div>
 
-                    {searchError && (
-                      <div style={styles.searchError}>
-                        {searchError}
-                      </div>
-                    )}
-
-                    {products.length > 0 && (
-                      <div style={styles.dropdown}>
-                        {products.map((p) => (
-                          <div key={p.id} style={styles.dropdownItem} onClick={() => addProduct(p)}>
-                            <div style={styles.productInfo}>
-                              <strong>{p.name}</strong>
-                              {p.model && <span style={styles.productModel}>({p.model})</span>}
-                              {p.type && <span style={styles.productType}> - {p.type}</span>}
-                            </div>
-                            <div style={styles.productPrice}>
-                              ${p.sellPrice || p.price || 0}
-                              {p.quantity !== undefined && (
-                                <span style={{ ...styles.stockInfo, color: p.quantity < 5 ? '#ef4444' : '#94a3b8' }}>
-                                  Stock: {p.quantity}
-                                </span>
-                              )}
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    )}
+                    <div style={{ display: "flex", justifyContent: "flex-end", marginTop: "12px" }}>
+                      <button
+                        type="button"
+                        onClick={addManualItem}
+                        style={{
+                          backgroundColor: "#2563eb",
+                          color: "#fff",
+                          border: "none",
+                          padding: "8px 16px",
+                          borderRadius: "6px",
+                          cursor: "pointer",
+                          fontSize: "12px",
+                          fontWeight: "600",
+                        }}
+                      >
+                        + Add to Invoice
+                      </button>
+                    </div>
                   </div>
 
                   {/* Products Table */}
@@ -1935,11 +2148,10 @@ const InvoicePage = () => {
                       <table style={styles.table}>
                         <thead>
                           <tr>
-                            <th style={styles.th}>Product</th>
-                            <th style={styles.th}>HSN</th>
-                            <th style={styles.th}>Price</th>
-                            <th style={styles.th}>Qty</th>
+                            <th style={styles.th}>Product / Item Name</th>
                             <th style={styles.th}>Unit</th>
+                            <th style={styles.th}>Sell Price (SGD)</th>
+                            <th style={styles.th}>Qty</th>
                             <th style={styles.th}>GST%</th>
                             <th style={styles.th}>Total</th>
                             <th style={styles.th}>Action</th>
@@ -1949,31 +2161,57 @@ const InvoicePage = () => {
                           {items.map((item, index) => (
                             <tr key={index}>
                               <td style={styles.td}>
-                                <div>{item.name}</div>
+                                <textarea
+                                  rows={2}
+                                  style={{
+                                    ...styles.input,
+                                    width: "100%",
+                                    boxSizing: "border-box",
+                                    padding: '6px 8px',
+                                    fontSize: '12px',
+                                    resize: "vertical",
+                                    lineHeight: "1.4",
+                                    wordBreak: "break-word",
+                                    whiteSpace: "pre-wrap"
+                                  }}
+                                  value={item.name}
+                                  onChange={(e) => changeItemName(index, e.target.value)}
+                                />
                                 {item.model && <small style={styles.modelText}>{item.model}</small>}
                               </td>
-                              <td style={styles.td}>{item.hsnCode || "-"}</td>
-                              <td style={styles.td}>${safeNumber(item.price).toFixed(2)}</td>
                               <td style={styles.td}>
                                 <input
-                                  type="number"
-                                  style={styles.qtyInput}
-                                  value={item.quantity}
-                                  min="1"
-                                  onChange={(e) => changeQty(index, parseInt(e.target.value) || 1)}
-                                />
-                              </td>
-                              <td style={styles.td}>
-                                <input
-                                  type="text"
-                                  style={{ ...styles.qtyInput, width: '55px', textAlign: 'center' }}
+                                  style={{ ...styles.qtyInput, width: '60px' }}
                                   value={item.unit || 'nos'}
                                   onChange={(e) => changeUnit(index, e.target.value)}
                                   placeholder="nos"
                                 />
                               </td>
-                              <td style={styles.td}>{item.gst}%</td>
-                              <td style={styles.td}>${(item.price * item.quantity).toFixed(2)}</td>
+                              <td style={styles.td}>
+                                <input
+                                  type="number"
+                                  step="0.01"
+                                  style={{ ...styles.qtyInput, width: '90px', textAlign: 'right' }}
+                                  value={item.price}
+                                  onChange={(e) => changePrice(index, e.target.value)}
+                                  title="Changeable sell price"
+                                />
+                              </td>
+                              <td style={styles.td}>
+                                <input
+                                  type="number"
+                                  style={styles.qtyInput}
+                                  value={item.quantity}
+                                  min="0"
+                                  onChange={(e) => changeQty(index, e.target.value)}
+                                  onBlur={(e) => {
+                                    const v = parseInt(e.target.value);
+                                    changeQty(index, isNaN(v) || v < 1 ? 1 : v);
+                                  }}
+                                />
+                              </td>
+                              <td style={styles.td}>{item.gst || 0}%</td>
+                              <td style={styles.td}>${((parseFloat(item.price) || 0) * (parseInt(item.quantity) || 0)).toFixed(2)}</td>
                               <td style={styles.td}>
                                 <button style={styles.deleteBtn} onClick={() => removeItem(index)}>
                                   Remove
@@ -1986,9 +2224,9 @@ const InvoicePage = () => {
                     </div>
                   )}
 
-                  {items.length === 0 && !searchLoading && !searchError && (
+                  {items.length === 0 && (
                     <div style={styles.emptyState}>
-                      <p>No products added yet. Search and add products above.</p>
+                      <p>No products added yet. Enter item details above to add items to invoice.</p>
                     </div>
                   )}
                 </div>
@@ -2305,7 +2543,9 @@ const InvoicePage = () => {
                   onClick={saveInvoice}
                   disabled={loading || items.length === 0}
                 >
-                  {loading ? "Creating..." : "Save Invoice"}
+                  {loading
+                    ? (editingInvoiceId ? "Updating..." : "Creating...")
+                    : (editingInvoiceId ? "Update Invoice" : "Save Invoice")}
                 </button>
               )}
             </div>
@@ -2450,7 +2690,7 @@ const styles = {
     display: "flex",
     justifyContent: "center",
     alignItems: "center",
-    zIndex: 1000,
+    zIndex: 9999,
     padding: "20px",
   },
   modal: {

@@ -224,28 +224,21 @@ def create_invoice():
         
         # Add items
         for item_data in data['items']:
-            # Validate item data
-            if not item_data.get('productId'):
+            prod_id = item_data.get('productId') or item_data.get('product_id')
+            product = Product.query.get(prod_id) if prod_id else None
+
+            prod_name = (item_data.get('productName') or item_data.get('name') or (product.name if product else '')).strip()
+            if not prod_name:
                 db.session.rollback()
                 return jsonify({
                     'success': False,
-                    'error': 'Product ID is required for each item'
+                    'error': 'Product or Item Name is required for each item'
                 }), 400
-            
-            # Get product details
-            product = Product.query.get(item_data['productId'])
-            if not product:
-                db.session.rollback()
-                return jsonify({
-                    'success': False,
-                    'error': f"Product with ID {item_data['productId']} not found"
-                }), 400
-            
+
             # Parse quantity and price
             try:
                 quantity = int(item_data.get('quantity', 1))
-                # Use sell_price from product model
-                default_price = product.sell_price if product.sell_price else 0
+                default_price = product.sell_price if (product and product.sell_price) else 0
                 price = float(item_data.get('price', default_price))
             except (ValueError, TypeError) as e:
                 db.session.rollback()
@@ -253,36 +246,36 @@ def create_invoice():
                     'success': False,
                     'error': f'Invalid quantity or price format: {str(e)}'
                 }), 400
-            
-            # Check stock using 'quantity' field (not 'stock')
-            if product.quantity < quantity:
-                db.session.rollback()
-                return jsonify({
-                    'success': False,
-                    'error': f"Insufficient stock for {product.name}. Available: {product.quantity}"
-                }), 400
-            
+
+            # Check and update stock if product is linked
+            if product and product.quantity is not None:
+                if product.quantity < quantity:
+                    db.session.rollback()
+                    return jsonify({
+                        'success': False,
+                        'error': f"Insufficient stock for {product.name}. Available: {product.quantity}"
+                    }), 400
+                product.quantity -= quantity
+                if hasattr(product, 'calculate_values'):
+                    product.calculate_values()
+
             # Create invoice item
             item = InvoiceItem(
                 invoice_id=invoice.id,
-                product_id=product.id,
-                product_name=product.name,
-                product_model=product.model or '',
+                product_id=product.id if product else None,
+                product_name=prod_name,
+                product_model=item_data.get('model', '') or (product.model if product else ''),
                 hsn_code=item_data.get('hsnCode', ''),
                 unit=item_data.get('unit', 'nos') or 'nos',
                 price=price,
                 quantity=quantity,
-                gst_rate=float(item_data.get('gst', 0))
+                gst_rate=float(item_data.get('gst', 0) or 0)
             )
-            
+
             # Calculate tax amounts
             item.calculate_totals(is_inter_state)
-            
-            # Update product quantity (decrease stock)
-            product.quantity -= quantity
-            # Recalculate product amount
-            if hasattr(product, 'calculate_values'):
-                product.calculate_values()
+            db.session.add(item)
+            invoice.items.append(item)
             
             db.session.add(item)
         
@@ -339,7 +332,7 @@ def update_invoice(id):
         print(f"Updating invoice {id} with data:", data)
         
         # Check if status allows updates
-        if invoice.status in ['delivered', 'cancelled']:
+        if invoice.status in ['cancelled']:
             return jsonify({
                 'success': False,
                 'error': f'Cannot update invoice with status: {invoice.status}'
@@ -427,7 +420,7 @@ def update_invoice(id):
         # Update items if provided
         if 'items' in data and len(data['items']) > 0:
             # Check if items can be updated
-            if invoice.status not in ['pending', 'confirmed']:
+            if invoice.status in ['cancelled']:
                 return jsonify({
                     'success': False,
                     'error': f'Cannot update items for invoice with status: {invoice.status}'
@@ -436,37 +429,35 @@ def update_invoice(id):
             # Check if it's inter-state transaction
             is_inter_state = data.get('isInterState', False)
             
-            # Restore stock for existing items
-            for item in invoice.items:
-                product = Product.query.get(item.product_id)
-                if product:
-                    product.quantity += item.quantity
-                    if hasattr(product, 'calculate_values'):
-                        product.calculate_values()
+            # Restore stock for existing items if they were tracked products
+            for item in list(invoice.items):
+                if item.product_id:
+                    product = Product.query.get(item.product_id)
+                    if product and product.quantity is not None:
+                        product.quantity += item.quantity
+                        if hasattr(product, 'calculate_values'):
+                            product.calculate_values()
+                db.session.delete(item)
             
-            # Delete existing items
-            InvoiceItem.query.filter_by(invoice_id=invoice.id).delete()
+            db.session.flush()
+            invoice.items = []
             
             # Add new items
             for item_data in data['items']:
-                if not item_data.get('productId'):
+                prod_id = item_data.get('productId') or item_data.get('product_id')
+                product = Product.query.get(prod_id) if prod_id else None
+
+                prod_name = (item_data.get('productName') or item_data.get('name') or (product.name if product else '')).strip()
+                if not prod_name:
                     db.session.rollback()
                     return jsonify({
                         'success': False,
-                        'error': 'Product ID is required for each item'
+                        'error': 'Product or Item Name is required for each item'
                     }), 400
-                
-                product = Product.query.get(item_data['productId'])
-                if not product:
-                    db.session.rollback()
-                    return jsonify({
-                        'success': False,
-                        'error': f"Product with ID {item_data['productId']} not found"
-                    }), 400
-                
+
                 try:
                     quantity = int(item_data.get('quantity', 1))
-                    default_price = product.sell_price if product.sell_price else 0
+                    default_price = product.sell_price if (product and product.sell_price) else 0
                     price = float(item_data.get('price', default_price))
                 except (ValueError, TypeError):
                     db.session.rollback()
@@ -474,35 +465,33 @@ def update_invoice(id):
                         'success': False,
                         'error': 'Invalid quantity or price format'
                     }), 400
-                
-                # Check stock using 'quantity' field
-                if product.quantity < quantity:
-                    db.session.rollback()
-                    return jsonify({
-                        'success': False,
-                        'error': f"Insufficient stock for {product.name}. Available: {product.quantity}"
-                    }), 400
-                
+
+                if product and product.quantity is not None:
+                    if product.quantity < quantity:
+                        db.session.rollback()
+                        return jsonify({
+                            'success': False,
+                            'error': f"Insufficient stock for {product.name}. Available: {product.quantity}"
+                        }), 400
+                    product.quantity -= quantity
+                    if hasattr(product, 'calculate_values'):
+                        product.calculate_values()
+
                 item = InvoiceItem(
                     invoice_id=invoice.id,
-                    product_id=product.id,
-                    product_name=product.name,
-                    product_model=product.model or '',
+                    product_id=product.id if product else None,
+                    product_name=prod_name,
+                    product_model=item_data.get('model', '') or (product.model if product else ''),
                     hsn_code=item_data.get('hsnCode', ''),
                     unit=item_data.get('unit', 'nos') or 'nos',
                     price=price,
                     quantity=quantity,
-                    gst_rate=float(item_data.get('gst', 0))
+                    gst_rate=float(item_data.get('gst', 0) or 0)
                 )
-                
+
                 item.calculate_totals(is_inter_state)
-                
-                # Update product quantity
-                product.quantity -= quantity
-                if hasattr(product, 'calculate_values'):
-                    product.calculate_values()
-                
                 db.session.add(item)
+                invoice.items.append(item)
         
         # Recalculate totals
         invoice.calculate_totals()

@@ -229,11 +229,6 @@ const ServiceBill = () => {
 
   // Save Service Bill to Backend
   const saveBillToDatabase = async () => {
-    if (!customerName.trim()) {
-      setError("Customer name is required");
-      return;
-    }
-
     if (manualServices.length === 0) {
       setError("Please add at least one service before saving.");
       return;
@@ -244,14 +239,19 @@ const ServiceBill = () => {
 
     try {
       const billData = {
-        customerName: customerName.trim(),
-        customerPhone: customerPhone.trim(),
-        customerEmail: customerEmail.trim(),
-        customerAddress: customerAddress.trim(),
+        billNumber: billNumber,
+        customerName: (customerName || "Customer").trim(),
+        customerPhone: (customerPhone || "").trim(),
+        customerEmail: (customerEmail || "").trim(),
+        customerAddress: (customerAddress || "").trim(),
         customerType: customerCategory.toLowerCase(),
-        discount: discountAmount,
+        discount: parseFloat(discount) || 0,
         discountType: discountType,
-        paidAmount: parseFloat(paidAmount) || 0,
+        discountAmount: discountAmount,
+        subtotal: subtotal,
+        tax: totalGST,
+        total: grandTotal,
+        paidAmount: parseFloat(paidAmount) || grandTotal,
         paymentMethod: paymentMethod.toLowerCase(),
         paymentStatus: paymentStatus.toLowerCase(),
         attachment: billAttachment || "",
@@ -268,9 +268,12 @@ const ServiceBill = () => {
       const response = await axios.post(`${API_BASE_URL}/api/service-bills`, billData);
 
       if (response.data?.success) {
-        setSuccess("✅ Service bill saved successfully!");
+        setSuccess("✅ Service bill saved successfully! Redirecting to Service Bills records...");
         setSavedBillId(response.data.billId);
         if (response.data.billNumber) setBillNumber(response.data.billNumber);
+        setTimeout(() => {
+          navigate("/serviceBillView");
+        }, 1200);
       } else {
         setError(response.data?.error || "Failed to save bill");
       }
@@ -280,10 +283,6 @@ const ServiceBill = () => {
     } finally {
       setLoading(false);
     }
-  };
-
-  const printBill = () => {
-    window.print();
   };
 
   const styles = {
@@ -431,16 +430,6 @@ const ServiceBill = () => {
 
   return (
     <div style={styles.container}>
-      <style>
-        {`
-          @media print {
-            body { background: #fff !important; color: #000 !important; }
-            .no-print { display: none !important; }
-            #printable-service-bill { display: block !important; padding: 20px; }
-          }
-        `}
-      </style>
-
       {/* Header */}
       <div style={styles.header} className="no-print">
         <div>
@@ -497,66 +486,6 @@ const ServiceBill = () => {
       <div style={styles.grid} className="no-print">
         {/* Left Column: Form Entires */}
         <div>
-          {/* Customer Information */}
-          <div style={styles.card}>
-            <h3 style={styles.cardTitle}>👤 Customer Information</h3>
-            <div style={styles.formGrid}>
-              <div>
-                <label style={styles.label}>Customer Name *</label>
-                <input
-                  type="text"
-                  style={styles.input}
-                  value={customerName}
-                  onChange={(e) => setCustomerName(e.target.value)}
-                  placeholder="e.g. John Doe / Company Pte Ltd"
-                />
-              </div>
-              <div>
-                <label style={styles.label}>Phone Number</label>
-                <input
-                  type="text"
-                  style={styles.input}
-                  value={customerPhone}
-                  onChange={(e) => setCustomerPhone(e.target.value)}
-                  placeholder="+65 8123 4567"
-                />
-              </div>
-              <div>
-                <label style={styles.label}>Category</label>
-                <select
-                  style={styles.input}
-                  value={customerCategory}
-                  onChange={(e) => setCustomerCategory(e.target.value)}
-                >
-                  <option value="Regular">Regular Customer</option>
-                  <option value="Wholesale">Wholesale / Corporate</option>
-                  <option value="VIP">VIP Client</option>
-                  <option value="Internal">Internal Maintenance</option>
-                </select>
-              </div>
-              <div>
-                <label style={styles.label}>Email Address</label>
-                <input
-                  type="email"
-                  style={styles.input}
-                  value={customerEmail}
-                  onChange={(e) => setCustomerEmail(e.target.value)}
-                  placeholder="customer@domain.com"
-                />
-              </div>
-              <div style={{ gridColumn: "1 / -1" }}>
-                <label style={styles.label}>Address / Location</label>
-                <input
-                  type="text"
-                  style={styles.input}
-                  value={customerAddress}
-                  onChange={(e) => setCustomerAddress(e.target.value)}
-                  placeholder="Singapore address or site location..."
-                />
-              </div>
-            </div>
-          </div>
-
           {/* Add Service Manually */}
           <div style={styles.card}>
             <h3 style={styles.cardTitle}>➕ Add Service Manually</h3>
@@ -868,7 +797,7 @@ const ServiceBill = () => {
             </div>
 
             {/* Actions */}
-            <div style={{ marginTop: "20px", display: "flex", flexDirection: "column", gap: "10px" }}>
+            <div style={{ marginTop: "20px" }}>
               <button
                 style={{ ...styles.btnPrimary, width: "100%", justifyContent: "center" }}
                 onClick={saveBillToDatabase}
@@ -876,66 +805,8 @@ const ServiceBill = () => {
               >
                 {loading ? <FaSpinner className="animate-spin" /> : <FaSave />} Save Service Bill
               </button>
-
-              <button
-                style={{ ...styles.btnSecondary, width: "100%", justifyContent: "center" }}
-                onClick={printBill}
-              >
-                <FaPrint /> Print / Thermal Receipt
-              </button>
             </div>
           </div>
-        </div>
-      </div>
-
-      {/* Hidden Printable Area for window.print() */}
-      <div id="printable-service-bill" style={{ display: "none" }}>
-        <div style={{ textAlign: "center", marginBottom: "16px", borderBottom: "2px solid #000", paddingBottom: "10px" }}>
-          <h2 style={{ margin: 0, fontSize: "20px", textTransform: "uppercase" }}>PowerQMax Engineering Pte Ltd</h2>
-          <div style={{ fontSize: "12px", marginTop: "4px" }}>Singapore | Electrical & Engineering Solutions</div>
-          <div style={{ fontSize: "14px", fontWeight: "bold", marginTop: "8px" }}>SERVICE BILL / RECEIPT</div>
-        </div>
-
-        <div style={{ display: "flex", justifyContent: "space-between", fontSize: "12px", marginBottom: "14px" }}>
-          <div>
-            <div><strong>Bill Number:</strong> {billNumber}</div>
-            <div><strong>Date:</strong> {currentDate}</div>
-          </div>
-          <div>
-            <div><strong>Customer:</strong> {customerName}</div>
-            {customerPhone && <div><strong>Phone:</strong> {customerPhone}</div>}
-          </div>
-        </div>
-
-        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "12px", marginBottom: "14px" }}>
-          <thead>
-            <tr style={{ borderBottom: "1px solid #000" }}>
-              <th style={{ textAlign: "left", padding: "6px" }}>Service Item</th>
-              <th style={{ textAlign: "center", padding: "6px" }}>Qty</th>
-              <th style={{ textAlign: "right", padding: "6px" }}>Rate</th>
-              <th style={{ textAlign: "right", padding: "6px" }}>Total</th>
-            </tr>
-          </thead>
-          <tbody>
-            {manualServices.map((s, i) => (
-              <tr key={i} style={{ borderBottom: "1px dashed #ccc" }}>
-                <td style={{ padding: "6px" }}>{s.name}</td>
-                <td style={{ textAlign: "center", padding: "6px" }}>{s.quantity}</td>
-                <td style={{ textAlign: "right", padding: "6px" }}>{formatSGD(s.price)}</td>
-                <td style={{ textAlign: "right", padding: "6px" }}>{formatSGD(s.total)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-
-        <div style={{ textAlign: "right", fontSize: "12px", lineHeight: "1.8" }}>
-          <div>Subtotal: <strong>{formatSGD(subtotal)}</strong></div>
-          {discountAmount > 0 && <div>Discount: -{formatSGD(discountAmount)}</div>}
-          {totalGST > 0 && <div>GST: {formatSGD(totalGST)}</div>}
-          <div style={{ fontSize: "15px", borderTop: "1px solid #000", paddingTop: "4px", marginTop: "4px" }}>
-            Grand Total (SGD): <strong>{formatSGD(grandTotal)}</strong>
-          </div>
-          <div>Payment: {paymentMethod} ({paymentStatus})</div>
         </div>
       </div>
     </div>

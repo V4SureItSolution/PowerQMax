@@ -190,7 +190,7 @@ class InvoiceItem(db.Model):
     
     id = db.Column(db.Integer, primary_key=True)
     invoice_id = db.Column(db.Integer, db.ForeignKey('invoices.id'), nullable=False)
-    product_id = db.Column(db.Integer, db.ForeignKey('products.id'), nullable=False)
+    product_id = db.Column(db.Integer, db.ForeignKey('products.id'), nullable=True)
     
     # Snapshot of product details at time of invoicing
     product_name = db.Column(db.String(100), nullable=False)
@@ -296,5 +296,13 @@ def ensure_invoice_schema(engine=None):
                             print(f"Added column {col_name} to invoices table")
                         except Exception as ce:
                             print(f"Could not add column {col_name}: {ce}")
+
+        if 'invoice_items' in tables:
+            with target_engine.connect() as conn:
+                try:
+                    conn.execute(text("ALTER TABLE invoice_items MODIFY COLUMN product_id INT NULL"))
+                    conn.commit()
+                except Exception:
+                    pass
     except Exception as e:
         print(f"Error in ensure_invoice_schema: {e}")

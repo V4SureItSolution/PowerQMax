@@ -84,6 +84,12 @@ def create_app():
             print(f"Quotation schema check skipped/failed: {e}")
 
         try:
+            from app.models.invoice import ensure_invoice_schema
+            ensure_invoice_schema(db.engine)
+        except Exception as e:
+            print(f"Invoice schema check skipped/failed: {e}")
+
+        try:
             from app.models.expense import ensure_expense_schema
             ensure_expense_schema(db.engine)
         except Exception as e:
