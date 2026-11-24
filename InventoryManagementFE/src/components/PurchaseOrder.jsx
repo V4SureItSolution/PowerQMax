@@ -483,7 +483,7 @@ const PurchaseOrder = () => {
   // PRINT PURCHASE ORDER (Exact Match to Uploaded Image)
   const handlePrintPO = (po) => {
     const items = po.items || [];
-    const totalRowsCount = Math.max(15, items.length);
+    const totalRowsCount = items.length;
 
     let rowsHtml = "";
     for (let i = 0; i < totalRowsCount; i++) {

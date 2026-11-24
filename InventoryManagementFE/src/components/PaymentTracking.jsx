@@ -1230,11 +1230,11 @@ const PaymentTracking = () => {
               >
                 <option value="all">All Payment Methods</option>
                 <option value="Cash">Cash</option>
+                <option value="PayNow">PayNow</option>
                 <option value="Bank Transfer">Bank Transfer</option>
                 <option value="Credit Card">Credit Card</option>
                 <option value="Debit Card">Debit Card</option>
                 <option value="Cheque">Cheque</option>
-                <option value="UPI">UPI / PayNow</option>
               </select>
 
               {(filterType !== "all" || selectedCategory !== "all" || selectedMethod !== "all" || expenseSearch) && (
@@ -1773,11 +1773,11 @@ const PaymentTracking = () => {
                     disabled={isSubmittingExpense}
                   >
                     <option value="Cash">Cash</option>
+                    <option value="PayNow">PayNow</option>
                     <option value="Bank Transfer">Bank Transfer</option>
                     <option value="Credit Card">Credit Card</option>
                     <option value="Debit Card">Debit Card</option>
                     <option value="Cheque">Cheque</option>
-                    <option value="UPI">UPI / PayNow</option>
                   </select>
                 </div>
 
@@ -2097,10 +2097,10 @@ const PaymentTracking = () => {
                   style={styles.formInput}
                 >
                   <option value="Cash">Cash</option>
+                  <option value="PayNow">PayNow</option>
                   <option value="Bank Transfer">Bank Transfer</option>
                   <option value="Cheque">Cheque</option>
                   <option value="Credit Card">Credit Card</option>
-                  <option value="UPI">UPI / PayNow</option>
                 </select>
               </div>
 

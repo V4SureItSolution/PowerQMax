@@ -47,14 +47,11 @@ const ServiceBill = () => {
 
   // Customer info
   const [customerName, setCustomerName] = useState("Walk-in Customer");
+  const [companyName, setCompanyName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   const [customerEmail, setCustomerEmail] = useState("");
   const [customerAddress, setCustomerAddress] = useState("");
   const [customerCategory, setCustomerCategory] = useState("Regular");
-
-  // Discount
-  const [discount, setDiscount] = useState(0);
-  const [discountType, setDiscountType] = useState("percentage"); // 'percentage' | 'fixed'
 
   // Payment
   const [paidAmount, setPaidAmount] = useState(0);
@@ -208,17 +205,7 @@ const ServiceBill = () => {
   // Calculations
   const subtotal = manualServices.reduce((sum, s) => sum + s.price * s.quantity, 0);
   const totalGST = manualServices.reduce((sum, s) => sum + s.gstAmount, 0);
-
-  const calculateDiscountAmount = () => {
-    if (subtotal === 0) return 0;
-    if (discountType === "percentage") {
-      return (subtotal * (parseFloat(discount) || 0)) / 100;
-    }
-    return Math.min(parseFloat(discount) || 0, subtotal);
-  };
-
-  const discountAmount = calculateDiscountAmount();
-  const grandTotal = Math.max(0, subtotal + totalGST - discountAmount);
+  const grandTotal = subtotal + totalGST;
 
   // Auto-set paid amount to grand total if status is Paid
   useEffect(() => {
@@ -241,13 +228,14 @@ const ServiceBill = () => {
       const billData = {
         billNumber: billNumber,
         customerName: (customerName || "Customer").trim(),
+        companyName: (companyName || "").trim(),
         customerPhone: (customerPhone || "").trim(),
         customerEmail: (customerEmail || "").trim(),
         customerAddress: (customerAddress || "").trim(),
         customerType: customerCategory.toLowerCase(),
-        discount: parseFloat(discount) || 0,
-        discountType: discountType,
-        discountAmount: discountAmount,
+        discount: 0,
+        discountType: "fixed",
+        discountAmount: 0,
         subtotal: subtotal,
         tax: totalGST,
         total: grandTotal,
@@ -486,6 +474,64 @@ const ServiceBill = () => {
       <div style={styles.grid} className="no-print">
         {/* Left Column: Form Entires */}
         <div>
+          {/* Customer Information */}
+          <div style={styles.card}>
+            <h3 style={styles.cardTitle}>👤 Customer Information</h3>
+            <div style={styles.formGrid}>
+              <div>
+                <label style={styles.label}>Customer Name</label>
+                <input
+                  type="text"
+                  style={styles.input}
+                  value={customerName}
+                  onChange={(e) => setCustomerName(e.target.value)}
+                  placeholder="Walk-in Customer"
+                />
+              </div>
+              <div>
+                <label style={styles.label}>Company Name</label>
+                <select
+                  style={styles.input}
+                  value={companyName}
+                  onChange={(e) => setCompanyName(e.target.value)}
+                >
+                  <option value="">-- Select Company (Optional) --</option>
+                  <option value="PowerQ Max Engineering Pte Ltd">PowerQ Max Engineering Pte Ltd</option>
+                </select>
+              </div>
+              <div>
+                <label style={styles.label}>Phone</label>
+                <input
+                  type="text"
+                  style={styles.input}
+                  value={customerPhone}
+                  onChange={(e) => setCustomerPhone(e.target.value)}
+                  placeholder="+65 XXXX XXXX"
+                />
+              </div>
+              <div>
+                <label style={styles.label}>Email</label>
+                <input
+                  type="email"
+                  style={styles.input}
+                  value={customerEmail}
+                  onChange={(e) => setCustomerEmail(e.target.value)}
+                  placeholder="customer@email.com"
+                />
+              </div>
+              <div style={{ gridColumn: "1 / -1" }}>
+                <label style={styles.label}>Address</label>
+                <input
+                  type="text"
+                  style={styles.input}
+                  value={customerAddress}
+                  onChange={(e) => setCustomerAddress(e.target.value)}
+                  placeholder="Street, City, Postal Code"
+                />
+              </div>
+            </div>
+          </div>
+
           {/* Add Service Manually */}
           <div style={styles.card}>
             <h3 style={styles.cardTitle}>➕ Add Service Manually</h3>
@@ -685,62 +731,6 @@ const ServiceBill = () => {
               </div>
             )}
 
-            {/* Discount Section with Dollar ($) vs Percentage (%) Toggle */}
-            <div style={{ padding: "12px", backgroundColor: "#0f172a", borderRadius: "8px", border: "1px solid #334155", marginBottom: "14px" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
-                <span style={{ fontSize: "12px", color: "#cbd5e1", fontWeight: "500" }}>Discount</span>
-                <div style={{ display: "flex", gap: "4px" }}>
-                  <button
-                    type="button"
-                    onClick={() => setDiscountType("percentage")}
-                    style={{
-                      padding: "4px 8px",
-                      borderRadius: "4px",
-                      fontSize: "11px",
-                      fontWeight: "600",
-                      border: "none",
-                      cursor: "pointer",
-                      backgroundColor: discountType === "percentage" ? "#2563eb" : "#334155",
-                      color: "#ffffff",
-                    }}
-                  >
-                    % Percent
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setDiscountType("fixed")}
-                    style={{
-                      padding: "4px 8px",
-                      borderRadius: "4px",
-                      fontSize: "11px",
-                      fontWeight: "600",
-                      border: "none",
-                      cursor: "pointer",
-                      backgroundColor: discountType === "fixed" ? "#2563eb" : "#334155",
-                      color: "#ffffff",
-                    }}
-                  >
-                    $ Fixed
-                  </button>
-                </div>
-              </div>
-
-              <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                <input
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  placeholder={discountType === "percentage" ? "e.g. 10%" : "e.g. $50.00"}
-                  value={discount}
-                  onChange={(e) => setDiscount(parseFloat(e.target.value) || 0)}
-                  style={{ ...styles.input, flex: 1 }}
-                />
-                <span style={{ fontSize: "12px", color: "#f87171", fontWeight: "600" }}>
-                  -{formatSGD(discountAmount)}
-                </span>
-              </div>
-            </div>
-
             {/* Calculations Breakdown */}
             <div style={styles.summaryRow}>
               <span>Subtotal</span>
@@ -750,12 +740,6 @@ const ServiceBill = () => {
               <div style={styles.summaryRow}>
                 <span>GST Amount</span>
                 <span>{formatSGD(totalGST)}</span>
-              </div>
-            )}
-            {discountAmount > 0 && (
-              <div style={{ ...styles.summaryRow, color: "#f87171" }}>
-                <span>Discount ({discountType === "percentage" ? `${discount}%` : "Fixed"})</span>
-                <span>-{formatSGD(discountAmount)}</span>
               </div>
             )}
 
@@ -775,9 +759,9 @@ const ServiceBill = () => {
                     onChange={(e) => setPaymentMethod(e.target.value)}
                   >
                     <option value="Cash">Cash</option>
-                    <option value="Card">Credit / Debit Card</option>
                     <option value="PayNow">PayNow</option>
                     <option value="Bank Transfer">Bank Transfer</option>
+                    <option value="Card">Credit / Debit Card</option>
                     <option value="Cheque">Cheque</option>
                   </select>
                 </div>

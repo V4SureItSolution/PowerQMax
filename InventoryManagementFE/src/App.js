@@ -10,10 +10,8 @@ import Login from "./Login";
 import Dashboard from "./components/Dashboard";
 import Header from "./components/Header";
 import Sidebar from "./components/Sidebar";
-import Product from "./components/Product";
 import SupplierPage from "./components/Supplier";
 import SupplierDuplicatePage from "./components/SupplierList";
-import Type from "./components/Type";
 import Quotation from "./components/Quotation";
 import QuotationApproval from "./components/QuotationApproval";
 import Invoice from "./components/Invoice";
@@ -66,13 +64,8 @@ function Layout() {
         <Routes>
           <Route path="/" element={<Login />} />
           <Route path="/dashboard" element={<Dashboard />} />
-          <Route path="/product" element={<Product />} />
           <Route path="/supplier" element={<SupplierPage />} />
           <Route path="/supplierList" element={<SupplierDuplicatePage />} />
-          <Route path="/itemlist" element={<Type initialTab="stockin" />} />
-          <Route path="/type" element={<Type />} />
-          <Route path="/lowstock" element={<Type initialTab="lowstock" />} />
-          <Route path="/stockout" element={<Type initialTab="stockout" />} />
           <Route path="/quotation" element={<Quotation />} />
           <Route path="/quotation-approval" element={<QuotationApproval />} />
           <Route path="/quotationapproval" element={<QuotationApproval />} />
@@ -86,14 +79,12 @@ function Layout() {
           <Route path="/salary" element={<Salary />} />
           <Route path="/userSettings" element={<UserSettings />} />
 
-          <Route path="/discount" element={<DiscountPage />} />
           <Route path="/enquiry" element={<EnquiryPage />} />
           <Route path="/reminders" element={<EnquiryPage />} />
           <Route path="/customer" element={<CustomerPage />} />
           <Route path="/employee" element={<Employee />} />
           <Route path="/usertype" element={<UserType />} />
           <Route path="/serviceBillView" element={<ServiceBillView />} />
-          <Route path="/warranty" element={<Type initialTab="warranty" />} />
           <Route path="/paymenttracking" element={<PaymentTracking />} />
         </Routes>
       </div>

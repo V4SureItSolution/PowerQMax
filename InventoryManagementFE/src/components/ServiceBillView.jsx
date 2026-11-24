@@ -166,6 +166,8 @@ const ServiceBillView = () => {
     const billDate = formatDate(targetBill.createdAt || targetBill.created_at || targetBill.date);
     const paymentMode = (targetBill.paymentMethod || targetBill.payment_method || 'Cash').toUpperCase();
     const paymentStatus = (targetBill.paymentStatus || targetBill.payment_status || 'Paid').toUpperCase();
+    const custName = targetBill.customerName || targetBill.customer_name || '';
+    const compName = targetBill.companyName || targetBill.company_name || '';
     
     // Accurately compute subtotal from item rows
     const computedSubtotal = items.reduce((sum, it) => sum + (parseFloat(it.price || it.sell_price || 0) * (parseInt(it.quantity) || 1)), 0);
@@ -241,14 +243,6 @@ const ServiceBillView = () => {
         </style>
       </head>
       <body>
-        <div class="header-box">
-          <div class="company-name">POWERQ MAX ENGINEERING PTE LTD</div>
-          <div class="company-tags">Electrical &bull; BMS &bull; ELV & Security &bull; Fire Alarm &bull; Renovation &bull; IT</div>
-          <div class="company-info">Company Registration No. (UEN): 202649167W</div>
-          <div class="company-info">10 Jalan Besar, #15-02, Sim Lim Tower, Singapore 208787</div>
-          <div class="company-info">Tel: +65 8860 4001 &bull; Email: powerqmaxengineering@gmail.com</div>
-        </div>
-
         <div class="accent-divider"></div>
 
         <div class="title-banner">
@@ -266,6 +260,7 @@ const ServiceBillView = () => {
               <span class="meta-lbl">Billing Date:</span>
               <span class="meta-val">${billDate}</span>
             </div>
+            ${custName ? `<div class="meta-row"><span class="meta-lbl">Customer Name:</span><span class="meta-val">${custName}</span></div>` : ''}
           </div>
           <div class="meta-card">
             <div class="meta-row">
@@ -352,7 +347,9 @@ const ServiceBillView = () => {
     const q = searchTerm.toLowerCase();
     const billNum = (b.billNumber || b.bill_number || `PQM-SB-${b.id}`).toLowerCase();
     const payMethod = (b.paymentMethod || b.payment_method || "").toLowerCase();
-    const matchesSearch = billNum.includes(q) || payMethod.includes(q);
+    const custName = (b.customerName || b.customer_name || "").toLowerCase();
+    const compName = (b.companyName || b.company_name || "").toLowerCase();
+    const matchesSearch = billNum.includes(q) || payMethod.includes(q) || custName.includes(q) || compName.includes(q);
 
     if (!matchesSearch) return false;
 
@@ -606,6 +603,7 @@ const ServiceBillView = () => {
               <tr>
                 <th style={{ ...styles.th, width: "65px", textAlign: "center" }}>S.no</th>
                 <th style={styles.th}>Bill.no</th>
+                <th style={styles.th}>Customer / Company</th>
                 <th style={styles.th}>Date</th>
                 <th style={styles.th}>payment Method</th>
                 <th style={styles.th}>Status</th>
@@ -646,6 +644,17 @@ const ServiceBillView = () => {
                         <span style={{ fontWeight: "600", color: "#38bdf8" }}>
                           {b.billNumber || b.bill_number || `PQM-SB-${b.id}`}
                         </span>
+                      </td>
+                      <td style={styles.td}>
+                        {(b.customerName || b.customer_name) && (
+                          <div style={{ fontWeight: "500", color: "#e2e8f0" }}>{b.customerName || b.customer_name}</div>
+                        )}
+                        {(b.companyName || b.company_name) && (
+                          <div style={{ fontSize: "11px", color: "#94a3b8" }}>{b.companyName || b.company_name}</div>
+                        )}
+                        {!(b.customerName || b.customer_name) && !(b.companyName || b.company_name) && (
+                          <span style={{ color: "#64748b", fontSize: "12px" }}>—</span>
+                        )}
                       </td>
                       <td style={styles.td}>
                         <span style={{ color: "#94a3b8" }}>{formatDate(b.createdAt || b.created_at)}</span>
@@ -709,7 +718,7 @@ const ServiceBillView = () => {
                     {/* Expandable itemized services row */}
                     {isExpanded && items.length > 0 && (
                       <tr style={{ backgroundColor: "#0f172a" }}>
-                        <td colSpan="8" style={{ padding: "12px 24px" }}>
+                        <td colSpan="9" style={{ padding: "12px 24px" }}>
                           <div style={{ fontSize: "12px", fontWeight: "600", color: "#94a3b8", marginBottom: "8px" }}>
                             Itemized Services ({items.length}):
                           </div>
@@ -813,6 +822,12 @@ const ServiceBillView = () => {
               <div>
                 <div><strong style={{ color: "#94a3b8" }}>Bill.no:</strong> {selectedBill.billNumber || selectedBill.bill_number || `PQM-SB-${selectedBill.id}`}</div>
                 <div style={{ marginTop: "4px" }}><strong style={{ color: "#94a3b8" }}>Date:</strong> {formatDate(selectedBill.createdAt || selectedBill.created_at || selectedBill.date)}</div>
+                {(selectedBill.customerName || selectedBill.customer_name) && (
+                  <div style={{ marginTop: "4px" }}><strong style={{ color: "#94a3b8" }}>Customer:</strong> {selectedBill.customerName || selectedBill.customer_name}</div>
+                )}
+                {(selectedBill.companyName || selectedBill.company_name) && (
+                  <div style={{ marginTop: "4px" }}><strong style={{ color: "#94a3b8" }}>Company:</strong> {selectedBill.companyName || selectedBill.company_name}</div>
+                )}
               </div>
               <div>
                 <div><strong style={{ color: "#94a3b8" }}>Payment Method:</strong> {selectedBill.paymentMethod || selectedBill.payment_method || "Cash"}</div>

@@ -549,57 +549,49 @@ const Dashboard = () => {
             </h3>
           </div>
 
-          {stats.paymentMethods.length > 0 ? (
-            <div style={styles.paymentGrid}>
-              {stats.paymentMethods.map((method, index) => {
-                const methodColors = {
-                  cash: "#10b981",
-                  card: "#3b82f6",
-                  upi: "#8b5cf6",
-                  paynow: "#ec4899",
-                  bank_transfer: "#06b6d4",
-                  cheque: "#f59e0b",
-                };
-                const dotColor =
-                  methodColors[method.method?.toLowerCase()] || "#94a3b8";
-
-                return (
-                  <div key={index} style={styles.paymentCard}>
-                    <div style={styles.paymentMethod}>
-                      <span
-                        style={{
-                          width: "10px",
-                          height: "10px",
-                          borderRadius: "50%",
-                          backgroundColor: dotColor,
-                          display: "inline-block",
-                        }}
-                      />
-                      <span>{method.method || "Other"}</span>
-                    </div>
-                    <div>
-                      <div style={styles.paymentAmount}>
-                        {formatCurrency(method.total)}
+          {(() => {
+            const methodConfig = [
+              { key: "cash", label: "Cash", color: "#10b981" },
+              { key: "paynow", label: "PayNow", color: "#8b5cf6" },
+              { key: "bank_transfer", label: "Bank Transfer", color: "#06b6d4" },
+              { key: "card", label: "Card", color: "#3b82f6" },
+            ];
+            const dataMap = {};
+            stats.paymentMethods.forEach((m) => {
+              dataMap[m.method?.toLowerCase()] = m;
+            });
+            return (
+              <div style={styles.paymentGrid}>
+                {methodConfig.map((cfg) => {
+                  const m = dataMap[cfg.key];
+                  return (
+                    <div key={cfg.key} style={styles.paymentCard}>
+                      <div style={styles.paymentMethod}>
+                        <span
+                          style={{
+                            width: "10px",
+                            height: "10px",
+                            borderRadius: "50%",
+                            backgroundColor: cfg.color,
+                            display: "inline-block",
+                          }}
+                        />
+                        <span>{cfg.label}</span>
                       </div>
-                      <div style={styles.paymentCount}>
-                        {method.count} {method.count === 1 ? "sale" : "sales"}
+                      <div>
+                        <div style={styles.paymentAmount}>
+                          {formatCurrency(m?.total || 0)}
+                        </div>
+                        <div style={styles.paymentCount}>
+                          {m?.count || 0} {(m?.count || 0) === 1 ? "sale" : "sales"}
+                        </div>
                       </div>
                     </div>
-                  </div>
-                );
-              })}
-            </div>
-          ) : (
-            <div style={{ textAlign: "center", padding: "40px 20px" }}>
-              <FaCreditCard
-                size={32}
-                style={{ opacity: 0.4, marginBottom: "12px", color: "#64748b" }}
-              />
-              <p style={{ color: "#94a3b8", fontSize: "13px" }}>
-                No payment method breakdown available yet
-              </p>
-            </div>
-          )}
+                  );
+                })}
+              </div>
+            );
+          })()}
 
           {/* Grand Total Card */}
           <div

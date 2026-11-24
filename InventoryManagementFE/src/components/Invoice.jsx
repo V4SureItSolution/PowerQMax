@@ -1712,8 +1712,9 @@ const InvoicePage = () => {
                       onChange={(e) => updatePaymentStatus(viewingInvoice.id, viewingInvoice.payment_status || viewingInvoice.paymentStatus, e.target.value)}
                     >
                       <option value="cash">Cash</option>
-                      <option value="card">Card</option>
+                      <option value="paynow">PayNow</option>
                       <option value="bank_transfer">Bank Transfer</option>
+                      <option value="card">Card</option>
                       <option value="cheque">Cheque</option>
                       <option value="online">Online</option>
                     </select>
@@ -2259,8 +2260,8 @@ const InvoicePage = () => {
                             onChange={(e) => setPaymentMethod(e.target.value)}
                           >
                             <option value="cash">Cash</option>
-                            <option value="bank_transfer">Bank Transfer</option>
                             <option value="paynow">PayNow</option>
+                            <option value="bank_transfer">Bank Transfer</option>
                             <option value="card">Card</option>
                             <option value="cheque">Cheque</option>
                             <option value="online">Online</option>

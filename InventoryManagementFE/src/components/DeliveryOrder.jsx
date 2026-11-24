@@ -1024,12 +1024,6 @@ const DeliveryOrderPage = () => {
                   doObj.yourPoNo || doObj.your_po_no || doObj.poNumber || doObj.po_number || "-"
                 }</span>
               </div>
-              <div class="meta-row">
-                <span class="meta-label">Invoice Ref:</span>
-                <span class="meta-val">${
-                  doObj.invoiceNo || doObj.invoice_no || doObj.invoiceRef || doObj.invoice_ref || "-"
-                }</span>
-              </div>
             </div>
           </div>
 
@@ -1076,6 +1070,7 @@ const DeliveryOrderPage = () => {
             ${(doObj.remarks || doObj.notes || doObj.clientRemarks) ? `
               <div class="do-remarks-text">${String(doObj.remarks || doObj.notes || doObj.clientRemarks).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br/>')}</div>
             ` : `
+              <div class="do-remarks-line"></div>
               <div class="do-remarks-line"></div>
               <div class="do-remarks-line"></div>
             `}
@@ -2047,18 +2042,6 @@ const DeliveryOrderPage = () => {
                     </div>
 
                     <div style={styles.formField}>
-                      <label style={styles.label}>Invoice Ref No.</label>
-                      <input
-                        style={styles.input}
-                        placeholder="e.g. PQM-INV-0001"
-                        value={formData.invoiceNo}
-                        onChange={(e) =>
-                          setFormData({ ...formData, invoiceNo: e.target.value })
-                        }
-                      />
-                    </div>
-
-                    <div style={styles.formField}>
                       <label style={styles.label}>Quotation Ref No.</label>
                       <input
                         style={styles.input}
@@ -2532,9 +2515,9 @@ const DeliveryOrderPage = () => {
                     Remarks (Printed under &quot;Client Remarks&quot; on the Delivery Order):
                   </label>
                   <textarea
-                    rows="2"
+                    rows="3"
                     style={{ ...styles.input, resize: "vertical" }}
-                    placeholder="Enter any remarks or client remarks (e.g. Work completed satisfactorily, site inspection passed, etc.)"
+                    placeholder="Line 1: e.g. Work completed satisfactorily&#10;Line 2: e.g. Site inspection passed&#10;Line 3: e.g. Customer acknowledged receipt"
                     value={formData.remarks || formData.notes || ""}
                     onChange={(e) => {
                       const val = e.target.value;

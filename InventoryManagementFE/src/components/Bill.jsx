@@ -1041,7 +1041,8 @@ const Bill = () => {
         setBankName('');
         setChequeNumber('');
         break;
-      case 'upi':
+      case 'paynow':
+      case 'bank_transfer':
         setCashReceived(0);
         setCardNumber('');
         setCardHolderName('');
@@ -2806,7 +2807,8 @@ const Bill = () => {
                 >
                   <option value="cash">💵 Cash</option>
                   <option value="card">💳 Card</option>
-                  <option value="upi">📱 UPI</option>
+                  <option value="paynow">📱 PayNow</option>
+                  <option value="bank_transfer">🏦 Bank Transfer</option>
                   <option value="cheque">📝 Cheque</option>
                   <option value="mixed">🔄 Mixed</option>
                 </select>
@@ -2861,21 +2863,14 @@ const Bill = () => {
                     </>
                   )}
                   
-                  {paymentMethod === 'upi' && (
+                  {(paymentMethod === 'paynow' || paymentMethod === 'bank_transfer') && (
                     <>
-                      <input
-                        type="text"
-                        style={baseStyles.paymentDetailsInput}
-                        value={upiId}
-                        onChange={(e) => setUpiId(e.target.value)}
-                        placeholder="UPI ID"
-                      />
                       <input
                         type="text"
                         style={baseStyles.paymentDetailsInput}
                         value={transactionId}
                         onChange={(e) => setTransactionId(e.target.value)}
-                        placeholder="Transaction ID"
+                        placeholder={paymentMethod === 'paynow' ? 'PayNow Reference / Transaction ID' : 'Bank Transfer Reference ID'}
                       />
                     </>
                   )}

@@ -222,26 +222,6 @@ const Sidebar = ({ isOpen }) => {
             </>
           )}
 
-          {/* Inventory Management */}
-          {isSectionVisible(["products", "category", "stock_in", "stock_out", "low_stock", "warranty"]) && (
-            <>
-              <div style={styles.sectionTitle}>Inventory</div>
-              {hasPermission("products") && (
-                <NavLink to="/product" style={getLinkStyle}>
-                  <FaBoxes style={styles.icon} />
-                  <span style={styles.text}>Products</span>
-                </NavLink>
-              )}
-
-              {(hasPermission("category") || hasPermission("stock_in") || hasPermission("stock_out") || hasPermission("low_stock") || hasPermission("warranty")) && (
-                <NavLink to="/type" style={getLinkStyle}>
-                  <FaTags style={styles.icon} />
-                  <span style={styles.text}>Category</span>
-                </NavLink>
-              )}
-            </>
-          )}
-
           {/* Billing Section */}
           {isSectionVisible(["service_bill", "service_bills", "quotations", "quotation_approval", "invoices", "delivery_orders", "purchase_orders", "discount"]) && (
             <>
@@ -292,13 +272,6 @@ const Sidebar = ({ isOpen }) => {
                 <NavLink to="/purchase-order" style={getLinkStyle}>
                   <FaClipboardCheck style={styles.icon} />
                   <span style={styles.text}>Purchase Orders</span>
-                </NavLink>
-              )}
-
-              {hasPermission("discount") && (
-                <NavLink to="/discount" style={getLinkStyle}>
-                  <FaPercent style={styles.icon} />
-                  <span style={styles.text}>Discount</span>
                 </NavLink>
               )}
             </>
