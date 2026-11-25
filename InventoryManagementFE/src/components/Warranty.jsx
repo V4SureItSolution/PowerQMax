@@ -925,7 +925,7 @@ const Warranty = () => {
       display: "flex",
       alignItems: "center",
       justifyContent: "center",
-      zIndex: 1000,
+      zIndex: 10000,
       backdropFilter: "blur(4px)",
     },
     modalContent: {

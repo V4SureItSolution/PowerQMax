@@ -555,7 +555,7 @@ const BillItemsPage = () => {
       display: "flex",
       alignItems: "center",
       justifyContent: "center",
-      zIndex: 1000,
+      zIndex: 10000,
     },
     modalContent: {
       backgroundColor: "#1f2937",

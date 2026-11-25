@@ -946,7 +946,7 @@ export default function ItemsPage() {
       display: 'flex',
       justifyContent: 'center',
       alignItems: 'center',
-      zIndex: 1000,
+      zIndex: 10000,
     },
     content: {
       backgroundColor: '#1f2937',

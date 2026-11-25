@@ -42,6 +42,9 @@ const SupplierPage = () => {
   // State to track if adding new supplier
   const [isAddingNew, setIsAddingNew] = useState(false);
 
+  // State to track if editing existing supplier
+  const [editingSupplierId, setEditingSupplierId] = useState(null);
+
   // State for popup visibility
   const [showSupplierPopup, setShowSupplierPopup] = useState(false);
   const [showItemPopup, setShowItemPopup] = useState(false);
@@ -234,7 +237,7 @@ const SupplierPage = () => {
     }
   };
 
-  // Save supplier and move to next step
+  // Save supplier (Create new or Update existing)
   const saveSupplierAndNext = async (e) => {
     e.preventDefault();
     try {
@@ -249,40 +252,70 @@ const SupplierPage = () => {
         category: currentSupplier.category || 'General'
       };
 
-      console.log('Sending supplier data:', supplierData);
+      if (editingSupplierId) {
+        // UPDATE existing supplier
+        const response = await fetch(`${BASE_URL}/api/suppliers/${editingSupplierId}`, {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          credentials: 'include',
+          mode: 'cors',
+          body: JSON.stringify(supplierData)
+        });
 
-      const response = await fetch(`${BASE_URL}/api/suppliers`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        credentials: 'include',
-        mode: 'cors',
-        body: JSON.stringify(supplierData)
-      });
+        if (!response.ok) {
+          const errorData = await response.json();
+          throw new Error(errorData.error || 'Failed to update supplier');
+        }
 
-      console.log('Response status:', response.status);
+        const data = await response.json();
+        if (data.success || data.supplier) {
+          const updated = data.supplier;
+          setSuppliers(prev => prev.map(s => s.id === editingSupplierId ? { ...s, ...updated, items: s.items || updated.items || [] } : s));
+          if (selectedSupplier && selectedSupplier.id === editingSupplierId) {
+            setSelectedSupplier(prev => ({ ...prev, ...updated }));
+          }
+          setShowSupplierPopup(false);
+          setEditingSupplierId(null);
+        }
+      } else {
+        // CREATE new supplier
+        console.log('Sending supplier data:', supplierData);
 
-      if (!response.ok) {
-        const errorData = await response.json();
-        console.error('Error response:', errorData);
-        throw new Error(errorData.error || 'Failed to create supplier');
-      }
+        const response = await fetch(`${BASE_URL}/api/suppliers`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          credentials: 'include',
+          mode: 'cors',
+          body: JSON.stringify(supplierData)
+        });
 
-      const data = await response.json();
-      console.log('Success response:', data);
-      
-      if (data.success) {
-        const newSupplier = data.supplier;
-        setSuppliers([...suppliers, newSupplier]);
-        setSelectedSupplier(newSupplier);
-        setShowSupplierPopup(false);
-        setCurrentStep(2);
+        console.log('Response status:', response.status);
+
+        if (!response.ok) {
+          const errorData = await response.json();
+          console.error('Error response:', errorData);
+          throw new Error(errorData.error || 'Failed to create supplier');
+        }
+
+        const data = await response.json();
+        console.log('Success response:', data);
+        
+        if (data.success) {
+          const newSupplier = data.supplier;
+          setSuppliers([...suppliers, newSupplier]);
+          setSelectedSupplier(newSupplier);
+          setShowSupplierPopup(false);
+          setCurrentStep(2);
+        }
       }
     } catch (err) {
       setError(err.message);
-      console.error('Error creating supplier:', err);
-      alert('Failed to create supplier. Please try again.');
+      console.error('Error saving supplier:', err);
+      alert(err.message || 'Failed to save supplier. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -504,6 +537,7 @@ const SupplierPage = () => {
   // Start adding new supplier
   const startNewSupplier = () => {
     setIsAddingNew(true);
+    setEditingSupplierId(null);
     setCurrentSupplier({
       name: '',
       email: '',
@@ -511,6 +545,22 @@ const SupplierPage = () => {
       address: '',
       company: '',
       category: 'General'
+    });
+    setShowSupplierPopup(true);
+  };
+
+  // Edit existing supplier
+  const handleEditSupplier = (supplier, e) => {
+    if (e) e.stopPropagation();
+    setIsAddingNew(false);
+    setEditingSupplierId(supplier.id);
+    setCurrentSupplier({
+      name: supplier.name || '',
+      email: supplier.email || '',
+      phone: supplier.phone || '',
+      address: supplier.address || '',
+      company: supplier.company || '',
+      category: supplier.category || 'General'
     });
     setShowSupplierPopup(true);
   };
@@ -562,6 +612,7 @@ const SupplierPage = () => {
     setShowViewItemsPopup(false);
     setViewingSupplier(null);
     setSelectedFile(null);
+    setEditingSupplierId(null);
     if (filePreview) {
       URL.revokeObjectURL(filePreview);
       setFilePreview(null);
@@ -742,6 +793,20 @@ const SupplierPage = () => {
       fontStyle: "italic",
       fontSize: "15px",
     },
+    editButton: {
+      background: "none",
+      border: "none",
+      cursor: "pointer",
+      padding: "8px",
+      borderRadius: "6px",
+      display: "flex",
+      alignItems: "center",
+      justifyContent: "center",
+      transition: "all 0.2s",
+      color: "#f59e0b",
+      fontSize: "16px",
+      marginRight: "5px",
+    },
     deleteButton: {
       background: "none",
       border: "none",
@@ -794,7 +859,7 @@ const SupplierPage = () => {
       display: "flex",
       justifyContent: "center",
       alignItems: "center",
-      zIndex: 1000,
+      zIndex: 10000,
       backdropFilter: "blur(8px)",
     },
     popup: {
@@ -1234,6 +1299,16 @@ const SupplierPage = () => {
                                 👁️
                               </button>
                               <button
+                                style={styles.editButton}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleEditSupplier(supplier, e);
+                                }}
+                                title="Edit Supplier"
+                              >
+                                ✏️
+                              </button>
+                              <button
                                 style={styles.deleteButton}
                                 onClick={(e) => {
                                   e.stopPropagation();
@@ -1359,6 +1434,25 @@ const SupplierPage = () => {
               <span style={styles.quantityBadge}>
                 Total Qty: {supplierItems.reduce((sum, item) => sum + (item.quantity || 0), 0)}
               </span>
+              <button
+                onClick={() => handleEditSupplier(selectedSupplier)}
+                style={{
+                  background: 'rgba(245, 158, 11, 0.15)',
+                  border: '1px solid rgba(245, 158, 11, 0.4)',
+                  color: '#fbbf24',
+                  padding: '3px 9px',
+                  borderRadius: '6px',
+                  fontSize: '12px',
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '4px',
+                  marginLeft: 'auto'
+                }}
+                title="Edit Selected Supplier"
+              >
+                ✏️ Edit Supplier
+              </button>
             </div>
             <div style={{ color: "#94a3b8", marginTop: "8px", fontSize: "13px", display: 'flex', gap: '20px', flexWrap: 'wrap' }}>
               <span>📧 {selectedSupplier.email || 'No email'}</span>
@@ -1568,8 +1662,10 @@ const SupplierPage = () => {
           </button>
           
           <div style={styles.popupHeader}>
-            <h2 style={styles.popupTitle}>Add New Supplier</h2>
-            <div style={styles.popupSubtitle}>Fill in the supplier details below</div>
+            <h2 style={styles.popupTitle}>{editingSupplierId ? 'Edit Supplier' : 'Add New Supplier'}</h2>
+            <div style={styles.popupSubtitle}>
+              {editingSupplierId ? 'Update the supplier details below' : 'Fill in the supplier details below'}
+            </div>
           </div>
           
           <form onSubmit={saveSupplierAndNext}>
@@ -1678,7 +1774,7 @@ const SupplierPage = () => {
                 style={styles.submitButton}
                 disabled={loading}
               >
-                {loading ? 'Saving...' : 'Next → Add Items'}
+                {loading ? 'Saving...' : (editingSupplierId ? 'Save Changes' : 'Next → Add Items')}
               </button>
             </div>
           </form>

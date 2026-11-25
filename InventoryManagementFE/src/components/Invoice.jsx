@@ -475,6 +475,36 @@ const InvoicePage = () => {
     }
   };
 
+  // Delete invoice
+  const handleDeleteInvoice = async (id, invoiceNumber) => {
+    const confirmMsg = invoiceNumber
+      ? `Are you sure you want to delete invoice "${invoiceNumber}"? This action cannot be undone.`
+      : "Are you sure you want to delete this invoice? This action cannot be undone.";
+
+    if (!window.confirm(confirmMsg)) return;
+
+    try {
+      const response = await api.delete(`/invoice/${id}`);
+      if (response.data && response.data.success) {
+        setSuccess(`Invoice ${invoiceNumber || ''} deleted successfully`);
+        setTimeout(() => setSuccess(''), 3000);
+        if (showViewModal && viewingInvoice?.id === id) {
+          setShowViewModal(false);
+          setViewingInvoice(null);
+        }
+        fetchInvoices();
+        fetchDashboardStats();
+      } else {
+        setError(response.data?.error || 'Failed to delete invoice');
+        setTimeout(() => setError(''), 4000);
+      }
+    } catch (err) {
+      console.error('Error deleting invoice:', err);
+      setError(err.response?.data?.error || 'Failed to delete invoice');
+      setTimeout(() => setError(''), 4000);
+    }
+  };
+
   // Validate customer form
   const validateCustomerForm = () => {
     const errors = {};
@@ -1820,6 +1850,18 @@ const InvoicePage = () => {
                         >
                           Print
                         </button>
+                        <button
+                          style={{
+                            ...styles.viewButton,
+                            backgroundColor: "rgba(239, 68, 68, 0.2)",
+                            color: "#f87171",
+                            border: "1px solid rgba(239, 68, 68, 0.4)",
+                          }}
+                          onClick={() => handleDeleteInvoice(invoice.id, invoice.invoice_number || invoice.invoiceNumber)}
+                          title="Delete Invoice"
+                        >
+                          Delete
+                        </button>
                       </div>
                     </td>
                   </tr>
@@ -2071,6 +2113,19 @@ const InvoicePage = () => {
                   onClick={() => handlePrintInvoice(viewingInvoice)}
                 >
                   🖨️ Print Invoice
+                </button>
+                <button
+                  style={{
+                    ...styles.viewButton,
+                    backgroundColor: "rgba(239, 68, 68, 0.2)",
+                    color: "#f87171",
+                    border: "1px solid rgba(239, 68, 68, 0.4)",
+                    padding: "6px 14px",
+                    fontSize: "13px"
+                  }}
+                  onClick={() => handleDeleteInvoice(viewingInvoice.id, viewingInvoice.invoice_number || viewingInvoice.invoiceNumber)}
+                >
+                  🗑️ Delete Invoice
                 </button>
               </div>
             </div>

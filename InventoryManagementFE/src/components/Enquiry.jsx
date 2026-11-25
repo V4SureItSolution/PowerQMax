@@ -13,6 +13,8 @@ import {
   FaBriefcase,
   FaCalendarDay,
   FaBan,
+  FaEdit,
+  FaTrash,
 } from "react-icons/fa";
 
 const API = "http://localhost:5000/api";
@@ -69,41 +71,41 @@ const NotificationPanel = ({ notifications, onDismiss }) => {
 
 const notifStyles = {
   panel: {
-    background: "linear-gradient(135deg, #1c1a2e, #2d1b4e)",
-    border: "1px solid rgba(251,191,36,0.4)",
-    borderRadius: 14,
+    background: "#1e293b",
+    border: "1px solid #f59e0b",
+    borderRadius: 12,
     padding: "16px 20px",
-    marginBottom: 24,
-    boxShadow: "0 4px 30px rgba(251,191,36,0.15)",
-    animation: "pulse 2s ease-in-out infinite",
+    marginBottom: 20,
+    boxShadow: "0 4px 16px rgba(0,0,0,0.25)",
   },
   header: {
     display: "flex",
     alignItems: "center",
     marginBottom: 12,
-    fontSize: 16,
+    fontSize: 15,
   },
   item: {
     display: "flex",
     alignItems: "center",
-    background: "rgba(255,255,255,0.05)",
-    borderRadius: 10,
+    background: "#0f172a",
+    borderRadius: 8,
     padding: "10px 14px",
     marginBottom: 8,
     gap: 12,
-    borderLeft: "3px solid #fbbf24",
+    border: "1px solid #334155",
+    borderLeft: "3px solid #f59e0b",
   },
-  name: { fontWeight: 700, color: "#fff", display: "block", fontSize: 15 },
-  sub: { color: "#f9a8d4", fontSize: 13, display: "block", marginTop: 2 },
-  phone: { color: "#93c5fd", fontSize: 13, display: "block", marginTop: 2 },
+  name: { fontWeight: 600, color: "#fff", display: "block", fontSize: 14 },
+  sub: { color: "#cbd5e1", fontSize: 13, display: "block", marginTop: 2 },
+  phone: { color: "#38bdf8", fontSize: 12, display: "block", marginTop: 2 },
   dismiss: {
-    background: "rgba(255,255,255,0.1)",
+    background: "#334155",
     border: "none",
     borderRadius: 6,
-    color: "#9ca3af",
+    color: "#94a3b8",
     cursor: "pointer",
     padding: "4px 8px",
-    fontSize: 14,
+    fontSize: 12,
   },
 };
 
@@ -212,38 +214,39 @@ const Modal = ({ show, onClose, onSave, initial }) => {
 
 const modalStyles = {
   overlay: {
-    position: "fixed", inset: 0, background: "rgba(0,0,0,0.75)", display: "flex",
-    justifyContent: "center", alignItems: "center", zIndex: 1000,
+    position: "fixed", inset: 0, background: "rgba(0,0,0,0.75)", backdropFilter: "blur(4px)", display: "flex",
+    justifyContent: "center", alignItems: "center", zIndex: 10000,
   },
   box: {
-    background: "linear-gradient(135deg, #111827, #1e2a3a)",
-    borderRadius: 18, padding: 28, width: "90%", maxWidth: 720,
-    maxHeight: "90vh", overflowY: "auto", boxShadow: "0 20px 60px rgba(0,0,0,0.6)",
-    border: "1px solid rgba(77,166,255,0.2)",
+    background: "#1e293b",
+    borderRadius: 14, padding: "24px", width: "90%", maxWidth: 680,
+    maxHeight: "90vh", overflowY: "auto", boxShadow: "0 20px 60px rgba(0,0,0,0.5)",
+    border: "1px solid #334155",
   },
   header: {
-    display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20,
+    display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 18,
+    borderBottom: "1px solid #334155", paddingBottom: 14,
   },
   closeBtn: {
-    background: "rgba(255,255,255,0.1)", border: "none", borderRadius: 8,
-    color: "#9ca3af", cursor: "pointer", padding: "6px 10px", fontSize: 16,
+    background: "#334155", border: "none", borderRadius: 6,
+    color: "#ffffff", cursor: "pointer", padding: "6px 10px", fontSize: 14,
   },
-  grid: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: "14px 20px" },
+  grid: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: "14px 18px" },
   group: { display: "flex", flexDirection: "column" },
-  label: { fontSize: 13, color: "#9ca3af", marginBottom: 5 },
+  label: { fontSize: 12, color: "#94a3b8", marginBottom: 6, fontWeight: 600 },
   input: {
-    background: "rgba(255,255,255,0.07)", border: "1px solid rgba(77,166,255,0.3)",
-    borderRadius: 8, padding: "9px 12px", color: "#fff", fontSize: 14, outline: "none",
+    background: "#0f172a", border: "1px solid #334155",
+    borderRadius: 8, padding: "9px 12px", color: "#fff", fontSize: 13, outline: "none",
   },
-  toggle: { display: "flex", alignItems: "center", cursor: "pointer", fontSize: 14 },
-  footer: { display: "flex", justifyContent: "flex-end", gap: 12, marginTop: 20 },
+  toggle: { display: "flex", alignItems: "center", cursor: "pointer", fontSize: 13 },
+  footer: { display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 20, borderTop: "1px solid #334155", paddingTop: 14 },
   cancelBtn: {
-    background: "rgba(255,255,255,0.1)", border: "none", borderRadius: 8,
-    color: "#9ca3af", cursor: "pointer", padding: "10px 22px", fontSize: 14,
+    background: "#334155", border: "1px solid #475569", borderRadius: 8,
+    color: "#ffffff", cursor: "pointer", padding: "8px 18px", fontSize: 13, fontWeight: 500,
   },
   saveBtn: {
-    background: "linear-gradient(135deg, #4da6ff, #a855f7)", border: "none", borderRadius: 8,
-    color: "#fff", cursor: "pointer", padding: "10px 24px", fontSize: 14, fontWeight: 700,
+    background: "#2563eb", border: "none", borderRadius: 8,
+    color: "#fff", cursor: "pointer", padding: "8px 20px", fontSize: 13, fontWeight: 600,
   },
 };
 
@@ -597,7 +600,14 @@ const EnquiryPage = () => {
                       ) : "—"}
                     </td>
                     <td style={pageStyles.td}>
-                      <div style={{ display: "flex", gap: 8 }}>
+                      <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                        <button
+                          style={pageStyles.editBtn}
+                          onClick={() => { setEditTarget(e); setShowModal(true); }}
+                          title="Edit Reminder"
+                        >
+                          <FaEdit />
+                        </button>
                         <button
                           style={pageStyles.followupBtn}
                           onClick={() => openFollowupModal(e)}
@@ -614,6 +624,13 @@ const EnquiryPage = () => {
                             <FaBan />
                           </button>
                         )}
+                        <button
+                          style={pageStyles.deleteBtn}
+                          onClick={() => handleDelete(e.id)}
+                          title="Delete Reminder"
+                        >
+                          <FaTrash />
+                        </button>
                       </div>
                     </td>
                   </tr>
@@ -676,92 +693,84 @@ const EnquiryPage = () => {
 const pageStyles = {
   container: { padding: "0", animation: "fadeIn 0.4s ease", color: "#fff", minHeight: "100vh" },
   pageHeader: {
-    display: "flex", justifyContent: "space-between", alignItems: "flex-start",
-    marginBottom: 28, flexWrap: "wrap", gap: 12,
+    display: "flex", justifyContent: "space-between", alignItems: "center",
+    marginBottom: 20, flexWrap: "wrap", gap: 12,
   },
-  title: { margin: 0, fontSize: 28, fontWeight: 800, color: "#fff", letterSpacing: "-0.5px" },
-  subtitle: { margin: "4px 0 0", color: "#6b7280", fontSize: 14 },
+  title: { margin: 0, fontSize: 22, fontWeight: 700, color: "#fff", display: "flex", alignItems: "center", gap: 10 },
+  subtitle: { margin: "4px 0 0", color: "#94a3b8", fontSize: 13 },
   addBtn: {
-    display: "flex", alignItems: "center", background: "linear-gradient(135deg, #4da6ff, #a855f7)",
-    border: "none", borderRadius: 10, color: "#fff", cursor: "pointer",
-    padding: "11px 22px", fontWeight: 700, fontSize: 14,
-    boxShadow: "0 4px 15px rgba(77,166,255,0.3)", transition: "transform 0.2s, box-shadow 0.2s",
+    display: "inline-flex", alignItems: "center", gap: 8, background: "#2563eb",
+    border: "none", borderRadius: 8, color: "#fff", cursor: "pointer",
+    padding: "9px 18px", fontWeight: 600, fontSize: 13,
+    boxShadow: "0 2px 8px rgba(37,99,235,0.3)", transition: "all 0.2s",
   },
-  statsGrid: { display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 16, marginBottom: 24 },
+  statsGrid: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 14, marginBottom: 20 },
   statCard: {
-    background: "rgba(255,255,255,0.05)", borderRadius: 14, padding: "18px 20px",
-    display: "flex", flexDirection: "column", gap: 4, textAlign: "center",
-    backdropFilter: "blur(10px)", border: "1px solid rgba(255,255,255,0.08)",
+    background: "#1e293b", borderRadius: 12, padding: "16px 18px",
+    display: "flex", flexDirection: "column", gap: 4,
+    border: "1px solid #334155", boxShadow: "0 4px 16px rgba(0,0,0,0.2)",
   },
   toolbar: { display: "flex", gap: 12, marginBottom: 20, flexWrap: "wrap", alignItems: "center" },
   searchBox: {
-    display: "flex", alignItems: "center", background: "rgba(255,255,255,0.07)",
-    borderRadius: 10, padding: "9px 14px", flex: 1, minWidth: 200,
-    border: "1px solid rgba(77,166,255,0.2)",
+    display: "flex", alignItems: "center", background: "#1e293b",
+    borderRadius: 8, padding: "9px 14px", flex: 1, minWidth: 200,
+    border: "1px solid #334155",
   },
-  searchInput: { background: "transparent", border: "none", color: "#fff", outline: "none", flex: 1, fontSize: 14 },
+  searchInput: { background: "transparent", border: "none", color: "#fff", outline: "none", flex: 1, fontSize: 13 },
   filterGroup: { display: "flex", gap: 6 },
   filterBtn: {
-    background: "rgba(255,255,255,0.07)", border: "1px solid rgba(255,255,255,0.1)",
-    borderRadius: 8, color: "#9ca3af", cursor: "pointer", padding: "8px 16px", fontSize: 13,
-    transition: "all 0.2s",
+    background: "#1e293b", border: "1px solid #334155",
+    borderRadius: 8, color: "#94a3b8", cursor: "pointer", padding: "8px 16px", fontSize: 12,
+    fontWeight: 500, transition: "all 0.2s",
   },
-  filterBtnActive: { background: "rgba(77,166,255,0.2)", color: "#4da6ff", borderColor: "#4da6ff" },
-  tableWrapper: { overflowX: "auto", borderRadius: 16, border: "1px solid rgba(255,255,255,0.08)" },
-  table: { width: "100%", borderCollapse: "collapse", fontSize: 14 },
+  filterBtnActive: { background: "#2563eb", color: "#ffffff", borderColor: "#3b82f6" },
+  tableWrapper: { overflowX: "auto", borderRadius: 12, border: "1px solid #334155", background: "#1e293b", boxShadow: "0 4px 16px rgba(0,0,0,0.25)" },
+  table: { width: "100%", borderCollapse: "collapse", fontSize: 13 },
   th: {
-    background: "rgba(255,255,255,0.06)", color: "#6b7280", fontWeight: 600,
-    padding: "13px 14px", textAlign: "left", whiteSpace: "nowrap",
-    borderBottom: "1px solid rgba(255,255,255,0.08)",
+    background: "#111827", color: "#94a3b8", fontWeight: 600, fontSize: 11,
+    padding: "12px 14px", textAlign: "left", whiteSpace: "nowrap",
+    textTransform: "uppercase", borderBottom: "1px solid #334155",
   },
-  tr: { borderBottom: "1px solid rgba(255,255,255,0.05)", transition: "background 0.2s" },
-  td: { padding: "12px 14px", color: "#d1d5db", verticalAlign: "middle" },
-  badge: { borderRadius: 20, padding: "3px 12px", fontSize: 12, fontWeight: 700 },
+  tr: { borderBottom: "1px solid #334155", transition: "background 0.2s" },
+  td: { padding: "12px 14px", color: "#e2e8f0", verticalAlign: "middle" },
+  badge: { borderRadius: 12, padding: "3px 10px", fontSize: 11, fontWeight: 600 },
   todayBadge: {
-    background: "rgba(168,85,247,0.2)", color: "#a855f7", borderRadius: 6,
-    fontSize: 10, fontWeight: 700, padding: "2px 7px", marginLeft: 6, letterSpacing: 0.5,
+    background: "rgba(168,85,247,0.2)", color: "#c084fc", borderRadius: 4,
+    fontSize: 10, fontWeight: 700, padding: "2px 6px", marginLeft: 6,
   },
   overdueBadge: {
-    background: "rgba(239,68,68,0.2)", color: "#ef4444", borderRadius: 6,
-    fontSize: 10, fontWeight: 700, padding: "2px 7px", marginLeft: 6, letterSpacing: 0.5,
+    background: "rgba(239,68,68,0.2)", color: "#f87171", borderRadius: 4,
+    fontSize: 10, fontWeight: 700, padding: "2px 6px", marginLeft: 6,
   },
-  acceptBtn: {
-    background: "linear-gradient(135deg, #22c55e, #16a34a)",
-    border: "none", borderRadius: 7,
-    color: "#fff", cursor: "pointer", padding: "7px 11px", fontSize: 15,
-    fontWeight: 700, boxShadow: "0 2px 10px rgba(34,197,94,0.35)",
-    transition: "transform 0.15s, box-shadow 0.15s",
+  editBtn: {
+    background: "rgba(59, 130, 246, 0.15)", border: "1px solid rgba(59, 130, 246, 0.3)",
+    borderRadius: 6, color: "#60a5fa", cursor: "pointer", padding: "6px 9px", fontSize: 12,
+  },
+  deleteBtn: {
+    background: "rgba(239, 68, 68, 0.15)", border: "1px solid rgba(239, 68, 68, 0.3)",
+    borderRadius: 6, color: "#f87171", cursor: "pointer", padding: "6px 9px", fontSize: 12,
   },
   visitBtn: {
-    background: "linear-gradient(135deg, #22c55e, #16a34a)",
-    border: "none", borderRadius: 7,
-    color: "#fff", cursor: "pointer", padding: "6px 14px", fontSize: 12,
-    fontWeight: 600, boxShadow: "0 2px 8px rgba(34,197,94,0.3)",
-    transition: "transform 0.15s, box-shadow 0.15s",
-    whiteSpace: "nowrap",
+    background: "#10b981", border: "none", borderRadius: 6,
+    color: "#fff", cursor: "pointer", padding: "5px 12px", fontSize: 12,
+    fontWeight: 600, whiteSpace: "nowrap",
   },
   cancelBtn: {
-    background: "linear-gradient(135deg, #ef4444, #dc2626)",
-    border: "none", borderRadius: 7,
-    color: "#fff", cursor: "pointer", padding: "7px 11px", fontSize: 15,
-    fontWeight: 700, boxShadow: "0 2px 10px rgba(239,68,68,0.35)",
-    transition: "transform 0.15s, box-shadow 0.15s",
+    background: "rgba(239, 68, 68, 0.2)", border: "1px solid rgba(239, 68, 68, 0.4)",
+    borderRadius: 6, color: "#f87171", cursor: "pointer", padding: "6px 9px", fontSize: 12,
   },
   followupBtn: {
-    background: "linear-gradient(135deg, #fbbf24, #f59e0b)",
-    border: "none", borderRadius: 7,
-    color: "#000", cursor: "pointer", padding: "7px 11px", fontSize: 15,
-    fontWeight: 700, boxShadow: "0 2px 10px rgba(251,191,36,0.35)",
-    transition: "transform 0.15s, box-shadow 0.15s",
+    background: "rgba(245, 158, 11, 0.2)", border: "1px solid rgba(245, 158, 11, 0.4)",
+    borderRadius: 6, color: "#fbbf24", cursor: "pointer", padding: "6px 9px", fontSize: 12,
   },
   calledBtn: {
-    border: "none", borderRadius: 7, cursor: "pointer", padding: "7px 12px",
-    fontSize: 12, fontWeight: 600, transition: "all 0.15s", display: "flex",
+    border: "1px solid #334155", borderRadius: 6, cursor: "pointer", padding: "5px 10px",
+    fontSize: 11, fontWeight: 600, transition: "all 0.15s", display: "inline-flex",
     alignItems: "center", justifyContent: "center", gap: 4,
   },
   visitedChip: {
-    background: "rgba(34,197,94,0.15)", color: "#22c55e",
-    borderRadius: 7, padding: "5px 12px", fontSize: 12, fontWeight: 700,
+    background: "rgba(16,185,129,0.15)", color: "#10b981", border: "1px solid rgba(16,185,129,0.3)",
+    borderRadius: 12, padding: "3px 10px", fontSize: 11, fontWeight: 600,
     whiteSpace: "nowrap", display: "inline-block",
   },
   emptyState: { textAlign: "center", padding: "60px 20px" },

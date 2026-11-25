@@ -593,7 +593,7 @@ export default function LowStockPage() {
       display: 'flex',
       justifyContent: 'center',
       alignItems: 'center',
-      zIndex: 1000,
+      zIndex: 10000,
     },
     modalContent: {
       backgroundColor: '#1f2937',

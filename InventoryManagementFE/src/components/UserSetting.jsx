@@ -215,40 +215,40 @@ const UserSetting = () => {
 
   const styles = {
     wrapper: {
-      background: "#f5f7fa",
-      padding: "24px",
+      background: "transparent",
+      padding: "0",
       minHeight: "100vh",
       fontFamily: "'Inter', system-ui, sans-serif",
-      color: "#1e293b"
+      color: "#ffffff"
     },
     header: {
-      marginBottom: "28px",
+      marginBottom: "20px",
       display: "flex",
       justifyContent: "space-between",
       alignItems: "center",
-      background: "#fff",
-      padding: "20px 24px",
-      borderRadius: "16px",
-      boxShadow: "0 1px 3px rgba(0,0,0,0.05)",
-      border: "1px solid #e2e8f0"
+      background: "#1e293b",
+      padding: "16px 20px",
+      borderRadius: "12px",
+      boxShadow: "0 4px 16px rgba(0,0,0,0.25)",
+      border: "1px solid #334155"
     },
     title: {
-      fontSize: "22px",
+      fontSize: "20px",
       fontWeight: "700",
-      color: "#1e293b",
+      color: "#ffffff",
       display: "flex",
       alignItems: "center",
-      gap: "12px",
+      gap: "10px",
       margin: 0
     },
     tableContainer: {
-      background: "#fff",
-      borderRadius: "16px",
-      boxShadow: "0 10px 25px rgba(0,0,0,0.03)",
+      background: "#1e293b",
+      borderRadius: "12px",
+      boxShadow: "0 4px 16px rgba(0,0,0,0.25)",
       overflow: "auto",
       maxHeight: "calc(100vh - 220px)",
       position: "relative",
-      border: "1px solid #e2e8f0"
+      border: "1px solid #334155"
     },
     table: {
       width: "100%",
@@ -257,13 +257,13 @@ const UserSetting = () => {
       fontSize: "13px"
     },
     thCategory: {
-      background: "#eff6ff",
-      color: "#1d4ed8",
-      padding: "14px",
+      background: "#0f172a",
+      color: "#38bdf8",
+      padding: "12px 14px",
       fontWeight: "700",
       textAlign: "center",
-      borderBottom: "1px solid #dbeafe",
-      borderRight: "1px solid #dbeafe",
+      borderBottom: "1px solid #334155",
+      borderRight: "1px solid #334155",
       position: "sticky",
       top: 0,
       zIndex: 10,
@@ -272,28 +272,29 @@ const UserSetting = () => {
       fontSize: "11px"
     },
     thSubmodule: {
-      background: "#f8fafc",
-      color: "#64748b",
-      padding: "12px",
+      background: "#111827",
+      color: "#94a3b8",
+      padding: "10px 12px",
       fontWeight: "600",
       textAlign: "center",
-      borderBottom: "1px solid #e2e8f0",
-      borderRight: "1px solid #f1f5f9",
+      borderBottom: "1px solid #334155",
+      borderRight: "1px solid #334155",
       position: "sticky",
-      top: "43px", 
+      top: "41px", 
       zIndex: 10,
       fontSize: "12px"
     },
     stickyCol: {
       position: "sticky",
       left: 0,
-      background: "#fff",
+      background: "#1e293b",
       zIndex: 20,
-      borderRight: "2px solid #e2e8f0",
-      padding: "16px 24px",
+      borderRight: "2px solid #334155",
+      borderBottom: "1px solid #334155",
+      padding: "14px 20px",
       minWidth: "180px",
       fontWeight: "600",
-      color: "#1e293b",
+      color: "#ffffff",
       display: "flex",
       alignItems: "center",
       gap: "12px"
@@ -315,21 +316,22 @@ const UserSetting = () => {
       left: 0,
       top: 0,
       zIndex: 30,
-      background: "#fff",
-      borderRight: "2px solid #e2e8f0",
-      borderBottom: "1px solid #e2e8f0",
-      padding: "16px 24px",
+      background: "#0f172a",
+      borderRight: "2px solid #334155",
+      borderBottom: "1px solid #334155",
+      padding: "14px 20px",
       textAlign: "left",
-      color: "#64748b",
+      color: "#94a3b8",
       fontSize: "11px",
       textTransform: "uppercase",
       fontWeight: "700"
     },
     td: {
-      padding: "12px",
+      padding: "10px 12px",
       textAlign: "center",
-      borderBottom: "1px solid #f1f5f9",
-      borderRight: "1px solid #f1f5f9"
+      borderBottom: "1px solid #334155",
+      borderRight: "1px solid #334155",
+      background: "#1e293b"
     },
     checkbox: {
       width: "18px",
@@ -338,25 +340,25 @@ const UserSetting = () => {
       accentColor: "#3b82f6"
     },
     btnSave: {
-      background: "#3b82f6",
+      background: "#2563eb",
       color: "#fff",
-      padding: "10px 24px",
-      borderRadius: "10px",
+      padding: "9px 20px",
+      borderRadius: "8px",
       border: "none",
       fontWeight: "600",
       cursor: "pointer",
       display: "flex",
       alignItems: "center",
       gap: "8px",
-      boxShadow: "0 4px 12px rgba(59, 130, 246, 0.25)",
+      boxShadow: "0 2px 10px rgba(37,99,235,0.3)",
       transition: "all 0.2s"
     },
     btnRefresh: {
-      background: "#fff",
-      color: "#64748b",
-      padding: "10px 24px",
-      borderRadius: "10px",
-      border: "1px solid #e2e8f0",
+      background: "rgba(59, 130, 246, 0.15)",
+      color: "#60a5fa",
+      padding: "9px 18px",
+      borderRadius: "8px",
+      border: "1px solid rgba(59, 130, 246, 0.3)",
       fontWeight: "600",
       cursor: "pointer",
       display: "flex",
@@ -365,11 +367,11 @@ const UserSetting = () => {
       transition: "all 0.2s"
     },
     btnSecondary: {
-      background: "#f1f5f9",
-      color: "#475569",
-      padding: "10px 20px",
-      borderRadius: "10px",
-      border: "none",
+      background: "#334155",
+      color: "#ffffff",
+      padding: "9px 18px",
+      borderRadius: "8px",
+      border: "1px solid #475569",
       fontWeight: "600",
       cursor: "pointer",
       display: "flex",
@@ -379,7 +381,8 @@ const UserSetting = () => {
     },
     controls: {
        display: "flex",
-       gap: "12px"
+       gap: "10px",
+       alignItems: "center"
     },
     actionBtn: {
       padding: "6px",
@@ -390,7 +393,8 @@ const UserSetting = () => {
       alignItems: "center",
       justifyContent: "center",
       fontSize: "12px",
-      background: "transparent"
+      background: "transparent",
+      color: "#94a3b8"
     }
   };
 
@@ -420,16 +424,16 @@ const UserSetting = () => {
             <FaUserCog color="#3b82f6" />
             User Settings Matrix
           </h1>
-          <p style={{ fontSize: "13px", color: "#64748b", margin: 0 }}>Define granular access levels for all organizational roles</p>
+          <p style={{ fontSize: "13px", color: "#94a3b8", margin: 0 }}>Define granular access levels for all organizational roles</p>
         </div>
         <div style={styles.controls}>
           {addingUser ? (
-            <div style={{ display: "flex", gap: "8px" }}>
+            <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
               <input 
                 value={newName} 
                 onChange={e => setNewName(e.target.value)}
                 placeholder="New role name..."
-                style={{ padding: "8px 12px", borderRadius: "8px", border: "1px solid #e2e8f0" }}
+                style={{ padding: "8px 12px", borderRadius: "8px", border: "1px solid #334155", background: "#0f172a", color: "#ffffff", outline: "none", fontSize: "13px" }}
               />
               <button 
                 style={{ ...styles.btnSave, padding: "8px 16px" }}
@@ -491,11 +495,11 @@ const UserSetting = () => {
                   </div>
                   <div style={{ flex: 1 }}>
                     {editingId === ut.id ? (
-                      <div style={{ display: "flex", gap: "4px" }}>
+                      <div style={{ display: "flex", gap: "6px", alignItems: "center" }}>
                         <input 
                           value={editName}
                           onChange={e => setEditName(e.target.value)}
-                          style={{ width: "80px", fontSize: "12px", padding: "2px" }}
+                          style={{ width: "90px", fontSize: "12px", padding: "4px 8px", background: "#0f172a", border: "1px solid #334155", color: "#ffffff", borderRadius: "6px", outline: "none" }}
                         />
                         <FaSave color="#10b981" cursor="pointer" onClick={() => updateUserType(ut.id)} />
                         <FaTimes color="#ef4444" cursor="pointer" onClick={cancelEdit} />
@@ -503,15 +507,15 @@ const UserSetting = () => {
                     ) : (
                       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                         <div>
-                          <div style={{ fontWeight: "600" }}>{ut.name}</div>
+                          <div style={{ fontWeight: "600", color: "#ffffff" }}>{ut.name}</div>
                           {ut.name.toLowerCase() === "admin" && (
-                            <span style={{ fontSize: "10px", color: "#10b981", fontWeight: "700" }}>SUPER ADMIN</span>
+                            <span style={{ fontSize: "10px", color: "#38bdf8", fontWeight: "700" }}>SUPER ADMIN</span>
                           )}
                         </div>
                         {ut.name.toLowerCase() !== "admin" && (
                           <div style={{ display: "flex", gap: "5px" }}>
                             <button style={styles.actionBtn} title="Edit Name" onClick={() => startEdit(ut)}>
-                              <FaEdit color="#64748b" />
+                              <FaEdit color="#94a3b8" />
                             </button>
                             <button style={styles.actionBtn} title="Delete Role" onClick={() => deleteUserType(ut.id, ut.name)}>
                               <FaTrashAlt color="#ef4444" />
@@ -550,10 +554,10 @@ const UserSetting = () => {
       <style>{`
         .spin { animation: spin 1.5s linear infinite; }
         @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
-        tr:hover td { background-color: #f8fafc !important; }
+        tr:hover td { background-color: rgba(51, 65, 85, 0.35) !important; }
         .tbl-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
-        .tbl-scroll::-webkit-scrollbar-track { background: #f1f5f9; }
-        .tbl-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+        .tbl-scroll::-webkit-scrollbar-track { background: #0f172a; }
+        .tbl-scroll::-webkit-scrollbar-thumb { background: #334155; border-radius: 10px; }
       `}</style>
     </div>
   );

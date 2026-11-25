@@ -1177,7 +1177,7 @@ const styles = {
     display: 'flex',
     justifyContent: 'center',
     alignItems: 'center',
-    zIndex: 1000,
+    zIndex: 10000,
     animation: 'fadeIn 0.3s ease'
   },
   modal: {

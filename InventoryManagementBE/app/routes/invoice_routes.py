@@ -527,8 +527,9 @@ def update_invoice(id):
         }), 500
 
 @invoice_bp.route('/invoice/<int:id>', methods=['DELETE'])
+@invoice_bp.route('/invoices/<int:id>', methods=['DELETE'])
 def delete_invoice(id):
-    """Delete invoice"""
+    """Delete invoice and restore product quantities"""
     try:
         invoice = Invoice.query.get(id)
         if not invoice:
@@ -537,20 +538,14 @@ def delete_invoice(id):
                 'error': 'Invoice not found'
             }), 404
         
-        # Check if invoice can be deleted
-        if invoice.status not in ['pending', 'cancelled']:
-            return jsonify({
-                'success': False,
-                'error': f'Cannot delete invoice with status: {invoice.status}'
-            }), 400
-        
-        # Restore stock
+        # Restore stock if items were linked to inventory products
         for item in invoice.items:
-            product = Product.query.get(item.product_id)
-            if product:
-                product.quantity += item.quantity
-                if hasattr(product, 'calculate_values'):
-                    product.calculate_values()
+            if item.product_id:
+                product = Product.query.get(item.product_id)
+                if product:
+                    product.quantity = (product.quantity or 0) + (item.quantity or 0)
+                    if hasattr(product, 'calculate_values'):
+                        product.calculate_values()
         
         # Delete invoice (cascade will delete items)
         db.session.delete(invoice)
