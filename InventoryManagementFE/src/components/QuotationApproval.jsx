@@ -1,6 +1,7 @@
 // QuotationApproval.jsx - Quotation Approval Module
 import React, { useState, useEffect } from "react";
 import axios from "axios";
+import { useNavigate } from "react-router-dom";
 import {
   FaClipboardCheck,
   FaCheckCircle,
@@ -14,6 +15,7 @@ import {
   FaTimes,
   FaUserCheck,
   FaBan,
+  FaFileInvoiceDollar,
 } from "react-icons/fa";
 
 const API_BASE_URL = process.env.REACT_APP_API_URL || "http://localhost:5000";
@@ -41,6 +43,7 @@ const formatDate = (dateStr) => {
 };
 
 const QuotationApproval = () => {
+  const navigate = useNavigate();
   const [quotations, setQuotations] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -83,6 +86,31 @@ const QuotationApproval = () => {
     } finally {
       setLoading(false);
     }
+  };
+
+  // Create Invoice from Approved Quotation
+  const handleCreateInvoice = (q) => {
+    navigate("/invoice", {
+      state: {
+        fromQuotation: true,
+        prefill: {
+          customerName: q.customerName || "",
+          customerPhone: q.customerPhone || "",
+          customerEmail: q.customerEmail || "",
+          customerAddress: q.customerAddress || "",
+          attn: q.attn || "",
+          yourPoNo: q.quotationNumber || "",
+          notes: q.notes || "",
+          items: (q.items || []).map((it) => ({
+            name: it.productName || it.name || "",
+            price: parseFloat(it.price) || 0,
+            quantity: parseInt(it.quantity) || 1,
+            unit: it.unit || "nos",
+            gst: parseFloat(it.gst) || 0,
+          })),
+        },
+      },
+    });
   };
 
   // Approve Quotation
@@ -610,6 +638,16 @@ const QuotationApproval = () => {
                             </button>
                           </>
                         )}
+
+                        {status === "approved" && (
+                          <button
+                            style={{ ...styles.btnAction, backgroundColor: "#7c3aed", color: "#ffffff" }}
+                            onClick={() => handleCreateInvoice(q)}
+                            title="Create Invoice from this Quotation"
+                          >
+                            <FaFileInvoiceDollar /> Invoice
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -840,6 +878,14 @@ const QuotationApproval = () => {
                       <FaBan /> Reject
                     </button>
                   </>
+                )}
+                {(selectedQuotation.approvalStatus || "").toLowerCase() === "approved" && (
+                  <button
+                    style={{ ...styles.btnAction, backgroundColor: "#7c3aed", color: "#fff", padding: "8px 16px" }}
+                    onClick={() => handleCreateInvoice(selectedQuotation)}
+                  >
+                    <FaFileInvoiceDollar /> Create Invoice
+                  </button>
                 )}
                 <button
                   style={{ ...styles.btnAction, backgroundColor: "#334155", color: "#fff", padding: "8px 16px" }}

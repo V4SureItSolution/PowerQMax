@@ -28,6 +28,7 @@ import DiscountPage from "./components/DiscountPage";
 import EnquiryPage from "./components/Enquiry";
 import CustomerPage from "./components/Customer";
 import PaymentTracking from "./components/PaymentTracking";
+import ProgressClaim from "./components/ProgressClaim";
 
 function Layout() {
   const location = useLocation();
@@ -88,6 +89,8 @@ function Layout() {
           <Route path="/paymenttracking" element={<PaymentTracking />} />
           <Route path="/payment-tracking" element={<PaymentTracking />} />
           <Route path="/paymentTracking" element={<PaymentTracking />} />
+          <Route path="/progress-claim" element={<ProgressClaim />} />
+          <Route path="/progressclaim" element={<ProgressClaim />} />
         </Routes>
       </div>
     </>

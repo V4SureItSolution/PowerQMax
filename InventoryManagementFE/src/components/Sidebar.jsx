@@ -64,6 +64,13 @@ const Sidebar = ({ isOpen }) => {
       return userPermissions.some(p => p.submodule_id === "quotations" && p.view === true);
     }
 
+    // Progress claim inherits from quotation_approval or quotations
+    if (submodule_id === "progress_claim") {
+      const hasDirect = userPermissions.some(p => p.submodule_id === "progress_claim" && p.view === true);
+      if (hasDirect) return true;
+      return userPermissions.some(p => (p.submodule_id === "quotation_approval" || p.submodule_id === "quotations") && p.view === true);
+    }
+
     // Delivery orders permission can also inherit from invoices/quotations if not explicitly set
     if (submodule_id === "delivery_orders") {
       const hasDirect = userPermissions.some(p => p.submodule_id === "delivery_orders" && p.view === true);
@@ -230,7 +237,7 @@ const Sidebar = ({ isOpen }) => {
           )}
 
           {/* Billing Section */}
-          {isSectionVisible(["service_bill", "service_bills", "quotations", "quotation_approval", "invoices", "delivery_orders", "purchase_orders", "discount"]) && (
+          {isSectionVisible(["service_bill", "service_bills", "quotations", "quotation_approval", "progress_claim", "invoices", "delivery_orders", "purchase_orders", "discount"]) && (
             <>
               <div style={styles.sectionTitle}>Billing</div>
               {hasPermission("service_bill") && (
@@ -261,10 +268,10 @@ const Sidebar = ({ isOpen }) => {
                 </NavLink>
               )}
 
-              {hasPermission("invoices") && (
-                <NavLink to="/invoice" style={getLinkStyle}>
-                  <FaFileInvoiceDollar style={styles.icon} />
-                  <span style={styles.text}>Invoices</span>
+              {hasPermission("progress_claim") && (
+                <NavLink to="/progress-claim" style={getLinkStyle}>
+                  <FaChartLine style={styles.icon} />
+                  <span style={styles.text}>Progress Claims</span>
                 </NavLink>
               )}
 
@@ -279,6 +286,13 @@ const Sidebar = ({ isOpen }) => {
                 <NavLink to="/purchase-order" style={getLinkStyle}>
                   <FaClipboardCheck style={styles.icon} />
                   <span style={styles.text}>Purchase Orders</span>
+                </NavLink>
+              )}
+
+              {hasPermission("invoices") && (
+                <NavLink to="/invoice" style={getLinkStyle}>
+                  <FaFileInvoiceDollar style={styles.icon} />
+                  <span style={styles.text}>Invoices</span>
                 </NavLink>
               )}
             </>

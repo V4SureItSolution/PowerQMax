@@ -128,6 +128,62 @@ const InvoicePage = () => {
   const modalRef = useRef(null);
   const viewModalRef = useRef(null);
 
+  // Approved Quotations state
+  const [approvedQuotations, setApprovedQuotations] = useState([]);
+  const [approvedQuotationsLoading, setApprovedQuotationsLoading] = useState(false);
+  const [showApprovedSection, setShowApprovedSection] = useState(true);
+
+  // Fetch approved quotations
+  const fetchApprovedQuotations = async () => {
+    setApprovedQuotationsLoading(true);
+    try {
+      const res = await api.get('/quotation?per_page=100');
+      const all = res.data?.items || [];
+      const approved = all.filter(
+        (q) => (q.approvalStatus || q.approval_status || '').toLowerCase() === 'approved'
+      );
+      setApprovedQuotations(approved);
+    } catch (err) {
+      console.error('Error fetching approved quotations:', err);
+    } finally {
+      setApprovedQuotationsLoading(false);
+    }
+  };
+
+  // Convert approved quotation to invoice (pre-fill modal)
+  const handleConvertQuotationToInvoice = (q) => {
+    resetForm();
+    setCustomer({
+      name: q.customerName || q.customer_name || '',
+      phone: q.customerPhone || q.customer_phone || '',
+      email: q.customerEmail || q.customer_email || '',
+      address: q.customerAddress || q.customer_address || '',
+      gstin: q.customerGstin || q.customer_gstin || '',
+      attn: q.attn || '',
+    });
+    setYourPoNo(q.quotationNumber || q.quotation_number || '');
+    setNotes(q.notes || '');
+    const loadedItems = (q.items || []).map((it, idx) => ({
+      id: idx,
+      productId: it.productId || it.product_id || null,
+      name: it.productName || it.product_name || it.name || '',
+      price: parseFloat(it.price) || 0,
+      quantity: parseInt(it.quantity) || 1,
+      unit: it.unit || 'nos',
+      gst: parseFloat(it.gst || it.gst_rate) || 0,
+      total: (parseFloat(it.price) || 0) * (parseInt(it.quantity) || 1),
+    }));
+    setItems(loadedItems);
+    setModalStep(1);
+    setShowModal(true);
+  };
+
+  useEffect(() => {
+    if (isAuthenticated) {
+      fetchApprovedQuotations();
+    }
+  }, [isAuthenticated]);
+
   // Helper function to safely format date
   const formatDate = (dateString) => {
     if (!dateString) return 'N/A';
@@ -1483,6 +1539,142 @@ const InvoicePage = () => {
       {success && (
         <div style={{ ...styles.alert, ...styles.alertSuccess, marginBottom: '20px', whiteSpace: 'pre-wrap' }}>
           ✅ {success}
+        </div>
+      )}
+
+      {/* ===== APPROVED QUOTATIONS SECTION ===== */}
+      {approvedQuotations.length > 0 && (
+        <div style={{
+          backgroundColor: "#1e293b",
+          border: "1px solid rgba(124,58,237,0.4)",
+          borderRadius: "10px",
+          marginBottom: "24px",
+          overflow: "hidden",
+        }}>
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              padding: "14px 20px",
+              background: "rgba(124,58,237,0.15)",
+              borderBottom: showApprovedSection ? "1px solid rgba(124,58,237,0.3)" : "none",
+              cursor: "pointer",
+            }}
+            onClick={() => setShowApprovedSection((v) => !v)}
+          >
+            <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+              <span style={{ fontSize: "16px" }}>✅</span>
+              <span style={{ fontWeight: "700", color: "#a78bfa", fontSize: "14px" }}>
+                Approved Quotations — Ready to Convert to Invoice
+              </span>
+              <span style={{
+                background: "#7c3aed",
+                color: "#fff",
+                borderRadius: "12px",
+                padding: "2px 10px",
+                fontSize: "12px",
+                fontWeight: "700",
+              }}>
+                {approvedQuotations.length}
+              </span>
+            </div>
+            <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+              <button
+                onClick={(e) => { e.stopPropagation(); fetchApprovedQuotations(); }}
+                style={{
+                  background: "rgba(124,58,237,0.3)",
+                  border: "1px solid rgba(124,58,237,0.5)",
+                  color: "#a78bfa",
+                  borderRadius: "6px",
+                  padding: "4px 10px",
+                  fontSize: "12px",
+                  cursor: "pointer",
+                }}
+              >
+                🔄 Refresh
+              </button>
+              <span style={{ color: "#a78bfa", fontSize: "18px" }}>
+                {showApprovedSection ? "▲" : "▼"}
+              </span>
+            </div>
+          </div>
+
+          {showApprovedSection && (
+            <div style={{ overflowX: "auto" }}>
+              {approvedQuotationsLoading ? (
+                <div style={{ padding: "20px", textAlign: "center", color: "#94a3b8" }}>Loading...</div>
+              ) : (
+                <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "13px" }}>
+                  <thead>
+                    <tr style={{ background: "#0f172a" }}>
+                      {["Quotation #", "Customer", "Phone", "Date", "Valid Until", "Total (SGD)", "Approved By", "Action"].map((h) => (
+                        <th key={h} style={{
+                          padding: "10px 14px",
+                          color: "#94a3b8",
+                          fontWeight: "600",
+                          fontSize: "11px",
+                          textTransform: "uppercase",
+                          borderBottom: "1px solid #334155",
+                          textAlign: "left",
+                        }}>{h}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {approvedQuotations.map((q) => (
+                      <tr key={q.id} style={{ borderBottom: "1px solid #334155" }}>
+                        <td style={{ padding: "10px 14px", color: "#a78bfa", fontWeight: "700" }}>
+                          {q.quotationNumber || q.quotation_number}
+                        </td>
+                        <td style={{ padding: "10px 14px", color: "#fff", fontWeight: "600" }}>
+                          {q.customerName || q.customer_name}
+                          {q.attn && <div style={{ fontSize: "11px", color: "#94a3b8" }}>Attn: {q.attn}</div>}
+                        </td>
+                        <td style={{ padding: "10px 14px", color: "#cbd5e1" }}>
+                          {q.customerPhone || q.customer_phone}
+                        </td>
+                        <td style={{ padding: "10px 14px", color: "#cbd5e1" }}>
+                          {q.quotationDate || q.quotation_date
+                            ? new Date(q.quotationDate || q.quotation_date).toLocaleDateString('en-SG')
+                            : '-'}
+                        </td>
+                        <td style={{ padding: "10px 14px", color: "#cbd5e1" }}>
+                          {q.validUntil || q.valid_until
+                            ? new Date(q.validUntil || q.valid_until).toLocaleDateString('en-SG')
+                            : '-'}
+                        </td>
+                        <td style={{ padding: "10px 14px", color: "#22c55e", fontWeight: "700" }}>
+                          ${safeNumber(q.total).toFixed(2)}
+                        </td>
+                        <td style={{ padding: "10px 14px", color: "#10b981" }}>
+                          {q.approvedBy || q.approved_by || 'Manager'}
+                        </td>
+                        <td style={{ padding: "10px 14px" }}>
+                          <button
+                            style={{
+                              background: "#7c3aed",
+                              color: "#fff",
+                              border: "none",
+                              borderRadius: "6px",
+                              padding: "6px 14px",
+                              fontSize: "12px",
+                              fontWeight: "700",
+                              cursor: "pointer",
+                              whiteSpace: "nowrap",
+                            }}
+                            onClick={() => handleConvertQuotationToInvoice(q)}
+                          >
+                            ➕ Create Invoice
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          )}
         </div>
       )}
 

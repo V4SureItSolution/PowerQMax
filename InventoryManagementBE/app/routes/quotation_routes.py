@@ -137,9 +137,13 @@ def create_quotation():
             items_total += item.total
             db.session.add(item)
         
-        # Calculate totals
+        # Calculate totals manually (avoid calculate_totals() which reads self.items before commit)
         quotation.subtotal = items_total
-        quotation.calculate_totals()
+        if quotation.discount_type == 'percentage':
+            quotation.discount = (items_total * quotation.discount_rate) / 100
+        else:
+            quotation.discount = min(quotation.discount_rate, items_total)
+        quotation.total = items_total - quotation.discount
         
         db.session.commit()
         
@@ -287,8 +291,13 @@ def update_quotation(id):
             
             quotation.subtotal = items_total
         
-        # Recalculate totals
-        quotation.calculate_totals()
+        # Recalculate totals manually
+        subtotal = quotation.subtotal or 0
+        if quotation.discount_type == 'percentage':
+            quotation.discount = (subtotal * quotation.discount_rate) / 100
+        else:
+            quotation.discount = min(quotation.discount_rate, subtotal)
+        quotation.total = subtotal - quotation.discount
         
         db.session.commit()
         

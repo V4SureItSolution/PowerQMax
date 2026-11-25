@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import axios from "axios";
+import { useNavigate } from "react-router-dom";
 import {
   FaTruck,
   FaPlus,
@@ -19,6 +20,7 @@ import {
   FaCalendarAlt,
   FaInfoCircle,
   FaCheckSquare,
+  FaFileInvoiceDollar,
 } from "react-icons/fa";
 import { POWERQ_LOGO_BASE64, BCA_LOGO_BASE64, COMPANY_STAMP_BASE64 } from "../assets/invoiceLogos";
 import { COMPANY_STAMP_CSS, renderCompanyStampHeading, renderCompanyStamp, renderDocumentFooterHtml, DOC_PRINT_SCRIPT, printDocumentHtml } from "../assets/companyStampHelper";
@@ -27,6 +29,7 @@ const FONT_FAMILY =
   "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
 
 const DeliveryOrderPage = () => {
+  const navigate = useNavigate();
   const api = axios.create({
     baseURL: "http://localhost:5000/api",
     withCredentials: true,
@@ -479,6 +482,32 @@ const DeliveryOrderPage = () => {
     } finally {
       setLoading(false);
     }
+  };
+
+  // Create Invoice from Completed Delivery Order
+  const handleCreateInvoiceFromDO = (doObj) => {
+    navigate("/invoice", {
+      state: {
+        fromDeliveryOrder: true,
+        prefill: {
+          customerName: doObj.customerName || doObj.customer_name || "",
+          customerPhone: doObj.customerPhone || doObj.customer_phone || "",
+          customerEmail: doObj.customerEmail || doObj.customer_email || "",
+          customerAddress: doObj.customerAddress || doObj.customer_address || "",
+          attn: doObj.attn || "",
+          yourPoNo: doObj.yourPoNo || doObj.your_po_no || "",
+          ourDoNo: doObj.doNumber || doObj.do_number || "",
+          notes: doObj.remarks || doObj.notes || "",
+          items: (doObj.items || []).map((it) => ({
+            name: it.productName || it.product_name || it.name || "",
+            price: 0,
+            quantity: parseInt(it.quantity) || 1,
+            unit: it.unit || "nos",
+            gst: 0,
+          })),
+        },
+      },
+    });
   };
 
   // Delete DO
@@ -1945,6 +1974,16 @@ const DeliveryOrderPage = () => {
                           <FaShippingFast />
                         </button>
 
+                        {(doObj.status === "completed" || doObj.status === "delivered") && (
+                          <button
+                            style={styles.actionBtn("#7c3aed")}
+                            onClick={() => handleCreateInvoiceFromDO(doObj)}
+                            title="Create Invoice from this Delivery Order"
+                          >
+                            <FaFileInvoiceDollar />
+                          </button>
+                        )}
+
                         <button
                           style={styles.actionBtn("#475569")}
                           onClick={() => handleOpenEditModal(doObj)}
@@ -2965,6 +3004,14 @@ const DeliveryOrderPage = () => {
               >
                 <FaPrint /> Print Delivery Order
               </button>
+              {(selectedDO.status === "completed" || selectedDO.status === "delivered") && (
+                <button
+                  style={{ ...styles.primaryBtn, background: "#7c3aed" }}
+                  onClick={() => handleCreateInvoiceFromDO(selectedDO)}
+                >
+                  <FaFileInvoiceDollar /> Create Invoice
+                </button>
+              )}
               <button
                 style={styles.secondaryBtn}
                 onClick={() => {

@@ -95,6 +95,18 @@ def create_app():
         except Exception as e:
             print(f"Expense schema check skipped/failed: {e}")
 
+        try:
+            from app.models.progress_claim import ensure_progress_claim_schema
+            ensure_progress_claim_schema(db.engine)
+        except Exception as e:
+            print(f"Progress claim schema check skipped/failed: {e}")
+
+        try:
+            from app.models.boq import ensure_boq_schema
+            ensure_boq_schema(db.engine)
+        except Exception as e:
+            print(f"BOQ schema check skipped/failed: {e}")
+
     # Register Blueprints
     from app.routes.login_routes import login_bp
     from app.routes.product_routes import product_bp
@@ -116,6 +128,8 @@ def create_app():
     from app.routes.payment_routes import payment_tracking_bp
     from app.routes.Check_permissions_routes import check_permissions_bp
     from app.routes.restore_permissions_routes import restore_permissions_bp
+    from app.routes.progress_claim_routes import progress_claim_bp
+    from app.routes.boq_routes import boq_bp
 
     app.register_blueprint(login_bp, url_prefix="/api")
     app.register_blueprint(product_bp, url_prefix="/api")
@@ -137,6 +151,8 @@ def create_app():
     app.register_blueprint(payment_tracking_bp)
     app.register_blueprint(check_permissions_bp)
     app.register_blueprint(restore_permissions_bp)
+    app.register_blueprint(progress_claim_bp, url_prefix='/api')
+    app.register_blueprint(boq_bp, url_prefix='/api')
 
     # Health Check Route
     @app.route('/api/health', methods=['GET'])
