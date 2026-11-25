@@ -78,6 +78,13 @@ const Sidebar = ({ isOpen }) => {
       return userPermissions.some(p => (p.submodule_id === "invoices" || p.submodule_id === "quotations" || p.submodule_id === "supplier_list") && p.view === true);
     }
 
+    // Payment tracking permission can inherit from supplier_list, add_supplier, or invoices if not explicitly set
+    if (submodule_id === "payment_tracking") {
+      const hasDirect = userPermissions.some(p => p.submodule_id === "payment_tracking" && p.view === true);
+      if (hasDirect) return true;
+      return userPermissions.some(p => (p.submodule_id === "supplier_list" || p.submodule_id === "add_supplier" || p.submodule_id === "invoices") && p.view === true);
+    }
+
     const perm = userPermissions.find(p => p.submodule_id === submodule_id);
     return perm ? perm.view === true : false;
   };
@@ -264,7 +271,7 @@ const Sidebar = ({ isOpen }) => {
               {hasPermission("delivery_orders") && (
                 <NavLink to="/delivery-order" style={getLinkStyle}>
                   <FaTruck style={styles.icon} />
-                  <span style={styles.text}>Delivery Orders</span>
+                  <span style={styles.text}>Work Completion</span>
                 </NavLink>
               )}
 

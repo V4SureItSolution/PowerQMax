@@ -18,6 +18,7 @@ import {
   FaShippingFast,
   FaCalendarAlt,
   FaInfoCircle,
+  FaCheckSquare,
 } from "react-icons/fa";
 import { POWERQ_LOGO_BASE64, BCA_LOGO_BASE64, COMPANY_STAMP_BASE64 } from "../assets/invoiceLogos";
 import { COMPANY_STAMP_CSS, renderCompanyStampHeading, renderCompanyStamp, renderDocumentFooterHtml, DOC_PRINT_SCRIPT, printDocumentHtml } from "../assets/companyStampHelper";
@@ -67,7 +68,7 @@ const DeliveryOrderPage = () => {
 
   // Status update form
   const [statusUpdateData, setStatusUpdateData] = useState({
-    status: "dispatched",
+    status: "completed",
     driverName: "",
     vehicleNo: "",
     receivedBy: "",
@@ -91,7 +92,7 @@ const DeliveryOrderPage = () => {
     vehicleNo: "",
     driverName: "",
     trackingNo: "",
-    status: "pending",
+    status: "completed",
     preparedBy: "",
     deliveredBy: "",
     notes: "",
@@ -215,7 +216,7 @@ const DeliveryOrderPage = () => {
       vehicleNo: "",
       driverName: "",
       trackingNo: "",
-      status: "pending",
+      status: "completed",
       preparedBy: loggedInName,
       deliveredBy: "",
       notes: "",
@@ -273,7 +274,7 @@ const DeliveryOrderPage = () => {
       vehicleNo: doObj.vehicleNo || doObj.vehicle_no || "",
       driverName: doObj.driverName || doObj.driver_name || "",
       trackingNo: doObj.trackingNo || doObj.tracking_no || "",
-      status: doObj.status || "pending",
+      status: doObj.status || "completed",
       preparedBy: doObj.preparedBy || doObj.prepared_by || "",
       deliveredBy: doObj.deliveredBy || doObj.delivered_by || "",
       notes: doObj.remarks || doObj.notes || "",
@@ -446,7 +447,7 @@ const DeliveryOrderPage = () => {
   const handleOpenStatusModal = (doObj) => {
     setSelectedDO(doObj);
     setStatusUpdateData({
-      status: doObj.status || "dispatched",
+      status: doObj.status || "completed",
       driverName: doObj.driverName || doObj.driver_name || "",
       vehicleNo: doObj.vehicleNo || doObj.vehicle_no || "",
       receivedBy: doObj.receivedBy || doObj.received_by || "",
@@ -513,6 +514,12 @@ const DeliveryOrderPage = () => {
     const formattedDate = doDate
       ? new Date(doDate).toLocaleDateString("en-GB")
       : "";
+
+    // Determine Work Status checkboxes
+    const rawStatus = (doObj.status || doObj.workStatus || doObj.work_status || "").toLowerCase().trim();
+    const isCompleted = rawStatus === "completed" || rawStatus === "delivered";
+    const isPartiallyCompleted = rawStatus === "partially_completed" || rawStatus === "partially completed" || rawStatus === "dispatched";
+    const isFollowUpRequired = rawStatus === "follow_up_required" || rawStatus === "follow-up required" || rawStatus === "follow up required";
 
     const itemsHtml = (doObj.items || [])
       .map(
@@ -745,7 +752,7 @@ const DeliveryOrderPage = () => {
           .do-status-box {
             border: 1px solid #b6c4d5;
             border-radius: 4px;
-            padding: 7px 12px 8px 12px;
+            padding: 8px 12px 10px 12px;
             margin-bottom: 8px;
             background: #ffffff;
             page-break-inside: avoid;
@@ -754,7 +761,7 @@ const DeliveryOrderPage = () => {
             display: flex;
             align-items: center;
             font-size: 8.5pt;
-            margin-bottom: 5px;
+            margin-bottom: 8px;
           }
           .do-status-label {
             font-weight: bold;
@@ -764,38 +771,55 @@ const DeliveryOrderPage = () => {
           .do-status-option {
             display: inline-flex;
             align-items: center;
-            margin-right: 20px;
+            margin-right: 22px;
             color: #1e293b;
             font-size: 8.5pt;
           }
           .chk-box {
-            display: inline-block;
-            width: 10px;
-            height: 10px;
-            border: 1.2px solid #475569;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 14px;
+            height: 14px;
+            border: 1.4px solid #334155;
+            border-radius: 2px;
             margin-right: 6px;
             background: #ffffff;
             box-sizing: border-box;
+            font-size: 11pt;
+            font-weight: 800;
+            line-height: 1;
+            color: #0b2f6b;
+            vertical-align: middle;
+            text-align: center;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+          }
+          .chk-box.checked {
+            border-color: #0b2f6b;
+            color: #0b2f6b;
           }
           .do-remarks-label {
             font-weight: bold;
             color: #0b2f6b;
             font-size: 8.5pt;
-            margin-top: 3px;
+            margin-top: 4px;
             margin-bottom: 4px;
           }
-          .do-remarks-text {
-            font-size: 8pt;
-            color: #0f172a;
-            line-height: 1.4;
-            min-height: 28px;
-            padding: 2px 0;
-            white-space: pre-wrap;
+          .do-remarks-container {
+            display: flex;
+            flex-direction: column;
+            width: 100%;
+            margin-top: 2px;
+            margin-bottom: 2px;
           }
           .do-remarks-line {
-            border-bottom: 1px solid #9eb0c7;
-            height: 16px;
+            border-bottom: 1.2px solid #94a3b8;
+            height: 22px;
             width: 100%;
+            box-sizing: border-box;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
           }
 
           /* Terms & Conditions Box */
@@ -1062,18 +1086,16 @@ const DeliveryOrderPage = () => {
           <div class="do-status-box">
             <div class="do-status-row">
               <span class="do-status-label">Work Status:</span>
-              <span class="do-status-option"><span class="chk-box"></span>Completed</span>
-              <span class="do-status-option"><span class="chk-box"></span>Partially Completed</span>
-              <span class="do-status-option"><span class="chk-box"></span>Follow-up Required</span>
+              <span class="do-status-option"><span class="chk-box ${isCompleted ? 'checked' : ''}">${isCompleted ? '&#10003;' : ''}</span>Completed</span>
+              <span class="do-status-option"><span class="chk-box ${isPartiallyCompleted ? 'checked' : ''}">${isPartiallyCompleted ? '&#10003;' : ''}</span>Partially Completed</span>
+              <span class="do-status-option"><span class="chk-box ${isFollowUpRequired ? 'checked' : ''}">${isFollowUpRequired ? '&#10003;' : ''}</span>Follow-up Required</span>
             </div>
             <div class="do-remarks-label">Client Remarks:</div>
-            ${(doObj.remarks || doObj.notes || doObj.clientRemarks) ? `
-              <div class="do-remarks-text">${String(doObj.remarks || doObj.notes || doObj.clientRemarks).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br/>')}</div>
-            ` : `
+            <div class="do-remarks-container">
               <div class="do-remarks-line"></div>
               <div class="do-remarks-line"></div>
               <div class="do-remarks-line"></div>
-            `}
+            </div>
           </div>
 
           <!-- Terms & Conditions -->
@@ -1144,6 +1166,18 @@ const DeliveryOrderPage = () => {
     `;
 
     printDocumentHtml(printContent, "PowerQmax_DeliveryPage");
+  };
+
+  // Helper to format work status display labels
+  const formatWorkStatus = (status) => {
+    if (!status) return "Completed";
+    const norm = status.toLowerCase().trim();
+    if (norm === "completed" || norm === "delivered") return "Completed";
+    if (norm === "partially_completed" || norm === "dispatched") return "Partially Completed";
+    if (norm === "follow_up_required") return "Follow-up Required";
+    if (norm === "pending") return "Pending";
+    if (norm === "cancelled") return "Cancelled";
+    return status.replace(/_/g, " ");
   };
 
   // Styles sharing identical system font with the rest of PowerQMax
@@ -1319,21 +1353,37 @@ const DeliveryOrderPage = () => {
       fontFamily: FONT_FAMILY,
     },
     badge: (status) => {
+      const norm = (status || "").toLowerCase().trim();
       const colors = {
-        pending: {
-          bg: "rgba(245, 158, 11, 0.15)",
-          text: "#f59e0b",
-          border: "#f59e0b",
+        completed: {
+          bg: "rgba(16, 185, 129, 0.15)",
+          text: "#10b981",
+          border: "#10b981",
+        },
+        delivered: {
+          bg: "rgba(16, 185, 129, 0.15)",
+          text: "#10b981",
+          border: "#10b981",
+        },
+        partially_completed: {
+          bg: "rgba(56, 189, 248, 0.15)",
+          text: "#38bdf8",
+          border: "#38bdf8",
         },
         dispatched: {
           bg: "rgba(56, 189, 248, 0.15)",
           text: "#38bdf8",
           border: "#38bdf8",
         },
-        delivered: {
-          bg: "rgba(16, 185, 129, 0.15)",
-          text: "#10b981",
-          border: "#10b981",
+        follow_up_required: {
+          bg: "rgba(245, 158, 11, 0.15)",
+          text: "#f59e0b",
+          border: "#f59e0b",
+        },
+        pending: {
+          bg: "rgba(148, 163, 184, 0.15)",
+          text: "#94a3b8",
+          border: "#64748b",
         },
         cancelled: {
           bg: "rgba(239, 68, 68, 0.15)",
@@ -1341,7 +1391,7 @@ const DeliveryOrderPage = () => {
           border: "#ef4444",
         },
       };
-      const c = colors[status] || colors.pending;
+      const c = colors[norm] || colors.completed;
       return {
         background: c.bg,
         color: c.text,
@@ -1703,9 +1753,10 @@ const DeliveryOrderPage = () => {
         <div style={styles.statusPillGroup}>
           {[
             { id: "all", label: "All Status", color: "#475569" },
-            { id: "pending", label: "Pending", color: "#f59e0b" },
-            { id: "dispatched", label: "Dispatched", color: "#0284c7" },
-            { id: "delivered", label: "Delivered", color: "#10b981" },
+            { id: "completed", label: "Completed", color: "#10b981" },
+            { id: "partially_completed", label: "Partially Completed", color: "#0284c7" },
+            { id: "follow_up_required", label: "Follow-up Required", color: "#f59e0b" },
+            { id: "pending", label: "Pending", color: "#64748b" },
             { id: "cancelled", label: "Cancelled", color: "#ef4444" },
           ].map((pill) => (
             <button
@@ -1857,7 +1908,7 @@ const DeliveryOrderPage = () => {
                     </td>
                     <td style={styles.td}>
                       <span style={styles.badge(doObj.status)}>
-                        {doObj.status || "pending"}
+                        {formatWorkStatus(doObj.status)}
                       </span>
                     </td>
                     <td style={{ ...styles.td, textAlign: "right" }}>
@@ -1985,7 +2036,7 @@ const DeliveryOrderPage = () => {
                   <div style={styles.sectionCardHeader}>
                     <FaCalendarAlt /> Order &amp; Reference Information
                   </div>
-                  <div style={{ ...styles.grid3, marginBottom: "14px" }}>
+                  <div style={{ ...styles.grid2, marginBottom: "14px" }}>
                     <div style={styles.formField}>
                       <label style={styles.label}>DO Number *</label>
                       <input
@@ -2010,21 +2061,112 @@ const DeliveryOrderPage = () => {
                         required
                       />
                     </div>
+                  </div>
 
-                    <div style={styles.formField}>
-                      <label style={styles.label}>Initial Status</label>
-                      <select
-                        style={styles.input}
-                        value={formData.status}
-                        onChange={(e) =>
-                          setFormData({ ...formData, status: e.target.value })
-                        }
-                      >
-                        <option value="pending">Pending</option>
-                        <option value="dispatched">Dispatched</option>
-                        <option value="delivered">Delivered</option>
-                        <option value="cancelled">Cancelled</option>
-                      </select>
+                  {/* Work Status Interactive Tick Boxes */}
+                  <div
+                    style={{
+                      marginBottom: "14px",
+                      padding: "12px 14px",
+                      background: "#0f172a",
+                      border: "1px solid #334155",
+                      borderRadius: "6px",
+                    }}
+                  >
+                    <label
+                      style={{
+                        ...styles.label,
+                        marginBottom: "10px",
+                        color: "#38bdf8",
+                        fontWeight: "700",
+                        fontSize: "12px",
+                        textTransform: "uppercase",
+                        letterSpacing: "0.5px",
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "6px",
+                      }}
+                    >
+                      <FaCheckSquare style={{ color: "#0284c7" }} /> Work Status * (Click to tick)
+                    </label>
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "14px",
+                        flexWrap: "wrap",
+                      }}
+                    >
+                      {[
+                        { id: "completed", label: "Completed" },
+                        {
+                          id: "partially_completed",
+                          label: "Partially Completed",
+                        },
+                        {
+                          id: "follow_up_required",
+                          label: "Follow-up Required",
+                        },
+                      ].map((opt) => {
+                        const isChecked =
+                          formData.status === opt.id ||
+                          (opt.id === "completed" &&
+                            formData.status === "delivered") ||
+                          (opt.id === "partially_completed" &&
+                            formData.status === "dispatched");
+                        return (
+                          <div
+                            key={opt.id}
+                            onClick={() =>
+                              setFormData({
+                                ...formData,
+                                status: isChecked ? "" : opt.id,
+                              })
+                            }
+                            style={{
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: "9px",
+                              cursor: "pointer",
+                              userSelect: "none",
+                              fontSize: "13px",
+                              fontWeight: isChecked ? "700" : "500",
+                              color: isChecked ? "#ffffff" : "#94a3b8",
+                              background: isChecked
+                                ? "rgba(2, 132, 199, 0.22)"
+                                : "#1e293b",
+                              border: `1.5px solid ${
+                                isChecked ? "#0284c7" : "#334155"
+                              }`,
+                              borderRadius: "6px",
+                              padding: "8px 16px",
+                              transition: "all 0.15s ease",
+                            }}
+                          >
+                            <span
+                              style={{
+                                width: "18px",
+                                height: "18px",
+                                borderRadius: "3px",
+                                border: `1.8px solid ${
+                                  isChecked ? "#38bdf8" : "#64748b"
+                                }`,
+                                background: isChecked ? "#0284c7" : "#0f172a",
+                                display: "inline-flex",
+                                alignItems: "center",
+                                justifyContent: "center",
+                                color: "#ffffff",
+                                fontSize: "13px",
+                                fontWeight: "900",
+                                lineHeight: 1,
+                              }}
+                            >
+                              {isChecked ? "✓" : ""}
+                            </span>
+                            <span>{opt.label}</span>
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
 
@@ -2509,15 +2651,15 @@ const DeliveryOrderPage = () => {
                 {/* 5. REMARKS & SPECIAL INSTRUCTIONS */}
                 <div style={{ ...styles.sectionCard, marginBottom: 0 }}>
                   <div style={styles.sectionCardHeader}>
-                    <FaInfoCircle /> Remarks / Client Remarks
+                    <FaInfoCircle /> Remarks / Special Instructions
                   </div>
                   <label style={{ ...styles.label, marginBottom: "6px" }}>
-                    Remarks (Printed under &quot;Client Remarks&quot; on the Delivery Order):
+                    Remarks / Work Completion Notes:
                   </label>
                   <textarea
                     rows="3"
                     style={{ ...styles.input, resize: "vertical" }}
-                    placeholder="Line 1: e.g. Work completed satisfactorily&#10;Line 2: e.g. Site inspection passed&#10;Line 3: e.g. Customer acknowledged receipt"
+                    placeholder="Enter any work completion notes or remarks"
                     value={formData.remarks || formData.notes || ""}
                     onChange={(e) => {
                       const val = e.target.value;
@@ -2589,7 +2731,7 @@ const DeliveryOrderPage = () => {
                   ).substring(0, 10)}{" "}
                   &bull;{" "}
                   <span style={styles.badge(selectedDO.status)}>
-                    {selectedDO.status || "pending"}
+                    {formatWorkStatus(selectedDO.status)}
                   </span>
                 </div>
               </div>
@@ -2874,30 +3016,114 @@ const DeliveryOrderPage = () => {
                 <strong>{selectedDO.doNumber || selectedDO.do_number}</strong>
               </div>
 
-              <div style={styles.formField}>
-                <label style={styles.label}>Select Status *</label>
-                <select
-                  style={styles.input}
-                  value={statusUpdateData.status}
-                  onChange={(e) =>
-                    setStatusUpdateData({
-                      ...statusUpdateData,
-                      status: e.target.value,
-                    })
-                  }
+              <div
+                style={{
+                  marginBottom: "16px",
+                  padding: "12px 14px",
+                  background: "#0f172a",
+                  border: "1px solid #334155",
+                  borderRadius: "6px",
+                }}
+              >
+                <label
+                  style={{
+                    ...styles.label,
+                    marginBottom: "10px",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "6px",
+                    color: "#38bdf8",
+                    fontWeight: "700",
+                    fontSize: "12px",
+                    textTransform: "uppercase",
+                    letterSpacing: "0.5px",
+                  }}
                 >
-                  <option value="pending">Pending</option>
-                  <option value="dispatched">
-                    Dispatched (Out for Delivery)
-                  </option>
-                  <option value="delivered">
-                    Delivered (Received by Customer)
-                  </option>
-                  <option value="cancelled">Cancelled</option>
-                </select>
+                  <FaCheckSquare style={{ color: "#0284c7" }} /> Work Status * (Click to tick)
+                </label>
+                <div
+                  style={{
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "10px",
+                  }}
+                >
+                  {[
+                    { id: "completed", label: "Completed" },
+                    {
+                      id: "partially_completed",
+                      label: "Partially Completed",
+                    },
+                    {
+                      id: "follow_up_required",
+                      label: "Follow-up Required",
+                    },
+                  ].map((opt) => {
+                    const isChecked =
+                      statusUpdateData.status === opt.id ||
+                      (opt.id === "completed" &&
+                        statusUpdateData.status === "delivered") ||
+                      (opt.id === "partially_completed" &&
+                        statusUpdateData.status === "dispatched");
+                    return (
+                      <div
+                        key={opt.id}
+                        onClick={() =>
+                          setStatusUpdateData({
+                            ...statusUpdateData,
+                            status: isChecked ? "" : opt.id,
+                          })
+                        }
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          gap: "10px",
+                          cursor: "pointer",
+                          userSelect: "none",
+                          fontSize: "13px",
+                          fontWeight: isChecked ? "700" : "500",
+                          color: isChecked ? "#ffffff" : "#94a3b8",
+                          background: isChecked
+                            ? "rgba(2, 132, 199, 0.22)"
+                            : "#1e293b",
+                          border: `1.5px solid ${
+                            isChecked ? "#0284c7" : "#334155"
+                          }`,
+                          borderRadius: "6px",
+                          padding: "9px 14px",
+                          transition: "all 0.15s ease",
+                        }}
+                      >
+                        <span
+                          style={{
+                            width: "18px",
+                            height: "18px",
+                            borderRadius: "3px",
+                            border: `1.8px solid ${
+                              isChecked ? "#38bdf8" : "#64748b"
+                            }`,
+                            background: isChecked ? "#0284c7" : "#0f172a",
+                            display: "inline-flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            color: "#ffffff",
+                            fontSize: "13px",
+                            fontWeight: "900",
+                            lineHeight: 1,
+                            flexShrink: 0,
+                          }}
+                        >
+                          {isChecked ? "✓" : ""}
+                        </span>
+                        <span>{opt.label}</span>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
 
-              {statusUpdateData.status === "dispatched" && (
+              {(statusUpdateData.status === "partially_completed" ||
+                statusUpdateData.status === "dispatched") && (
                 <div
                   style={{
                     marginTop: "12px",
@@ -2937,7 +3163,8 @@ const DeliveryOrderPage = () => {
                 </div>
               )}
 
-              {statusUpdateData.status === "delivered" && (
+              {(statusUpdateData.status === "completed" ||
+                statusUpdateData.status === "delivered") && (
                 <div
                   style={{
                     marginTop: "12px",

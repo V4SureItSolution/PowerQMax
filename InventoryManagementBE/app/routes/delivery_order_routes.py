@@ -194,7 +194,7 @@ def create_delivery_order():
             vehicle_no=(data.get('vehicleNo') or data.get('vehicle_no') or '').strip(),
             driver_name=(data.get('driverName') or data.get('driver_name') or '').strip(),
             tracking_no=(data.get('trackingNo') or data.get('tracking_no') or '').strip(),
-            status=(data.get('status') or 'pending').strip().lower(),
+            status=(data.get('status') or 'completed').strip().lower(),
             prepared_by=(data.get('preparedBy') or data.get('prepared_by') or '').strip(),
             delivered_by=(data.get('deliveredBy') or data.get('delivered_by') or '').strip(),
             notes=(data.get('remarks') or data.get('clientRemarks') or data.get('notes') or '').strip(),
@@ -368,15 +368,20 @@ def update_do_status(id):
         data = request.get_json() or {}
         new_status = (data.get('status') or '').strip().lower()
 
-        if new_status not in ['pending', 'dispatched', 'delivered', 'cancelled']:
+        valid_statuses = [
+            'completed', 'partially_completed', 'follow_up_required',
+            'pending', 'dispatched', 'delivered', 'cancelled'
+        ]
+        if new_status not in valid_statuses:
             return jsonify({'success': False, 'error': 'Invalid status'}), 400
 
         do.status = new_status
 
-        if new_status == 'delivered':
-            do.received_by = (data.get('receivedBy') or data.get('received_by') or do.received_by or '').strip()
+        if new_status in ['completed', 'delivered']:
+            if 'receivedBy' in data or 'received_by' in data:
+                do.received_by = (data.get('receivedBy') or data.get('received_by') or '').strip()
             do.received_date = datetime.utcnow()
-        elif new_status == 'dispatched':
+        elif new_status in ['partially_completed', 'dispatched']:
             if 'driverName' in data or 'driver_name' in data:
                 do.driver_name = (data.get('driverName') or data.get('driver_name', '')).strip()
             if 'vehicleNo' in data or 'vehicle_no' in data:

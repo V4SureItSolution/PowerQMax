@@ -4,7 +4,7 @@ from app import db
 from app.models.supplier import Supplier
 from app.models.supplier import Item
 from app.models.payment import SupplierPayment
-from app.models.expense import Expense, ensure_expense_schema
+from app.models.expense import Expense, ExpensePartialPayment, ensure_expense_schema
 from datetime import datetime, date, timedelta
 import logging
 import traceback
@@ -527,7 +527,7 @@ DEFAULT_EXPENSE_CATEGORIES = [
 
 @payment_tracking_bp.route('/expenses/categories', methods=['GET'])
 def get_expense_categories():
-    """Get list of expense categories (standard + custom from existing entries)"""
+    """Get list of distinct expense/payment categories recorded in the system"""
     try:
         custom_cats = db.session.query(Expense.category).distinct().filter(Expense.category != None).all()
         cats_set = set(DEFAULT_EXPENSE_CATEGORIES)
@@ -535,7 +535,6 @@ def get_expense_categories():
             if c and c.strip():
                 cats_set.add(c.strip())
         
-        # Sort so standard categories remain first, custom alphabetically
         sorted_cats = [c for c in DEFAULT_EXPENSE_CATEGORIES if c in cats_set]
         extra_cats = sorted([c for c in cats_set if c not in DEFAULT_EXPENSE_CATEGORIES])
         
@@ -551,17 +550,108 @@ def get_expense_categories():
         }), 200
 
 
+@payment_tracking_bp.route('/expenses/reminders', methods=['GET'])
+def get_payment_reminders():
+    """
+    Get payment reminders and alerts:
+    - Overdue payments: due_date < today and pending_amount > 0
+    - Due today: due_date == today and pending_amount > 0
+    - Upcoming payments: due_date > today and pending_amount > 0 (within next 30 days)
+    Includes:
+      Payment Category, Payment Description, Total Amount, Due Date, Pending Amount
+    """
+    try:
+        today = date.today()
+        # Fetch all unpaid/partially paid expenses that have a due date
+        all_expenses = Expense.query.filter(Expense.due_date != None).all()
+
+        overdue_list = []
+        due_today_list = []
+        upcoming_list = []
+
+        overdue_pending = 0.0
+        due_today_pending = 0.0
+        upcoming_pending = 0.0
+
+        for exp in all_expenses:
+            # Skip if fully paid
+            if exp.payment_status == 'Paid' or exp.remaining_amount <= 0:
+                continue
+
+            item_data = {
+                'id': exp.id,
+                'category': exp.category or 'General',
+                'description': exp.description,
+                'total_amount': float(exp.amount or 0.0),
+                'total_paid': exp.total_paid,
+                'pending_amount': exp.remaining_amount,
+                'remaining_amount': exp.remaining_amount,
+                'due_date': exp.due_date.strftime('%Y-%m-%d') if exp.due_date else None,
+                'expense_date': exp.expense_date.strftime('%Y-%m-%d') if exp.expense_date else None,
+                'payment_status': exp.payment_status,
+                'due_status': exp.due_status,
+                'days_until_due': exp.days_until_due,
+                'reference_number': exp.reference_number,
+                'bill_attachment': exp.bill_attachment,
+                'last_payment_date': exp.last_payment_date.strftime('%Y-%m-%d') if exp.last_payment_date else None
+            }
+
+            if exp.due_date < today:
+                overdue_list.append(item_data)
+                overdue_pending += exp.remaining_amount
+            elif exp.due_date == today:
+                due_today_list.append(item_data)
+                due_today_pending += exp.remaining_amount
+            else:
+                upcoming_list.append(item_data)
+                upcoming_pending += exp.remaining_amount
+
+        # Sort: Overdue oldest due date first, Upcoming nearest due date first
+        overdue_list.sort(key=lambda x: x['due_date'])
+        upcoming_list.sort(key=lambda x: x['due_date'])
+
+        return jsonify({
+            'success': True,
+            'reminders': {
+                'overdue': overdue_list,
+                'due_today': due_today_list,
+                'upcoming': upcoming_list
+            },
+            'stats': {
+                'overdue_count': len(overdue_list),
+                'overdue_pending': round(overdue_pending, 2),
+                'due_today_count': len(due_today_list),
+                'due_today_pending': round(due_today_pending, 2),
+                'upcoming_count': len(upcoming_list),
+                'upcoming_pending': round(upcoming_pending, 2),
+                'total_attention_count': len(overdue_list) + len(due_today_list) + len(upcoming_list),
+                'total_attention_pending': round(overdue_pending + due_today_pending + upcoming_pending, 2),
+                'current_date': today.strftime('%Y-%m-%d')
+            }
+        }), 200
+
+    except Exception as e:
+        logger.error(f"Error fetching payment reminders: {str(e)}")
+        traceback.print_exc()
+        return jsonify({
+            'success': False,
+            'error': f'Failed to fetch reminders: {str(e)}'
+        }), 500
+
+
 @payment_tracking_bp.route('/expenses', methods=['GET'])
 def get_expenses():
     """
-    Get expenses with comprehensive filtering:
+    Get payment/expense entries with comprehensive filtering:
     - filter_type: 'all' | 'daily' | 'monthly' | 'custom'
     - date: specific date 'YYYY-MM-DD' for daily filter
     - month: specific month 'YYYY-MM' for monthly filter
-    - from_date / start_date, to_date / end_date for custom range
-    - category: category name
-    - payment_method: payment method
-    - search: search keyword
+    - from_date / to_date: for custom date range
+    - status: 'all' | 'pending' | 'partially_paid' | 'paid' | 'overdue'
+    - due_status: 'all' | 'overdue' | 'due_today' | 'upcoming'
+    - category: manual category string filter
+    - payment_method: payment mode filter
+    - search: keyword search in description, category, reference_number, notes
     - page, limit: pagination
     """
     try:
@@ -572,28 +662,29 @@ def get_expenses():
         to_date = request.args.get('to_date') or request.args.get('end_date')
         category = request.args.get('category')
         payment_method = request.args.get('payment_method')
+        status_filter = request.args.get('status', 'all').lower()
+        due_status_filter = request.args.get('due_status', 'all').lower()
         search = request.args.get('search', '').strip()
-        
+
         page = request.args.get('page', 1, type=int)
-        limit = request.args.get('limit', 0, type=int)  # 0 means return all, or positive for pagination
-        
+        limit = request.args.get('limit', 0, type=int)
+
         query = Expense.query
 
-        # 1. Date / Period Filters
+        # 1. Date / Period Filters (based on expense_date or due_date)
         if filter_type == 'daily':
             if selected_date:
                 try:
                     d = datetime.strptime(selected_date, '%Y-%m-%d').date()
-                    query = query.filter(Expense.expense_date == d)
+                    query = query.filter(or_(Expense.expense_date == d, Expense.due_date == d))
                 except ValueError:
                     pass
             else:
-                # Default daily is today
-                query = query.filter(Expense.expense_date == date.today())
-                
+                today = date.today()
+                query = query.filter(or_(Expense.expense_date == today, Expense.due_date == today))
+
         elif filter_type == 'monthly':
             if selected_month:
-                # format YYYY-MM
                 try:
                     parts = selected_month.split('-')
                     y = int(parts[0])
@@ -603,56 +694,51 @@ def get_expenses():
                         end_d = date(y + 1, 1, 1) - timedelta(days=1)
                     else:
                         end_d = date(y, m + 1, 1) - timedelta(days=1)
-                    query = query.filter(and_(Expense.expense_date >= start_d, Expense.expense_date <= end_d))
+                    query = query.filter(
+                        or_(
+                            and_(Expense.expense_date >= start_d, Expense.expense_date <= end_d),
+                            and_(Expense.due_date >= start_d, Expense.due_date <= end_d)
+                        )
+                    )
                 except Exception:
                     pass
             else:
-                # Default monthly is current month
                 today = date.today()
                 start_d = date(today.year, today.month, 1)
                 if today.month == 12:
                     end_d = date(today.year + 1, 1, 1) - timedelta(days=1)
                 else:
                     end_d = date(today.year, today.month + 1, 1) - timedelta(days=1)
-                query = query.filter(and_(Expense.expense_date >= start_d, Expense.expense_date <= end_d))
-                
+                query = query.filter(
+                    or_(
+                        and_(Expense.expense_date >= start_d, Expense.expense_date <= end_d),
+                        and_(Expense.due_date >= start_d, Expense.due_date <= end_d)
+                    )
+                )
+
         elif filter_type == 'custom':
             if from_date:
                 try:
                     fd = datetime.strptime(from_date, '%Y-%m-%d').date()
-                    query = query.filter(Expense.expense_date >= fd)
+                    query = query.filter(or_(Expense.expense_date >= fd, Expense.due_date >= fd))
                 except ValueError:
                     pass
             if to_date:
                 try:
                     td = datetime.strptime(to_date, '%Y-%m-%d').date()
-                    query = query.filter(Expense.expense_date <= td)
-                except ValueError:
-                    pass
-        else:
-            # Fallback if specific dates passed without filter_type explicitly set
-            if from_date:
-                try:
-                    fd = datetime.strptime(from_date, '%Y-%m-%d').date()
-                    query = query.filter(Expense.expense_date >= fd)
-                except ValueError:
-                    pass
-            if to_date:
-                try:
-                    td = datetime.strptime(to_date, '%Y-%m-%d').date()
-                    query = query.filter(Expense.expense_date <= td)
+                    query = query.filter(or_(Expense.expense_date <= td, Expense.due_date <= td))
                 except ValueError:
                     pass
 
-        # 2. Category Filter
+        # 2. Category Filter (exact or substring)
         if category and category.lower() != 'all':
-            query = query.filter(Expense.category == category)
+            query = query.filter(Expense.category.ilike(f"%{category.strip()}%"))
 
         # 3. Payment Method Filter
         if payment_method and payment_method.lower() != 'all':
             query = query.filter(Expense.payment_method == payment_method)
 
-        # 4. Search Keyword Filter
+        # 4. Search Filter
         if search:
             search_pattern = f"%{search}%"
             query = query.filter(
@@ -665,36 +751,67 @@ def get_expenses():
                 )
             )
 
-        # Order by expense date descending, then id descending
-        query = query.order_by(Expense.expense_date.desc(), Expense.id.desc())
+        # Order by expense_date descending, then id descending
+        all_results = query.order_by(Expense.expense_date.desc(), Expense.id.desc()).all()
 
-        # Total amount for the filtered query
-        all_filtered = query.all()
-        total_amount = sum(float(e.amount or 0) for e in all_filtered)
-        total_count = len(all_filtered)
+        # 5. Apply Status and Due Status filtering in Python for 100% calculation accuracy
+        filtered_items = []
+        for exp in all_results:
+            p_status = exp.payment_status.lower().replace(" ", "_")
+            d_status = exp.due_status.lower().replace(" ", "_")
 
-        # Handle Pagination if requested
+            if status_filter != 'all':
+                if status_filter == 'pending' and p_status != 'pending':
+                    continue
+                elif status_filter in ['partially_paid', 'partiallypaid', 'partial'] and p_status != 'partially_paid':
+                    continue
+                elif status_filter == 'paid' and p_status != 'paid':
+                    continue
+                elif status_filter == 'overdue' and p_status != 'overdue':
+                    continue
+
+            if due_status_filter != 'all':
+                if due_status_filter == 'overdue' and d_status != 'overdue':
+                    continue
+                elif due_status_filter in ['due_today', 'duetoday', 'today'] and d_status != 'due_today':
+                    continue
+                elif due_status_filter == 'upcoming' and d_status != 'upcoming':
+                    continue
+
+            filtered_items.append(exp)
+
+        # Totals for filtered items
+        total_amount = sum(float(e.amount or 0.0) for e in filtered_items)
+        total_paid = sum(e.total_paid for e in filtered_items)
+        total_pending = sum(e.remaining_amount for e in filtered_items)
+        total_count = len(filtered_items)
+
+        # Handle pagination
         if limit and limit > 0:
             total_pages = max(1, (total_count + limit - 1) // limit)
             offset = (page - 1) * limit
-            paginated = all_filtered[offset:offset + limit]
+            paginated = filtered_items[offset:offset + limit]
             expense_list = [e.to_dict() for e in paginated]
             return jsonify({
                 'success': True,
                 'expenses': expense_list,
                 'total_count': total_count,
                 'total_amount': round(total_amount, 2),
+                'total_paid': round(total_paid, 2),
+                'total_pending': round(total_pending, 2),
                 'page': page,
                 'pages': total_pages,
                 'limit': limit
             }), 200
         else:
-            expense_list = [e.to_dict() for e in all_filtered]
+            expense_list = [e.to_dict() for e in filtered_items]
             return jsonify({
                 'success': True,
                 'expenses': expense_list,
                 'total_count': total_count,
-                'total_amount': round(total_amount, 2)
+                'total_amount': round(total_amount, 2),
+                'total_paid': round(total_paid, 2),
+                'total_pending': round(total_pending, 2)
             }), 200
 
     except Exception as e:
@@ -702,18 +819,21 @@ def get_expenses():
         traceback.print_exc()
         return jsonify({
             'success': False,
-            'error': 'Failed to fetch expenses'
+            'error': f'Failed to fetch expenses: {str(e)}'
         }), 500
 
 
 @payment_tracking_bp.route('/expenses/summary', methods=['GET'])
 def get_expenses_summary():
     """
-    Get aggregated expense summaries:
-    - Today's total and count
-    - Current month total and count
-    - Overall spending total and count
-    - Category-wise breakdown with totals and percentages
+    Get aggregated expense and payment summaries:
+    - Total committed amount
+    - Total amount paid
+    - Remaining pending balance
+    - Overdue total amount and count
+    - Due today count and pending amount
+    - Upcoming count and pending amount
+    - Category-wise breakdown with total, paid, remaining, count, percentage
     """
     try:
         today = date.today()
@@ -725,56 +845,113 @@ def get_expenses_summary():
 
         all_expenses = Expense.query.all()
 
-        today_total = 0.0
-        today_count = 0
-        month_total = 0.0
-        month_count = 0
-        overall_total = 0.0
-        overall_count = len(all_expenses)
+        total_committed = 0.0
+        total_paid = 0.0
+        total_pending = 0.0
+
+        today_paid_total = 0.0
+        month_paid_total = 0.0
+
+        overdue_total = 0.0
+        overdue_count = 0
+
+        due_today_total = 0.0
+        due_today_count = 0
+
+        upcoming_total = 0.0
+        upcoming_count = 0
+
+        paid_count = 0
+        partially_paid_count = 0
+        pending_count = 0
 
         category_totals = {}
+        category_paid = {}
+        category_pending = {}
         category_counts = {}
 
         for exp in all_expenses:
             amt = float(exp.amount or 0.0)
-            overall_total += amt
+            paid = exp.total_paid
+            rem = exp.remaining_amount
+            status = exp.payment_status
 
-            exp_d = exp.expense_date
-            if exp_d == today:
-                today_total += amt
-                today_count += 1
+            total_committed += amt
+            total_paid += paid
+            total_pending += rem
 
-            if exp_d and start_of_month <= exp_d <= end_of_month:
-                month_total += amt
-                month_count += 1
+            # Status counts
+            if status == 'Paid':
+                paid_count += 1
+            elif status == 'Partially Paid':
+                partially_paid_count += 1
+            elif status == 'Overdue':
+                overdue_count += 1
+                overdue_total += rem
+            else:
+                pending_count += 1
 
-            cat = exp.category or "Miscellaneous"
+            # Due date categorization
+            if exp.due_date and rem > 0:
+                if exp.due_date < today:
+                    # Already handled in overdue
+                    pass
+                elif exp.due_date == today:
+                    due_today_count += 1
+                    due_today_total += rem
+                else:
+                    upcoming_count += 1
+                    upcoming_total += rem
+
+            # Category aggregation
+            cat = (exp.category or 'General').strip()
             category_totals[cat] = category_totals.get(cat, 0.0) + amt
+            category_paid[cat] = category_paid.get(cat, 0.0) + paid
+            category_pending[cat] = category_pending.get(cat, 0.0) + rem
             category_counts[cat] = category_counts.get(cat, 0) + 1
 
-        # Calculate percentages
+            # Check partial payments dates for today/month paid metrics
+            for p in exp.partial_payments:
+                p_amt = float(p.amount_paid or 0.0)
+                if p.payment_date == today:
+                    today_paid_total += p_amt
+                if p.payment_date and start_of_month <= p.payment_date <= end_of_month:
+                    month_paid_total += p_amt
+
+        # Format category summary
         category_summary = []
         for cat, tot in category_totals.items():
-            pct = (tot / overall_total * 100.0) if overall_total > 0 else 0.0
+            pct = (tot / total_committed * 100.0) if total_committed > 0 else 0.0
             category_summary.append({
                 'category': cat,
                 'total': round(tot, 2),
+                'paid': round(category_paid.get(cat, 0.0), 2),
+                'remaining': round(category_pending.get(cat, 0.0), 2),
                 'count': category_counts.get(cat, 0),
                 'percentage': round(pct, 1)
             })
-
-        # Sort categories by highest total first
         category_summary.sort(key=lambda x: x['total'], reverse=True)
 
         return jsonify({
             'success': True,
             'summary': {
-                'today_total': round(today_total, 2),
-                'today_count': today_count,
-                'month_total': round(month_total, 2),
-                'month_count': month_count,
-                'overall_total': round(overall_total, 2),
-                'overall_count': overall_count,
+                'total_committed': round(total_committed, 2),
+                'total_amount': round(total_committed, 2),  # alias
+                'overall_total': round(total_committed, 2), # alias
+                'total_paid': round(total_paid, 2),
+                'total_pending': round(total_pending, 2),
+                'overdue_total': round(overdue_total, 2),
+                'overdue_count': overdue_count,
+                'due_today_total': round(due_today_total, 2),
+                'due_today_count': due_today_count,
+                'upcoming_total': round(upcoming_total, 2),
+                'upcoming_count': upcoming_count,
+                'paid_count': paid_count,
+                'partially_paid_count': partially_paid_count,
+                'pending_count': pending_count,
+                'overall_count': len(all_expenses),
+                'today_paid_total': round(today_paid_total, 2),
+                'month_paid_total': round(month_paid_total, 2),
                 'category_summary': category_summary,
                 'current_date': today.strftime('%Y-%m-%d'),
                 'current_month': today.strftime('%Y-%m')
@@ -786,18 +963,23 @@ def get_expenses_summary():
         traceback.print_exc()
         return jsonify({
             'success': False,
-            'error': 'Failed to calculate expense summary'
+            'error': f'Failed to calculate expense summary: {str(e)}'
         }), 500
 
 
 @payment_tracking_bp.route('/expenses', methods=['POST'])
 def create_expense():
     """
-    Manually add an expense entry.
-    Supports application/json and multipart/form-data (for direct bill/receipt file upload).
+    Manually add an expense/payment entry.
+    Supports:
+    - Manual category entry
+    - Due date selection
+    - Total amount
+    - Description, Reference number, Notes
+    - File upload (bills/receipts/proof)
+    - Optional initial payment (None, Partial, or Full)
     """
     try:
-        # Check if multipart form data or json
         if request.content_type and 'multipart/form-data' in request.content_type:
             data = request.form.to_dict()
             file = request.files.get('file') or request.files.get('bill_file') or request.files.get('bill')
@@ -806,18 +988,18 @@ def create_expense():
             file = None
 
         description = data.get('description', '').strip()
-        amount_raw = data.get('amount')
-        
+        amount_raw = data.get('amount') or data.get('total_amount')
+
         if not description:
             return jsonify({
                 'success': False,
-                'error': 'Expense description is required'
+                'error': 'Payment description is required'
             }), 400
 
         if amount_raw is None or str(amount_raw).strip() == '':
             return jsonify({
                 'success': False,
-                'error': 'Amount is required'
+                'error': 'Total amount is required'
             }), 400
 
         try:
@@ -825,7 +1007,7 @@ def create_expense():
             if amount <= 0:
                 return jsonify({
                     'success': False,
-                    'error': 'Amount must be greater than 0'
+                    'error': 'Total amount must be greater than 0'
                 }), 400
         except ValueError:
             return jsonify({
@@ -833,7 +1015,7 @@ def create_expense():
                 'error': 'Invalid amount number'
             }), 400
 
-        # Parse date
+        # Expense / Created date
         date_str = data.get('date') or data.get('expense_date')
         if date_str:
             try:
@@ -843,12 +1025,25 @@ def create_expense():
         else:
             expense_date = date.today()
 
-        category = data.get('category', 'Miscellaneous').strip() or 'Miscellaneous'
+        # Due Date
+        due_date_str = data.get('due_date')
+        due_date = None
+        if due_date_str and due_date_str.strip():
+            try:
+                due_date = datetime.strptime(due_date_str.strip(), '%Y-%m-%d').date()
+            except ValueError:
+                due_date = None
+
+        # Category: Manual text entry
+        category = data.get('category', '').strip()
+        if not category:
+            category = 'General'
+
         payment_method = data.get('payment_method', 'Cash').strip() or 'Cash'
         reference_number = data.get('reference_number', '').strip() or None
         notes = data.get('notes', '').strip() or None
 
-        # Handle file upload if provided
+        # Bill attachment handling
         bill_attachment = None
         bill_original_name = None
 
@@ -866,7 +1061,6 @@ def create_expense():
                     'error': 'Invalid file format. Allowed: PNG, JPG, JPEG, WEBP, PDF, DOC, DOCX, XLSX, TXT'
                 }), 400
         elif data.get('bill_attachment'):
-            # Pre-uploaded filename reference
             bill_attachment = data.get('bill_attachment')
             bill_original_name = data.get('bill_original_name') or bill_attachment
 
@@ -874,6 +1068,7 @@ def create_expense():
             description=description,
             amount=amount,
             expense_date=expense_date,
+            due_date=due_date,
             category=category,
             payment_method=payment_method,
             reference_number=reference_number,
@@ -883,13 +1078,45 @@ def create_expense():
         )
 
         db.session.add(new_expense)
-        db.session.commit()
+        db.session.flush()  # assign new_expense.id
 
-        logger.info(f"Recorded expense ID {new_expense.id}: '{description}' - ${amount}")
+        # Check for initial partial/full payment
+        initial_status = data.get('initial_payment_status', '').lower()
+        initial_amount_raw = data.get('initial_paid_amount')
+
+        initial_paid = 0.0
+        if initial_status == 'full':
+            initial_paid = amount
+        elif initial_amount_raw:
+            try:
+                initial_paid = float(initial_amount_raw)
+            except ValueError:
+                initial_paid = 0.0
+
+        if initial_paid > 0:
+            init_mode = data.get('initial_payment_mode') or payment_method or 'Cash'
+            init_date_str = data.get('initial_payment_date') or date_str
+            try:
+                init_date = datetime.strptime(init_date_str, '%Y-%m-%d').date() if init_date_str else date.today()
+            except ValueError:
+                init_date = date.today()
+            init_remarks = data.get('initial_remarks') or ('Full payment' if initial_paid >= amount else 'Initial partial payment')
+
+            first_payment = ExpensePartialPayment(
+                expense_id=new_expense.id,
+                amount_paid=min(initial_paid, amount),
+                payment_date=init_date,
+                payment_mode=init_mode,
+                remarks=init_remarks
+            )
+            db.session.add(first_payment)
+
+        db.session.commit()
+        logger.info(f"Created Expense ID {new_expense.id}: '{description}' Total: ${amount}, Initial Paid: ${initial_paid}")
 
         return jsonify({
             'success': True,
-            'message': 'Expense recorded successfully',
+            'message': 'Payment entry recorded successfully',
             'expense': new_expense.to_dict()
         }), 201
 
@@ -899,19 +1126,19 @@ def create_expense():
         traceback.print_exc()
         return jsonify({
             'success': False,
-            'error': f'Failed to record expense: {str(e)}'
+            'error': f'Failed to record payment entry: {str(e)}'
         }), 500
 
 
 @payment_tracking_bp.route('/expenses/<int:expense_id>', methods=['GET'])
 def get_single_expense(expense_id):
-    """Get a single expense by ID"""
+    """Get single payment entry with all partial payments"""
     try:
         expense = Expense.query.get(expense_id)
         if not expense:
             return jsonify({
                 'success': False,
-                'error': 'Expense not found'
+                'error': 'Payment entry not found'
             }), 404
 
         return jsonify({
@@ -922,22 +1149,23 @@ def get_single_expense(expense_id):
         logger.error(f"Error fetching expense {expense_id}: {str(e)}")
         return jsonify({
             'success': False,
-            'error': 'Failed to fetch expense'
+            'error': 'Failed to fetch payment entry'
         }), 500
 
 
 @payment_tracking_bp.route('/expenses/<int:expense_id>', methods=['PUT'])
 def update_expense(expense_id):
     """
-    Update an expense entry.
-    Supports updating details and uploading/replacing/removing bill attachment.
+    Update an expense/payment entry:
+    - description, amount, due_date, expense_date, category (manual entry),
+      payment_method, reference_number, notes, bill attachment replacement/removal
     """
     try:
         expense = Expense.query.get(expense_id)
         if not expense:
             return jsonify({
                 'success': False,
-                'error': 'Expense record not found'
+                'error': 'Payment record not found'
             }), 404
 
         if request.content_type and 'multipart/form-data' in request.content_type:
@@ -956,9 +1184,10 @@ def update_expense(expense_id):
                 }), 400
             expense.description = desc
 
-        if 'amount' in data:
+        if 'amount' in data or 'total_amount' in data:
+            amt_raw = data.get('amount') or data.get('total_amount')
             try:
-                amt = float(data['amount'])
+                amt = float(amt_raw)
                 if amt <= 0:
                     return jsonify({
                         'success': False,
@@ -978,8 +1207,19 @@ def update_expense(expense_id):
             except Exception:
                 pass
 
+        if 'due_date' in data:
+            due_str = data.get('due_date')
+            if due_str and str(due_str).strip():
+                try:
+                    expense.due_date = datetime.strptime(due_str.strip(), '%Y-%m-%d').date()
+                except Exception:
+                    pass
+            else:
+                expense.due_date = None
+
         if 'category' in data:
-            expense.category = data['category'].strip() or 'Miscellaneous'
+            cat = data['category'].strip()
+            expense.category = cat if cat else 'General'
 
         if 'payment_method' in data:
             expense.payment_method = data['payment_method'].strip() or 'Cash'
@@ -990,7 +1230,7 @@ def update_expense(expense_id):
         if 'notes' in data:
             expense.notes = data['notes'].strip() or None
 
-        # Check remove_bill flag
+        # Bill removal flag
         remove_bill = data.get('remove_bill') in [True, 'true', '1', 1]
         if remove_bill and expense.bill_attachment:
             old_path = os.path.join(UPLOAD_FOLDER, expense.bill_attachment)
@@ -1002,10 +1242,9 @@ def update_expense(expense_id):
             expense.bill_attachment = None
             expense.bill_original_name = None
 
-        # Handle new bill file upload
+        # New bill file
         if file and file.filename:
             if allowed_file(file.filename):
-                # Remove previous attachment file if exists
                 if expense.bill_attachment:
                     old_path = os.path.join(UPLOAD_FOLDER, expense.bill_attachment)
                     if os.path.exists(old_path):
@@ -1033,7 +1272,7 @@ def update_expense(expense_id):
 
         return jsonify({
             'success': True,
-            'message': 'Expense updated successfully',
+            'message': 'Payment entry updated successfully',
             'expense': expense.to_dict()
         }), 200
 
@@ -1043,28 +1282,26 @@ def update_expense(expense_id):
         traceback.print_exc()
         return jsonify({
             'success': False,
-            'error': f'Failed to update expense: {str(e)}'
+            'error': f'Failed to update payment entry: {str(e)}'
         }), 500
 
 
 @payment_tracking_bp.route('/expenses/<int:expense_id>', methods=['DELETE'])
 def delete_expense(expense_id):
-    """Delete an expense record and its attached bill file if any"""
+    """Delete an expense record, its partial payments, and attached bill file"""
     try:
         expense = Expense.query.get(expense_id)
         if not expense:
             return jsonify({
                 'success': False,
-                'error': 'Expense not found'
+                'error': 'Payment entry not found'
             }), 404
 
-        # Delete attached bill file from disk
         if expense.bill_attachment:
             file_path = os.path.join(UPLOAD_FOLDER, expense.bill_attachment)
             if os.path.exists(file_path):
                 try:
                     os.remove(file_path)
-                    logger.info(f"Deleted bill file {expense.bill_attachment}")
                 except Exception as file_err:
                     logger.warning(f"Failed to remove bill file: {file_err}")
 
@@ -1075,7 +1312,7 @@ def delete_expense(expense_id):
 
         return jsonify({
             'success': True,
-            'message': 'Expense deleted successfully'
+            'message': 'Payment entry deleted successfully'
         }), 200
 
     except Exception as e:
@@ -1083,7 +1320,165 @@ def delete_expense(expense_id):
         logger.error(f"Error deleting expense {expense_id}: {str(e)}")
         return jsonify({
             'success': False,
-            'error': 'Failed to delete expense'
+            'error': 'Failed to delete payment entry'
+        }), 500
+
+
+# ==========================================
+# PARTIAL PAYMENT TRACKING ROUTES
+# ==========================================
+
+@payment_tracking_bp.route('/expenses/<int:expense_id>/payments', methods=['GET'])
+def get_expense_partial_payments(expense_id):
+    """Get all partial payments recorded for an expense"""
+    try:
+        expense = Expense.query.get(expense_id)
+        if not expense:
+            return jsonify({
+                'success': False,
+                'error': 'Payment entry not found'
+            }), 404
+
+        payments = ExpensePartialPayment.query.filter_by(expense_id=expense_id)\
+            .order_by(ExpensePartialPayment.payment_date.desc(), ExpensePartialPayment.id.desc()).all()
+
+        return jsonify({
+            'success': True,
+            'expense_id': expense_id,
+            'total_amount': float(expense.amount or 0.0),
+            'total_paid': expense.total_paid,
+            'remaining_amount': expense.remaining_amount,
+            'payment_status': expense.payment_status,
+            'payments': [p.to_dict() for p in payments]
+        }), 200
+
+    except Exception as e:
+        logger.error(f"Error fetching partial payments for expense {expense_id}: {str(e)}")
+        return jsonify({
+            'success': False,
+            'error': 'Failed to fetch partial payments'
+        }), 500
+
+
+@payment_tracking_bp.route('/expenses/<int:expense_id>/payments', methods=['POST'])
+def add_expense_partial_payment(expense_id):
+    """
+    Record a partial or full payment against a payment entry:
+    - amount_paid (required > 0)
+    - payment_date (defaults to today)
+    - payment_mode (Cash, PayNow, Bank Transfer, Cheque, Credit Card, NETS, etc.)
+    - remarks (optional)
+    """
+    try:
+        expense = Expense.query.get(expense_id)
+        if not expense:
+            return jsonify({
+                'success': False,
+                'error': 'Payment entry not found'
+            }), 404
+
+        data = request.get_json(silent=True) or {}
+        amount_raw = data.get('amount_paid') or data.get('amount')
+
+        if amount_raw is None or str(amount_raw).strip() == '':
+            return jsonify({
+                'success': False,
+                'error': 'Amount paid is required'
+            }), 400
+
+        try:
+            amount_paid = float(amount_raw)
+            if amount_paid <= 0:
+                return jsonify({
+                    'success': False,
+                    'error': 'Amount paid must be greater than 0'
+                }), 400
+        except ValueError:
+            return jsonify({
+                'success': False,
+                'error': 'Invalid payment amount'
+            }), 400
+
+        # Payment date
+        p_date_str = data.get('payment_date') or data.get('date')
+        if p_date_str:
+            try:
+                payment_date = datetime.strptime(p_date_str, '%Y-%m-%d').date()
+            except ValueError:
+                payment_date = date.today()
+        else:
+            payment_date = date.today()
+
+        payment_mode = data.get('payment_mode') or data.get('payment_method') or 'Cash'
+        remarks = data.get('remarks') or data.get('notes') or None
+
+        partial_pay = ExpensePartialPayment(
+            expense_id=expense_id,
+            amount_paid=amount_paid,
+            payment_date=payment_date,
+            payment_mode=payment_mode,
+            remarks=remarks
+        )
+
+        db.session.add(partial_pay)
+        expense.updated_at = datetime.utcnow()
+        db.session.commit()
+
+        logger.info(f"Recorded partial payment ID {partial_pay.id} (${amount_paid}) for Expense {expense_id}")
+
+        return jsonify({
+            'success': True,
+            'message': 'Payment recorded successfully',
+            'payment': partial_pay.to_dict(),
+            'expense': expense.to_dict()
+        }), 201
+
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f"Error adding partial payment for expense {expense_id}: {str(e)}")
+        traceback.print_exc()
+        return jsonify({
+            'success': False,
+            'error': f'Failed to record payment: {str(e)}'
+        }), 500
+
+
+@payment_tracking_bp.route('/expenses/<int:expense_id>/payments/<int:payment_id>', methods=['DELETE'])
+def delete_expense_partial_payment(expense_id, payment_id):
+    """Delete a partial payment and recalculate balance"""
+    try:
+        expense = Expense.query.get(expense_id)
+        if not expense:
+            return jsonify({
+                'success': False,
+                'error': 'Payment entry not found'
+            }), 404
+
+        payment = ExpensePartialPayment.query.filter_by(id=payment_id, expense_id=expense_id).first()
+        if not payment:
+            return jsonify({
+                'success': False,
+                'error': 'Partial payment record not found'
+            }), 404
+
+        db.session.delete(payment)
+        expense.updated_at = datetime.utcnow()
+        db.session.commit()
+
+        logger.info(f"Deleted partial payment ID {payment_id} from expense {expense_id}")
+
+        return jsonify({
+            'success': True,
+            'message': 'Payment record deleted successfully',
+            'expense': expense.to_dict()
+        }), 200
+
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f"Error deleting partial payment {payment_id}: {str(e)}")
+        return jsonify({
+            'success': False,
+            'error': 'Failed to delete payment record'
         }), 500
 
 

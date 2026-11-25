@@ -86,6 +86,8 @@ function Layout() {
           <Route path="/usertype" element={<UserType />} />
           <Route path="/serviceBillView" element={<ServiceBillView />} />
           <Route path="/paymenttracking" element={<PaymentTracking />} />
+          <Route path="/payment-tracking" element={<PaymentTracking />} />
+          <Route path="/paymentTracking" element={<PaymentTracking />} />
         </Routes>
       </div>
     </>

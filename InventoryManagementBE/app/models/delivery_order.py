@@ -28,8 +28,8 @@ class DeliveryOrder(db.Model):
     driver_name = db.Column(db.String(100), nullable=True)
     tracking_no = db.Column(db.String(100), nullable=True)
 
-    # Status: pending, dispatched, delivered, cancelled
-    status = db.Column(db.String(20), default='pending')
+    # Status: completed, partially_completed, follow_up_required, pending, dispatched, delivered, cancelled
+    status = db.Column(db.String(50), default='completed')
 
     # Personnel & Signatures
     prepared_by = db.Column(db.String(100), nullable=True)
@@ -85,7 +85,9 @@ class DeliveryOrder(db.Model):
             'driver_name': self.driver_name or '',
             'trackingNo': self.tracking_no or '',
             'tracking_no': self.tracking_no or '',
-            'status': self.status or 'pending',
+            'status': self.status or 'completed',
+            'workStatus': self.status or 'completed',
+            'work_status': self.status or 'completed',
             'preparedBy': self.prepared_by or '',
             'prepared_by': self.prepared_by or '',
             'deliveredBy': self.delivered_by or '',
@@ -193,6 +195,11 @@ def ensure_delivery_order_schema(engine=None):
                     pass
                 try:
                     conn.execute(text("ALTER TABLE delivery_orders MODIFY COLUMN order_date DATE NULL"))
+                    conn.commit()
+                except Exception:
+                    pass
+                try:
+                    conn.execute(text("ALTER TABLE delivery_orders MODIFY COLUMN status VARCHAR(50) DEFAULT 'completed'"))
                     conn.commit()
                 except Exception:
                     pass
