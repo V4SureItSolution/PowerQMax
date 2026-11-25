@@ -66,6 +66,12 @@ def create_app():
             print(f"Salary schema check skipped/failed: {e}")
 
         try:
+            from app.models.employee import ensure_employee_schema
+            ensure_employee_schema(db.engine)
+        except Exception as e:
+            print(f"Employee schema check skipped/failed: {e}")
+
+        try:
             from app.models.billing import ensure_billing_schema
             ensure_billing_schema(db.engine)
         except Exception as e:

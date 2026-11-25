@@ -304,18 +304,26 @@ def create_employee():
         except ValueError as e:
             return jsonify({'error': str(e)}), 400
         
-        # Handle date of joining
-        date_of_joining = None
-        if request.form.get('date_of_joining'):
-            try:
-                date_of_joining = datetime.strptime(
-                    request.form.get('date_of_joining'), '%Y-%m-%d'
-                ).date()
-            except:
-                pass
+        # Helper to parse dates
+        def parse_date(val):
+            if not val:
+                return None
+            for fmt in ('%Y-%m-%d', '%d %b %Y', '%d-%m-%Y', '%Y/%m/%d'):
+                try:
+                    return datetime.strptime(val.strip(), fmt).date()
+                except ValueError:
+                    pass
+            return None
+
+        # Handle dates
+        date_of_joining = parse_date(request.form.get('date_of_joining'))
+        pass_expiry_date = parse_date(request.form.get('pass_expiry_date'))
+        date_of_application = parse_date(request.form.get('date_of_application'))
+        pass_issued_date = parse_date(request.form.get('pass_issued_date'))
+        pass_renewed_date = parse_date(request.form.get('pass_renewed_date'))
         
-        # Handle company
-        current_company = request.form.get('current_company')
+        # Handle company / employer
+        current_company = request.form.get('employer') or request.form.get('current_company')
         company_id = request.form.get('company_id')
         
         # Validate company if company_id is provided
@@ -325,15 +333,21 @@ def create_employee():
                 return jsonify({'error': 'Invalid company selected'}), 400
             current_company = company.name
         
-        # Handle file uploads
+        # Handle file uploads (photo, work pass doc, and legacy)
+        photo_file = request.files.get('photo')
+        photo_filename = None
+        if photo_file and photo_file.filename:
+            photo_filename = save_file(photo_file, f"photo_{employee_id}")
+
+        work_pass_file = request.files.get('work_pass_attachment') or request.files.get('aadhar_attachment')
+        work_pass_filename = None
+        if work_pass_file and work_pass_file.filename:
+            work_pass_filename = save_file(work_pass_file, f"workpass_{employee_id}")
+
         aadhar_file = request.files.get('aadhar_attachment')
         pan_file = request.files.get('pan_attachment')
-        
-        aadhar_filename = None
+        aadhar_filename = work_pass_filename
         pan_filename = None
-        
-        if aadhar_file and aadhar_file.filename:
-            aadhar_filename = save_file(aadhar_file, f"aadhar_{employee_id}")
         
         if pan_file and pan_file.filename:
             pan_filename = save_file(pan_file, f"pan_{employee_id}")
@@ -341,6 +355,12 @@ def create_employee():
         # Hash password if provided
         password = request.form.get('password')
         password_hash = generate_password_hash(password) if password else None
+
+        fin_number = request.form.get('fin_number') or request.form.get('aadhar_card_number')
+        work_permit_number = request.form.get('work_permit_number')
+        card_serial_number = request.form.get('card_serial_number') or request.form.get('pan_card_number')
+        occupation = request.form.get('occupation') or request.form.get('designation')
+        employer = request.form.get('employer') or current_company
         
         # Create employee
         employee = Employee(
@@ -349,14 +369,28 @@ def create_employee():
             email=email,
             password_hash=password_hash,
             phone_number=request.form.get('phone_number'),
+            photo=photo_filename,
+            fin_number=fin_number,
+            work_permit_number=work_permit_number,
+            card_serial_number=card_serial_number,
+            pass_status=request.form.get('pass_status', 'Valid'),
+            pass_expiry_date=pass_expiry_date,
+            employer=employer,
+            occupation=occupation,
+            sector=request.form.get('sector'),
+            date_of_application=date_of_application,
+            pass_issued_date=pass_issued_date,
+            pass_renewed_date=pass_renewed_date,
+            multiple_journey_visa=request.form.get('multiple_journey_visa'),
+            work_pass_attachment=work_pass_filename,
             department=request.form.get('department'),
-            designation=request.form.get('designation'),
+            designation=occupation,
             date_of_joining=date_of_joining,
             current_company=current_company,
             company_id=company_id if company_id else None,
             user_type=user_type,
-            aadhar_card_number=request.form.get('aadhar_card_number'),
-            pan_card_number=request.form.get('pan_card_number'),
+            aadhar_card_number=fin_number,
+            pan_card_number=card_serial_number,
             address=request.form.get('address'),
             emergency_contact=request.form.get('emergency_contact'),
             blood_group=request.form.get('blood_group'),
@@ -402,18 +436,33 @@ def update_employee(id):
             except ValueError as e:
                 return jsonify({'error': str(e)}), 400
         
+        # Helper to parse dates
+        def parse_date(val):
+            if not val:
+                return None
+            for fmt in ('%Y-%m-%d', '%d %b %Y', '%d-%m-%Y', '%Y/%m/%d'):
+                try:
+                    return datetime.strptime(val.strip(), fmt).date()
+                except ValueError:
+                    pass
+            return None
+
         # Handle date of joining
         if request.form.get('date_of_joining'):
-            try:
-                date_of_joining = datetime.strptime(
-                    request.form.get('date_of_joining'), '%Y-%m-%d'
-                ).date()
-                employee.date_of_joining = date_of_joining
-            except:
-                pass
+            employee.date_of_joining = parse_date(request.form.get('date_of_joining'))
         
-        # Handle company
-        current_company = request.form.get('current_company')
+        # Handle MOM Work Pass dates
+        if 'pass_expiry_date' in request.form:
+            employee.pass_expiry_date = parse_date(request.form.get('pass_expiry_date'))
+        if 'date_of_application' in request.form:
+            employee.date_of_application = parse_date(request.form.get('date_of_application'))
+        if 'pass_issued_date' in request.form:
+            employee.pass_issued_date = parse_date(request.form.get('pass_issued_date'))
+        if 'pass_renewed_date' in request.form:
+            employee.pass_renewed_date = parse_date(request.form.get('pass_renewed_date'))
+
+        # Handle company / employer
+        current_company = request.form.get('employer') or request.form.get('current_company')
         company_id = request.form.get('company_id')
         
         if company_id:
@@ -421,34 +470,39 @@ def update_employee(id):
             if not company:
                 return jsonify({'error': 'Invalid company selected'}), 400
             employee.current_company = company.name
+            employee.employer = company.name
             employee.company_id = company_id
         elif current_company:
             employee.current_company = current_company
-            employee.company_id = None
-        else:
-            employee.current_company = None
+            employee.employer = current_company
             employee.company_id = None
         
-        # Handle file uploads
-        aadhar_file = request.files.get('aadhar_attachment')
+        # Handle file uploads (photo, work pass doc, and legacy)
+        photo_file = request.files.get('photo')
+        if photo_file and photo_file.filename:
+            if employee.photo:
+                old_path = os.path.join(UPLOAD_FOLDER, employee.photo)
+                if os.path.exists(old_path):
+                    os.remove(old_path)
+            employee.photo = save_file(photo_file, f"photo_{employee.employee_id}")
+
+        work_pass_file = request.files.get('work_pass_attachment') or request.files.get('aadhar_attachment')
+        if work_pass_file and work_pass_file.filename:
+            if employee.work_pass_attachment:
+                old_path = os.path.join(UPLOAD_FOLDER, employee.work_pass_attachment)
+                if os.path.exists(old_path):
+                    os.remove(old_path)
+            wp_filename = save_file(work_pass_file, f"workpass_{employee.employee_id}")
+            employee.work_pass_attachment = wp_filename
+            employee.aadhar_attachment = wp_filename
+
         pan_file = request.files.get('pan_attachment')
-        
-        # Delete old files if new ones are uploaded
-        if aadhar_file and aadhar_file.filename:
-            if employee.aadhar_attachment:
-                old_file_path = os.path.join(UPLOAD_FOLDER, employee.aadhar_attachment)
-                if os.path.exists(old_file_path):
-                    os.remove(old_file_path)
-            aadhar_filename = save_file(aadhar_file, f"aadhar_{employee.employee_id}")
-            employee.aadhar_attachment = aadhar_filename
-        
         if pan_file and pan_file.filename:
             if employee.pan_attachment:
                 old_file_path = os.path.join(UPLOAD_FOLDER, employee.pan_attachment)
                 if os.path.exists(old_file_path):
                     os.remove(old_file_path)
-            pan_filename = save_file(pan_file, f"pan_{employee.employee_id}")
-            employee.pan_attachment = pan_filename
+            employee.pan_attachment = save_file(pan_file, f"pan_{employee.employee_id}")
         
         # Update password if provided
         password = request.form.get('password')
@@ -460,23 +514,34 @@ def update_employee(id):
             employee.full_name = request.form.get('full_name')
         if email:
             employee.email = email
-        if request.form.get('phone_number'):
+        if request.form.get('phone_number') is not None:
             employee.phone_number = request.form.get('phone_number')
+        if request.form.get('fin_number'):
+            employee.fin_number = request.form.get('fin_number')
+            employee.aadhar_card_number = employee.fin_number
+        if 'work_permit_number' in request.form:
+            employee.work_permit_number = request.form.get('work_permit_number')
+        if request.form.get('card_serial_number'):
+            employee.card_serial_number = request.form.get('card_serial_number')
+            employee.pan_card_number = employee.card_serial_number
+        if request.form.get('pass_status'):
+            employee.pass_status = request.form.get('pass_status')
+        if request.form.get('occupation'):
+            employee.occupation = request.form.get('occupation')
+            employee.designation = employee.occupation
+        if request.form.get('sector'):
+            employee.sector = request.form.get('sector')
+        if request.form.get('multiple_journey_visa'):
+            employee.multiple_journey_visa = request.form.get('multiple_journey_visa')
         if request.form.get('department'):
             employee.department = request.form.get('department')
-        if request.form.get('designation'):
-            employee.designation = request.form.get('designation')
-        if request.form.get('aadhar_card_number'):
-            employee.aadhar_card_number = request.form.get('aadhar_card_number')
-        if request.form.get('pan_card_number'):
-            employee.pan_card_number = request.form.get('pan_card_number')
-        if request.form.get('address'):
+        if request.form.get('address') is not None:
             employee.address = request.form.get('address')
-        if request.form.get('emergency_contact'):
+        if request.form.get('emergency_contact') is not None:
             employee.emergency_contact = request.form.get('emergency_contact')
-        if request.form.get('blood_group'):
+        if request.form.get('blood_group') is not None:
             employee.blood_group = request.form.get('blood_group')
-        if request.form.get('marital_status'):
+        if request.form.get('marital_status') is not None:
             employee.marital_status = request.form.get('marital_status')
         
         db.session.commit()
@@ -502,15 +567,14 @@ def delete_employee(id):
         # Delete attached files
         upload_dir = current_app.config.get('UPLOAD_FOLDER', UPLOAD_FOLDER)
         
-        if employee.aadhar_attachment:
-            file_path = os.path.join(upload_dir, employee.aadhar_attachment)
-            if os.path.exists(file_path):
-                os.remove(file_path)
-        
-        if employee.pan_attachment:
-            file_path = os.path.join(upload_dir, employee.pan_attachment)
-            if os.path.exists(file_path):
-                os.remove(file_path)
+        for file_attr in [employee.photo, employee.work_pass_attachment, employee.aadhar_attachment, employee.pan_attachment]:
+            if file_attr:
+                file_path = os.path.join(upload_dir, file_attr)
+                if os.path.exists(file_path):
+                    try:
+                        os.remove(file_path)
+                    except Exception:
+                        pass
 
         
         db.session.delete(employee)
@@ -573,3 +637,23 @@ def download_file(filename):
     except Exception as e:
         print(f"Error in download_file: {str(e)}")
         return jsonify({'error': 'Failed to download file'}), 500
+
+@employee_bp.route('/view-file/<filename>', methods=['GET'])
+def view_file(filename):
+    """Serve file for inline browser viewing (e.g. employee photo or PDF)"""
+    try:
+        if '..' in filename or filename.startswith('/'):
+            return jsonify({'error': 'Invalid filename'}), 400
+            
+        upload_dir = current_app.config.get('UPLOAD_FOLDER', UPLOAD_FOLDER)
+            
+        return send_from_directory(
+            directory=upload_dir,
+            path=filename,
+            as_attachment=False
+        )
+
+    except FileNotFoundError:
+        return jsonify({'error': 'File not found'}), 404
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
