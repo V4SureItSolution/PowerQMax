@@ -1146,7 +1146,7 @@ const PaymentTracking = () => {
       display: "flex",
       alignItems: "center",
       justifyContent: "center",
-      zIndex: 1000,
+      zIndex: 10000,
       padding: "16px",
     },
     modalContent: {
