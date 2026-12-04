@@ -16,6 +16,8 @@ import {
   FaTrash,
   FaCalendarAlt,
 } from "react-icons/fa";
+import { Trash2 } from "lucide-react";
+import { ActionGroup, ActionBtn } from "./ActionMenu";
 
 const API_BASE_URL = process.env.REACT_APP_API_URL || "http://127.0.0.1:5001";
 
@@ -1323,22 +1325,15 @@ const Attendance = () => {
                           {h.name}
                         </td>
                         <td style={{ ...styles.td, padding: "10px 14px", textAlign: "right" }}>
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteHoliday(h.id)}
-                            style={{
-                              backgroundColor: "rgba(239, 68, 68, 0.15)",
-                              color: "#f87171",
-                              border: "1px solid rgba(239, 68, 68, 0.35)",
-                              borderRadius: "6px",
-                              padding: "5px 10px",
-                              cursor: "pointer",
-                              fontSize: "12px",
-                            }}
-                            title="Delete Holiday"
-                          >
-                            <FaTrash />
-                          </button>
+                          <ActionGroup align="right">
+                            <ActionBtn
+                              variant="delete"
+                              onClick={() => handleDeleteHoliday(h.id)}
+                              title="Delete Holiday"
+                            >
+                              <Trash2 size={15} />
+                            </ActionBtn>
+                          </ActionGroup>
                         </td>
                       </tr>
                     ))}

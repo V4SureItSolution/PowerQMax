@@ -6,6 +6,8 @@ import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { POWERQ_LOGO_BASE64, BCA_LOGO_BASE64 } from "../assets/invoiceLogos";
 import { COMPANY_STAMP_CSS, renderCompanyStampHeading, renderCompanyStamp, renderDocumentFooterHtml, DOC_PRINT_SCRIPT, printDocumentHtml } from "../assets/companyStampHelper";
+import { Eye, Pencil, Printer, Trash2 } from "lucide-react";
+import { ActionGroup, ActionBtn } from "./ActionMenu";
 
 const QuotationPage = () => {
   // Create axios instance with credentials
@@ -1547,37 +1549,36 @@ const QuotationPage = () => {
                       </span>
                     </td>
                     <td style={styles.td}>
-                      <div style={styles.actionButtons}>
-                        <button
-                          style={styles.viewButton}
+                      <ActionGroup>
+                        <ActionBtn
+                          variant="view"
+                          title="View Details"
                           onClick={() => fetchQuotationDetails(quotation.id)}
                         >
-                          View
-                        </button>
-                        <button
-                          style={{
-                            ...styles.viewButton,
-                            backgroundColor: "rgba(59, 130, 246, 0.2)",
-                            color: "#60a5fa",
-                            border: "1px solid rgba(59, 130, 246, 0.4)",
-                          }}
+                          <Eye size={15} />
+                        </ActionBtn>
+                        <ActionBtn
+                          variant="edit"
+                          title="Edit Quotation"
                           onClick={() => handleEditQuotation(quotation)}
                         >
-                          Edit
-                        </button>
-                        <button
-                          style={styles.printButton}
+                          <Pencil size={15} />
+                        </ActionBtn>
+                        <ActionBtn
+                          variant="print"
+                          title="Print Quotation"
                           onClick={() => handlePrintQuotation(quotation)}
                         >
-                          Print
-                        </button>
-                        <button
-                          style={styles.deleteButton}
+                          <Printer size={15} />
+                        </ActionBtn>
+                        <ActionBtn
+                          variant="delete"
+                          title="Delete Quotation"
                           onClick={() => handleDeleteQuotation(quotation)}
                         >
-                          Delete
-                        </button>
-                      </div>
+                          <Trash2 size={15} />
+                        </ActionBtn>
+                      </ActionGroup>
                     </td>
                   </tr>
                 ))}

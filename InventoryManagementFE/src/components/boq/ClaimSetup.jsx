@@ -1,12 +1,37 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import axios from "axios";
-import { API, T, Alert, today } from "./boqUtils";
-import { FaSave, FaPlus, FaFilePdf } from "react-icons/fa";
+import {
+  API,
+  T,
+  Alert,
+  today,
+  fetchQuotationSuggestions,
+  fetchQuotationByNumber,
+  mapQuotationToProgressClaim,
+} from "./boqUtils";
+import { FaSave, FaPlus, FaFilePdf, FaMagic } from "react-icons/fa";
 
 const FIELD = ({ label, children }) => (
   <div>
     <label style={T.label}>{label}</label>
     {children}
+  </div>
+);
+
+const G = ({ children, cols = 3 }) => (
+  <div style={{ display: "grid", gridTemplateColumns: `repeat(${cols}, 1fr)`, gap: 14 }}>
+    {children}
+  </div>
+);
+
+const Section = ({ title, children }) => (
+  <div style={{ marginBottom: 18 }}>
+    <div style={{ background: "#002060", color: "#fff", padding: "6px 14px", borderRadius: "6px 6px 0 0", fontSize: 12, fontWeight: 700, letterSpacing: 0.5 }}>
+      {title}
+    </div>
+    <div style={{ ...T.card, borderRadius: "0 0 8px 8px", padding: 16, borderTop: "none" }}>
+      {children}
+    </div>
   </div>
 );
 
@@ -26,8 +51,17 @@ const ClaimSetup = ({ project, onProjectUpdated, onClaimChanged, onExportPDF, ex
   });
   const [saving, setSaving]     = useState(false);
   const [creating, setCreating] = useState(false);
+  const [lookingUp, setLookingUp] = useState(false);
+  const [quotations, setQuotations] = useState([]);
   const [err, setErr]           = useState("");
   const [ok, setOk]             = useState("");
+  const lastAppliedRef          = useRef("");
+
+  useEffect(() => {
+    fetchQuotationSuggestions()
+      .then(setQuotations)
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     setProjForm({
@@ -82,6 +116,100 @@ const ClaimSetup = ({ project, onProjectUpdated, onClaimChanged, onExportPDF, ex
   });
 
   const setP = (key, val) => setProjForm(p => ({ ...p, [key]: val }));
+
+  const applyQuotationAutofill = async (rawNumber, { silentNotFound = false } = {}) => {
+    const cleaned = (rawNumber || "").trim();
+    if (!cleaned || !form) return;
+
+    const exactLocal = quotations.find(
+      (q) => (q.quotationNumber || q.quotation_number || "").toLowerCase() === cleaned.toLowerCase()
+    );
+
+    setLookingUp(true);
+    try {
+      const qData = exactLocal && Array.isArray(exactLocal.items) && exactLocal.items.length > 0
+        ? exactLocal
+        : await fetchQuotationByNumber(cleaned);
+      if (!qData) return;
+
+      const mapped = mapQuotationToProgressClaim(qData, form.claimNo || 1);
+      if (!mapped) return;
+
+      lastAppliedRef.current = mapped.quotationNumber.toLowerCase();
+
+      const nextProjForm = {
+        ...projForm,
+        projectName: mapped.projectPatch.projectName || projForm.projectName,
+        clientName: mapped.projectPatch.clientName || projForm.clientName,
+        clientAddress: mapped.projectPatch.clientAddress || projForm.clientAddress,
+        clientAddress2: mapped.projectPatch.clientAddress2 || projForm.clientAddress2,
+        clientTel: mapped.projectPatch.clientTel || projForm.clientTel,
+        clientEmail: mapped.projectPatch.clientEmail || projForm.clientEmail,
+        clientAttn: mapped.projectPatch.clientAttn || projForm.clientAttn,
+      };
+
+      const nextClaimForm = {
+        ...form,
+        approvedQuotationRef: mapped.claimPatch.approvedQuotationRef,
+        quotationApprovedDate: mapped.claimPatch.quotationApprovedDate || form.quotationApprovedDate,
+        claimReference: mapped.claimPatch.claimReference || form.claimReference,
+        startMonth: form.startMonth || mapped.claimPatch.startMonth,
+        ...(mapped.claimPatch.gstRegistered !== undefined
+          ? { gstRegistered: mapped.claimPatch.gstRegistered, gstPct: mapped.claimPatch.gstPct }
+          : {}),
+        ...(mapped.claimPatch.contractWorks
+          ? { contractWorks: mapped.claimPatch.contractWorks }
+          : {}),
+        notes: form.notes || mapped.claimPatch.notes,
+      };
+
+      setProjForm(nextProjForm);
+      setForm(nextClaimForm);
+      onProjectUpdated?.({ ...project, ...nextProjForm });
+      onClaimChanged?.(nextClaimForm);
+
+      if (nextClaimForm.id && (nextClaimForm.status === "draft" || nextClaimForm.status === "rejected" || !nextClaimForm.status)) {
+        try {
+          const [projRes, claimRes] = await Promise.all([
+            axios.put(`${API}/api/boq/projects/${project.id}`, nextProjForm),
+            axios.put(`${API}/api/boq/claims/${nextClaimForm.id}`, nextClaimForm),
+          ]);
+          if (projRes.data?.project) onProjectUpdated?.(projRes.data.project);
+          if (claimRes.data?.claim) {
+            setForm(claimRes.data.claim);
+            onClaimChanged?.(claimRes.data.claim);
+          }
+        } catch (_) {
+          // Keep autofilled values in local state even if backend save fails
+        }
+      }
+
+      notify(
+        `Autofilled details & ${mapped.itemCount} item(s) from Quotation ${mapped.quotationNumber}`
+      );
+    } catch (ex) {
+      if (!silentNotFound) {
+        notify(ex.response?.data?.error || `Quotation "${cleaned}" not found`, true);
+      }
+    } finally {
+      setLookingUp(false);
+    }
+  };
+
+  const handleQuotationRefChange = (val) => {
+    set("approvedQuotationRef", val);
+    const trimmed = val.trim().toLowerCase();
+    if (!trimmed) {
+      lastAppliedRef.current = "";
+      return;
+    }
+    const matched = quotations.find(
+      (q) => (q.quotationNumber || q.quotation_number || "").toLowerCase() === trimmed
+    );
+    if (matched && lastAppliedRef.current !== trimmed) {
+      applyQuotationAutofill(val, { silentNotFound: true });
+    }
+  };
 
   const save = async () => {
     if (!form) return;
@@ -141,23 +269,6 @@ const ClaimSetup = ({ project, onProjectUpdated, onClaimChanged, onExportPDF, ex
     </select>
   );
 
-  const G = ({ children, cols = 3 }) => (
-    <div style={{ display: "grid", gridTemplateColumns: `repeat(${cols}, 1fr)`, gap: 14 }}>
-      {children}
-    </div>
-  );
-
-  const Section = ({ title, children }) => (
-    <div style={{ marginBottom: 18 }}>
-      <div style={{ background: "#002060", color: "#fff", padding: "6px 14px", borderRadius: "6px 6px 0 0", fontSize: 12, fontWeight: 700, letterSpacing: 0.5 }}>
-        {title}
-      </div>
-      <div style={{ ...T.card, borderRadius: "0 0 8px 8px", padding: 16, borderTop: "none" }}>
-        {children}
-      </div>
-    </div>
-  );
-
   return (
     <div>
       {/* Toolbar */}
@@ -167,15 +278,15 @@ const ClaimSetup = ({ project, onProjectUpdated, onClaimChanged, onExportPDF, ex
           <div style={{ fontSize: 12, color: "#94a3b8" }}>{projForm.projectName || project.projectName}</div>
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <button style={T.btn("#2563eb")} onClick={createNew} disabled={creating}>
+          <button type="button" style={T.btn("#2563eb")} onClick={createNew} disabled={creating}>
             <FaPlus /> {creating ? "Creating..." : "New Claim"}
           </button>
           {form && (
             <>
-              <button style={T.btn("#10b981")} onClick={save} disabled={saving}>
+              <button type="button" style={T.btn("#10b981")} onClick={save} disabled={saving}>
                 <FaSave /> {saving ? "Saving..." : "Save Setup"}
               </button>
-              <button style={T.btn("#dc2626")} onClick={() => onExportPDF?.(form)} disabled={exporting}>
+              <button type="button" style={T.btn("#dc2626")} onClick={() => onExportPDF?.(form)} disabled={exporting}>
                 <FaFilePdf /> {exporting ? "Generating..." : "Export 5-Page PDF"}
               </button>
             </>
@@ -187,7 +298,7 @@ const ClaimSetup = ({ project, onProjectUpdated, onClaimChanged, onExportPDF, ex
       {claims.length > 0 && (
         <div style={{ marginBottom: 16, display: "flex", gap: 8, flexWrap: "wrap" }}>
           {claims.map(c => (
-            <button key={c.id} style={T.tab(selId === c.id)} onClick={() => selectClaim(c.id)}>
+            <button type="button" key={c.id} style={T.tab(selId === c.id)} onClick={() => selectClaim(c.id)}>
               {c.claimReference || c.claimNumber}
             </button>
           ))}
@@ -235,7 +346,46 @@ const ClaimSetup = ({ project, onProjectUpdated, onClaimChanged, onExportPDF, ex
           <Section title="PROJECT & APPROVED QUOTATION">
             <G cols={3}>
               <FIELD label="Project title">{pinp("projectName")}</FIELD>
-              <FIELD label="Approved quotation ref.">{inp("approvedQuotationRef")}</FIELD>
+              <FIELD label="Approved quotation ref.">
+                <div style={{ display: "flex", gap: 6 }}>
+                  <input
+                    type="text"
+                    list="pq-setup-quotations"
+                    placeholder="e.g. PQM-QT-0001"
+                    style={T.input}
+                    value={form?.approvedQuotationRef ?? ""}
+                    onChange={e => handleQuotationRefChange(e.target.value)}
+                    onBlur={e => {
+                      const val = e.target.value.trim();
+                      if (val && lastAppliedRef.current !== val.toLowerCase()) {
+                        applyQuotationAutofill(val, { silentNotFound: true });
+                      }
+                    }}
+                    onKeyDown={e => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        applyQuotationAutofill(e.currentTarget.value);
+                      }
+                    }}
+                  />
+                  <button
+                    type="button"
+                    style={{ ...T.btn("#2563eb"), padding: "7px 10px", whiteSpace: "nowrap" }}
+                    onClick={() => applyQuotationAutofill(form?.approvedQuotationRef)}
+                    disabled={lookingUp || !(form?.approvedQuotationRef || "").trim()}
+                    title="Autofill details from Quotation"
+                  >
+                    <FaMagic /> {lookingUp ? "..." : "Autofill"}
+                  </button>
+                </div>
+                <datalist id="pq-setup-quotations">
+                  {quotations.map(q => (
+                    <option key={q.id} value={q.quotationNumber}>
+                      {q.quotationNumber} — {q.customerName}{q.project ? ` (${q.project})` : ""}
+                    </option>
+                  ))}
+                </datalist>
+              </FIELD>
               <FIELD label="Quotation approved date">{inp("quotationApprovedDate", "date")}</FIELD>
               <FIELD label="Client PO / LOA no.">{inp("poLoaNo")}</FIELD>
               <FIELD label="Project start month">{inp("startMonth", "month")}</FIELD>

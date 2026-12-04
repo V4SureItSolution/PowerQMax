@@ -1,7 +1,9 @@
 import React, { useState, useEffect, useRef } from "react";
 import axios from "axios";
 import { API, UNITS, T, Alert } from "./boqUtils";
-import { FaPlus, FaTrash, FaEdit, FaSave, FaTimes, FaFileExcel, FaDownload, FaChevronDown, FaChevronRight } from "react-icons/fa";
+import { FaPlus, FaFileExcel, FaDownload, FaChevronDown, FaChevronRight } from "react-icons/fa";
+import { Pencil, Trash2, Check, X } from "lucide-react";
+import { ActionGroup, ActionBtn } from "../ActionMenu";
 
 const num = (v) => (parseFloat(v) || 0).toFixed(2);
 
@@ -169,8 +171,8 @@ const BOQEditor = ({ project, onBack }) => {
                   <input style={{ ...T.input, flex: 1, maxWidth: 320 }} value={editingSection.title}
                     onChange={e => setEditingSection({ ...editingSection, title: e.target.value })}
                     onKeyDown={e => e.key === "Enter" && saveSection()} autoFocus />
-                  <button style={T.btn("#10b981")} onClick={saveSection}><FaSave /></button>
-                  <button style={T.btn("#334155")} onClick={() => setEditingSection(null)}><FaTimes /></button>
+                  <button style={T.btn("#10b981")} onClick={saveSection} title="Save Section"><Check size={14} /></button>
+                  <button style={T.btn("#334155")} onClick={() => setEditingSection(null)} title="Cancel"><X size={14} /></button>
                 </>
               ) : (
                 <>
@@ -178,8 +180,10 @@ const BOQEditor = ({ project, onBack }) => {
                   <span style={{ color: "#94a3b8", fontSize: 12 }}>
                     {(section.items || []).length} items · ${(section.items || []).reduce((a, i) => a + (i.amount || 0), 0).toLocaleString("en-SG", { minimumFractionDigits: 2 })}
                   </span>
-                  <button style={T.btn("#1d4ed8")} onClick={() => setEditingSection({ id: section.id, title: section.title })}><FaEdit /></button>
-                  <button style={T.btn("#dc2626")} onClick={() => deleteSection(section.id)}><FaTrash /></button>
+                  <ActionGroup>
+                    <ActionBtn variant="edit" onClick={() => setEditingSection({ id: section.id, title: section.title })} title="Edit Section"><Pencil size={14} /></ActionBtn>
+                    <ActionBtn variant="delete" onClick={() => deleteSection(section.id)} title="Delete Section"><Trash2 size={14} /></ActionBtn>
+                  </ActionGroup>
                 </>
               )}
             </div>
@@ -213,10 +217,10 @@ const BOQEditor = ({ project, onBack }) => {
                               onChange={e => setEditingItem({ ...editingItem, rate: e.target.value, amount: num(editingItem.contractQty * e.target.value) })} /></td>
                             <td style={{ ...T.td, fontWeight: 700, color: "#38bdf8" }}>${num(editingItem.contractQty * editingItem.rate)}</td>
                             <td style={T.td}>
-                              <div style={{ display: "flex", gap: 4 }}>
-                                <button style={T.btn("#10b981")} onClick={saveItem}><FaSave /></button>
-                                <button style={T.btn("#334155")} onClick={() => setEditingItem(null)}><FaTimes /></button>
-                              </div>
+                              <ActionGroup>
+                                <ActionBtn variant="approve" onClick={saveItem} title="Save Item"><Check size={14} /></ActionBtn>
+                                <ActionBtn variant="default" onClick={() => setEditingItem(null)} title="Cancel"><X size={14} /></ActionBtn>
+                              </ActionGroup>
                             </td>
                           </>
                         ) : (
@@ -228,10 +232,10 @@ const BOQEditor = ({ project, onBack }) => {
                             <td style={{ ...T.td, textAlign: "right" }}>{item.rate?.toFixed(2)}</td>
                             <td style={{ ...T.td, textAlign: "right", fontWeight: 700, color: "#38bdf8" }}>${item.amount?.toFixed(2)}</td>
                             <td style={T.td}>
-                              <div style={{ display: "flex", gap: 4 }}>
-                                <button style={T.btn("#1d4ed8")} onClick={() => setEditingItem({ ...item })}><FaEdit /></button>
-                                <button style={T.btn("#dc2626")} onClick={() => deleteItem(section.id, item.id)}><FaTrash /></button>
-                              </div>
+                              <ActionGroup>
+                                <ActionBtn variant="edit" onClick={() => setEditingItem({ ...item })} title="Edit Item"><Pencil size={14} /></ActionBtn>
+                                <ActionBtn variant="delete" onClick={() => deleteItem(section.id, item.id)} title="Delete Item"><Trash2 size={14} /></ActionBtn>
+                              </ActionGroup>
                             </td>
                           </>
                         )}

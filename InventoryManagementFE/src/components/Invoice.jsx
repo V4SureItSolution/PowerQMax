@@ -2,6 +2,8 @@ import React, { useState, useEffect, useRef } from "react";
 import axios from "axios";
 import { POWERQ_LOGO_BASE64, BCA_LOGO_BASE64 } from "../assets/invoiceLogos";
 import { COMPANY_STAMP_CSS, renderCompanyStampHeading, renderCompanyStamp, renderDocumentFooterHtml, DOC_PRINT_SCRIPT, printDocumentHtml } from "../assets/companyStampHelper";
+import { Eye, Pencil, Printer, Trash2, FilePlus } from "lucide-react";
+import { ActionGroup, ActionBtn } from "./ActionMenu";
 
 const InvoicePage = ({ paidOnly = false }) => {
   // Create axios instance with credentials
@@ -1700,22 +1702,15 @@ const InvoicePage = ({ paidOnly = false }) => {
                           {q.approvedBy || q.approved_by || 'Manager'}
                         </td>
                         <td style={{ padding: "10px 14px" }}>
-                          <button
-                            style={{
-                              background: "#7c3aed",
-                              color: "#fff",
-                              border: "none",
-                              borderRadius: "6px",
-                              padding: "6px 14px",
-                              fontSize: "12px",
-                              fontWeight: "700",
-                              cursor: "pointer",
-                              whiteSpace: "nowrap",
-                            }}
-                            onClick={() => handleConvertQuotationToInvoice(q)}
-                          >
-                            ➕ Create Invoice
-                          </button>
+                          <ActionGroup>
+                            <ActionBtn
+                              variant="invoice"
+                              title="Create Invoice from Quotation"
+                              onClick={() => handleConvertQuotationToInvoice(q)}
+                            >
+                              <FilePlus size={15} />
+                            </ActionBtn>
+                          </ActionGroup>
                         </td>
                       </tr>
                     ))}
@@ -1845,43 +1840,36 @@ const InvoicePage = ({ paidOnly = false }) => {
                       </span>
                     </td>
                     <td style={styles.td}>
-                      <div style={styles.actionButtons}>
-                        <button
-                          style={styles.viewButton}
+                      <ActionGroup>
+                        <ActionBtn
+                          variant="view"
+                          title="View Details"
                           onClick={() => fetchInvoiceDetails(invoice.id)}
                         >
-                          View
-                        </button>
-                        <button
-                          style={{
-                            ...styles.viewButton,
-                            backgroundColor: "rgba(59, 130, 246, 0.2)",
-                            color: "#60a5fa",
-                            border: "1px solid rgba(59, 130, 246, 0.4)",
-                          }}
+                          <Eye size={15} />
+                        </ActionBtn>
+                        <ActionBtn
+                          variant="edit"
+                          title="Edit Invoice"
                           onClick={() => handleEditInvoice(invoice)}
                         >
-                          Edit
-                        </button>
-                        <button
-                          style={styles.printButton}
+                          <Pencil size={15} />
+                        </ActionBtn>
+                        <ActionBtn
+                          variant="print"
+                          title="Print Invoice"
                           onClick={() => handlePrintInvoice(invoice)}
                         >
-                          Print
-                        </button>
-                        <button
-                          style={{
-                            ...styles.viewButton,
-                            backgroundColor: "rgba(239, 68, 68, 0.2)",
-                            color: "#f87171",
-                            border: "1px solid rgba(239, 68, 68, 0.4)",
-                          }}
-                          onClick={() => handleDeleteInvoice(invoice.id, invoice.invoice_number || invoice.invoiceNumber)}
+                          <Printer size={15} />
+                        </ActionBtn>
+                        <ActionBtn
+                          variant="delete"
                           title="Delete Invoice"
+                          onClick={() => handleDeleteInvoice(invoice.id, invoice.invoice_number || invoice.invoiceNumber)}
                         >
-                          Delete
-                        </button>
-                      </div>
+                          <Trash2 size={15} />
+                        </ActionBtn>
+                      </ActionGroup>
                     </td>
                   </tr>
                 ))}

@@ -9,6 +9,7 @@ from app.models.expense import ensure_expense_schema
 from app.models.quotation import ensure_quotation_schema
 from app.models.expense_claim import ensure_expense_claim_schema
 from app.models.staff_appraisal import ensure_appraisal_schema
+from app.models.schema_widener import ensure_widened_schemas
 
 app = create_app()
 
@@ -24,4 +25,5 @@ if __name__ == '__main__':
         ensure_quotation_schema(db.engine)
         ensure_expense_claim_schema(db.engine)
         ensure_appraisal_schema(db.engine)
+        ensure_widened_schemas(db.engine)
     app.run(debug=True, host="127.0.0.1", port=5001, use_reloader=False)

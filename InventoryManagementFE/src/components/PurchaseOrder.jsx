@@ -21,6 +21,8 @@ import {
 } from "react-icons/fa";
 import { POWERQ_LOGO_BASE64, BCA_LOGO_BASE64 } from "../assets/invoiceLogos";
 import { COMPANY_STAMP_CSS, renderCompanyStampHeading, renderCompanyStamp, renderDocumentFooterHtml, DOC_PRINT_SCRIPT, printDocumentHtml } from "../assets/companyStampHelper";
+import { Printer, Eye, Pencil, Trash2 } from "lucide-react";
+import { ActionGroup, ActionBtn } from "./ActionMenu";
 
 const DEFAULT_TERMS = `1. Prices are fixed in SGD, including delivery to site. Supply of goods or start of work constitutes acceptance of this Purchase Order.
 2. Goods and services must comply with this PO. Defective or non-conforming items will be rejected and returned at the supplier's cost.
@@ -1095,39 +1097,39 @@ const PurchaseOrder = () => {
                   </td>
                   <td style={styles.td}>{getStatusBadge(po.status)}</td>
                   <td style={{ ...styles.td, textAlign: "center" }}>
-                    <div style={{ display: "flex", gap: "6px", justifyContent: "center" }}>
-                      <button
-                        title="Print Purchase Order"
-                        style={{ ...styles.actionBtn, background: "#0b2f6b" }}
-                        onClick={() => handlePrintPO(po)}
-                      >
-                        <FaPrint /> Print
-                      </button>
-                      <button
+                    <ActionGroup align="center">
+                      <ActionBtn
+                        variant="view"
                         title="View Details"
-                        style={{ ...styles.actionBtn, background: "#1e293b", border: "1px solid #334155" }}
                         onClick={() => {
                           setSelectedPO(po);
                           setShowViewModal(true);
                         }}
                       >
-                        <FaEye />
-                      </button>
-                      <button
+                        <Eye size={15} />
+                      </ActionBtn>
+                      <ActionBtn
+                        variant="print"
+                        title="Print Purchase Order"
+                        onClick={() => handlePrintPO(po)}
+                      >
+                        <Printer size={15} />
+                      </ActionBtn>
+                      <ActionBtn
+                        variant="edit"
                         title="Edit"
-                        style={{ ...styles.actionBtn, background: "#0284c7" }}
                         onClick={() => handleOpenEditModal(po)}
                       >
-                        <FaEdit />
-                      </button>
-                      <button
+                        <Pencil size={15} />
+                      </ActionBtn>
+                      <ActionBtn
+                        variant="delete"
                         title="Delete"
-                        style={{ ...styles.actionBtn, background: "#dc2626" }}
                         onClick={() => handleDelete(po.id, po.po_number || po.poNumber)}
                       >
-                        <FaTrash />
-                      </button>
-                    </div>
+                        <Trash2 size={15} />
+                      </ActionBtn>
+                    </ActionGroup>
                   </td>
                 </tr>
               ))

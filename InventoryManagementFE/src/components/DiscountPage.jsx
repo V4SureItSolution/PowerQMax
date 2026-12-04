@@ -1,4 +1,6 @@
 import React, { useState, useRef, useEffect } from "react";
+import { Pencil, Trash2, Check, X } from "lucide-react";
+import { ActionGroup, ActionBtn } from "./ActionMenu";
 
 const fmt = (n) => {
   if (n === null) return "∞";
@@ -416,35 +418,23 @@ const DiscountPage = () => {
                         </td>
                         <td>
                           {ed ? (
-                            <div className="dp-acts">
-                              <button
-                                className="dp-btn dp-btn-save"
-                                onClick={() => saveEdit(row.id)}
-                              >
-                                ✓ Save
-                              </button>
-                              <button
-                                className="dp-btn dp-btn-cancel"
-                                onClick={() => setEditId(null)}
-                              >
-                                Cancel
-                              </button>
-                            </div>
+                            <ActionGroup>
+                              <ActionBtn variant="approve" onClick={() => saveEdit(row.id)} title="Save">
+                                <Check size={15} />
+                              </ActionBtn>
+                              <ActionBtn variant="default" onClick={() => setEditId(null)} title="Cancel">
+                                <X size={15} />
+                              </ActionBtn>
+                            </ActionGroup>
                           ) : (
-                            <div className="dp-acts">
-                              <button
-                                className="dp-btn dp-btn-edit"
-                                onClick={() => startEdit(row)}
-                              >
-                                ✎ Edit
-                              </button>
-                              <button
-                                className="dp-btn dp-btn-del"
-                                onClick={() => deleteRow(row.id)}
-                              >
-                                ✕
-                              </button>
-                            </div>
+                            <ActionGroup>
+                              <ActionBtn variant="edit" onClick={() => startEdit(row)} title="Edit">
+                                <Pencil size={15} />
+                              </ActionBtn>
+                              <ActionBtn variant="delete" onClick={() => deleteRow(row.id)} title="Delete">
+                                <Trash2 size={15} />
+                              </ActionBtn>
+                            </ActionGroup>
                           )}
                         </td>
                       </tr>

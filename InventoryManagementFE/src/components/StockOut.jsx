@@ -15,6 +15,7 @@ import {
   ChevronRight,
   Package
 } from 'lucide-react';
+import { ActionGroup, ActionBtn } from './ActionMenu';
 
 const BillItemsPage = () => {
   const [items, setItems] = useState([]);
@@ -748,13 +749,15 @@ const BillItemsPage = () => {
                     <strong>${item.total || 0}</strong>
                   </td>
                   <td style={styles.td}>
-                    <button
-                      style={styles.actionButton}
-                      onClick={() => fetchItemDetails(item.id, item.billId)}
-                      title="View Details"
-                    >
-                      <Eye size={16} />
-                    </button>
+                    <ActionGroup>
+                      <ActionBtn
+                        variant="view"
+                        onClick={() => fetchItemDetails(item.id, item.billId)}
+                        title="View Details"
+                      >
+                        <Eye size={15} />
+                      </ActionBtn>
+                    </ActionGroup>
                   </td>
                 </tr>
               ))

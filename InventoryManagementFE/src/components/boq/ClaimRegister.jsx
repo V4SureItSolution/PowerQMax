@@ -1,7 +1,16 @@
 import React, { useState, useEffect } from "react";
 import axios from "axios";
-import { API, fmt, T, Alert } from "./boqUtils";
+import { API, fmt, T, Alert, calcContractWorksSum } from "./boqUtils";
 import { FaSave, FaSyncAlt, FaFilePdf } from "react-icons/fa";
+
+const TH = ({ children, w }) => (
+  <th style={{ ...T.th, fontSize: 10, padding: "8px 6px", whiteSpace: "nowrap", width: w }}>{children}</th>
+);
+
+const TD = ({ children, right, bold, color }) => (
+  <td style={{ ...T.td, fontSize: 11, padding: "6px 6px", textAlign: right ? "right" : "left",
+    fontWeight: bold ? 700 : 400, color: color || "inherit" }}>{children}</td>
+);
 
 const ClaimRegister = ({ project, claim, onExportPDF, exporting }) => {
   const [rows, setRows]     = useState([]);
@@ -61,13 +70,7 @@ const ClaimRegister = ({ project, claim, onExportPDF, exporting }) => {
       style={{ ...T.input, width, padding: "4px 6px", fontSize: 11, textAlign: type === "number" ? "right" : "left" }} />
   );
 
-  const TH = ({ children, w }) => (
-    <th style={{ ...T.th, fontSize: 10, padding: "8px 6px", whiteSpace: "nowrap", width: w }}>{children}</th>
-  );
-  const TD = ({ children, right, bold, color }) => (
-    <td style={{ ...T.td, fontSize: 11, padding: "6px 6px", textAlign: right ? "right" : "left",
-      fontWeight: bold ? 700 : 400, color: color || "inherit" }}>{children}</td>
-  );
+  const contractSum = project.originalContractSum || claim?.originalContractSum || calcContractWorksSum(claim);
 
   return (
     <div>
@@ -77,9 +80,9 @@ const ClaimRegister = ({ project, claim, onExportPDF, exporting }) => {
           <div style={{ fontSize: 12, color: "#94a3b8" }}>{project.projectName} — Monthly Claimed, Certified & Paid</div>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
-          <button style={T.btn("#334155")} onClick={load}><FaSyncAlt /></button>
+          <button type="button" style={T.btn("#334155")} onClick={load}><FaSyncAlt /></button>
           {claim && (
-            <button style={T.btn("#dc2626")} onClick={() => onExportPDF?.(claim, rows)} disabled={exporting}>
+            <button type="button" style={T.btn("#dc2626")} onClick={() => onExportPDF?.(claim, rows)} disabled={exporting}>
               <FaFilePdf /> {exporting ? "Generating..." : "Export 5-Page PDF"}
             </button>
           )}
@@ -106,7 +109,7 @@ const ClaimRegister = ({ project, claim, onExportPDF, exporting }) => {
       <div style={{ background: "#eef2fa", padding: "6px 16px", fontSize: 11, color: "#333", borderBottom: "2px solid #002060", display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 12 }}>
         <span>Project: <b>{project.projectName}</b></span>
         <span>Client: <b>{project.clientName}</b></span>
-        <span>Contract Sum (S$): <b>{fmt(project.originalContractSum || claim?.originalContractSum || 0)}</b></span>
+        <span>Contract Sum (S$): <b>{fmt(contractSum)}</b></span>
       </div>
 
       <div style={{ ...T.card, borderRadius: "0 0 12px 12px", overflowX: "auto" }}>
@@ -149,7 +152,7 @@ const ClaimRegister = ({ project, claim, onExportPDF, exporting }) => {
                   </TD>
                   <TD>{inp(row.remarks, v => updateRow(idx, "remarks", v), "text", 110)}</TD>
                   <TD>
-                    <button style={T.btn("#2563eb")} onClick={() => saveRow(row)} disabled={saving === row.id}>
+                    <button type="button" style={T.btn("#2563eb")} onClick={() => saveRow(row)} disabled={saving === row.id}>
                       <FaSave /> {saving === row.id ? "..." : ""}
                     </button>
                   </TD>
@@ -174,7 +177,7 @@ const ClaimRegister = ({ project, claim, onExportPDF, exporting }) => {
         )}
       </div>
       <div style={{ fontSize: 10, color: "#94a3b8", marginTop: 8, fontStyle: "italic" }}>
-        Months follow the project start month and duration on the Setup sheet. Enter each month's claim amount (from the Monthly Claim), then the certified and paid amounts as they come in.
+        Displays the current month and any claimed months from your project start month. Enter or adjust each month's claim, certified, and paid amounts and click Save.
       </div>
     </div>
   );

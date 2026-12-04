@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useCallback } from "react";
 import axios from "axios";
 import { generateExpenseClaimPDF } from "./generateExpenseClaimPDF";
+import { Eye } from "lucide-react";
+import { ActionGroup, ActionBtn } from "./ActionMenu";
 
 const API = process.env.REACT_APP_API_URL || "http://127.0.0.1:5001";
 const CATEGORIES = ['Transport/Taxi','Fuel/Petrol','Parking','ERP/Toll','Meals','Materials/Tools','Phone','Others'];
@@ -368,7 +370,9 @@ const ExpenseClaim = () => {
                   <td style={{...T.td,fontWeight:700,color:'#10b981'}}>${fmt(c.netPayable)}</td>
                   <td style={T.td}><span style={T.badge(c.status)}>{c.status}</span></td>
                   <td style={T.td}>
-                    <button style={T.btn('#0f766e')} onClick={()=>openEdit(c.id)}>Open</button>
+                    <ActionGroup>
+                      <ActionBtn variant="view" onClick={() => openEdit(c.id)} title="Open Claim"><Eye size={15} /></ActionBtn>
+                    </ActionGroup>
                   </td>
                 </tr>
               ))}

@@ -114,10 +114,10 @@ class DeliveryOrderItem(db.Model):
     product_id = db.Column(db.Integer, db.ForeignKey('products.id'), nullable=True)
 
     # Product snapshot
-    product_name = db.Column(db.String(150), nullable=False)
-    product_model = db.Column(db.String(50), default='')
+    product_name = db.Column(db.Text, nullable=False)
+    product_model = db.Column(db.String(255), default='')
     hsn_code = db.Column(db.String(20), default='')
-    unit = db.Column(db.String(20), default='nos')
+    unit = db.Column(db.String(50), default='nos')
     quantity = db.Column(db.Integer, nullable=False, default=1)
     remarks = db.Column(db.String(255), default='')
 
@@ -208,8 +208,8 @@ def ensure_delivery_order_schema(engine=None):
             item_cols = {c['name'] for c in inspector.get_columns('delivery_order_items')}
             with target_engine.connect() as conn:
                 item_col_defs = [
-                    ('product_name', "VARCHAR(150) NULL AFTER product_id"),
-                    ('product_model', "VARCHAR(50) DEFAULT '' AFTER product_name"),
+                    ('product_name', "TEXT NULL AFTER product_id"),
+                    ('product_model', "VARCHAR(255) DEFAULT '' AFTER product_name"),
                     ('hsn_code', "VARCHAR(20) DEFAULT '' AFTER product_model")
                 ]
                 for col_name, col_sql in item_col_defs:

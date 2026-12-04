@@ -19,6 +19,8 @@ import {
   FaTrashAlt,
   FaEdit,
 } from "react-icons/fa";
+import { Eye, Printer, CheckCircle, Ban, FileText, Pencil, Trash2 } from "lucide-react";
+import { ActionGroup, ActionBtn } from "./ActionMenu";
 
 const API_BASE_URL = process.env.REACT_APP_API_URL || "http://127.0.0.1:5001";
 
@@ -743,65 +745,65 @@ const QuotationApproval = () => {
                       {formatSGD(q.total)}
                     </td>
                     <td style={{ ...styles.td, textAlign: "right" }}>
-                      <div style={{ display: "inline-flex", gap: "6px" }}>
-                        <button
-                          style={{ ...styles.btnAction, backgroundColor: "#334155", color: "#ffffff" }}
+                      <ActionGroup align="right">
+                        <ActionBtn
+                          variant="view"
                           onClick={() => handleViewDetails(q)}
                           title="View Details"
                         >
-                          <FaEye />
-                        </button>
-                        <button
-                          style={{ ...styles.btnAction, backgroundColor: "#0284c7", color: "#ffffff" }}
+                          <Eye size={15} />
+                        </ActionBtn>
+                        <ActionBtn
+                          variant="print"
                           onClick={() => handlePrintQuotation(q)}
                           title="Print Quotation"
                         >
-                          <FaPrint />
-                        </button>
+                          <Printer size={15} />
+                        </ActionBtn>
 
                         {isPending && (
                           <>
-                            <button
-                              style={{ ...styles.btnAction, backgroundColor: "#10b981", color: "#ffffff" }}
+                            <ActionBtn
+                              variant="approve"
                               onClick={() => handleApprove(q)}
                               title="Approve this quotation"
                             >
-                              <FaCheckCircle /> Approve
-                            </button>
-                            <button
-                              style={{ ...styles.btnAction, backgroundColor: "#dc2626", color: "#ffffff" }}
+                              <CheckCircle size={15} />
+                            </ActionBtn>
+                            <ActionBtn
+                              variant="reject"
                               onClick={() => openRejectModal(q)}
                               title="Reject this quotation"
                             >
-                              <FaBan /> Reject
-                            </button>
+                              <Ban size={15} />
+                            </ActionBtn>
                           </>
                         )}
 
                         {status === "approved" && (
-                          <button
-                            style={{ ...styles.btnAction, backgroundColor: "#7c3aed", color: "#ffffff" }}
+                          <ActionBtn
+                            variant="invoice"
                             onClick={() => handleCreateInvoice(q)}
                             title="Create Invoice from this Quotation"
                           >
-                            <FaFileInvoiceDollar /> Invoice
-                          </button>
+                            <FileText size={15} />
+                          </ActionBtn>
                         )}
-                        <button
-                          style={{ ...styles.btnAction, backgroundColor: "#2563eb", color: "#ffffff" }}
+                        <ActionBtn
+                          variant="edit"
                           onClick={() => openEditStatusModal(q)}
                           title="Edit Approval Status"
                         >
-                          <FaEdit /> Edit
-                        </button>
-                        <button
-                          style={{ ...styles.btnAction, backgroundColor: "#dc2626", color: "#ffffff" }}
+                          <Pencil size={15} />
+                        </ActionBtn>
+                        <ActionBtn
+                          variant="delete"
                           onClick={() => handleDeleteQuotation(q)}
                           title="Delete Quotation"
                         >
-                          <FaTrashAlt /> Delete
-                        </button>
-                      </div>
+                          <Trash2 size={15} />
+                        </ActionBtn>
+                      </ActionGroup>
                     </td>
                   </tr>
                 );

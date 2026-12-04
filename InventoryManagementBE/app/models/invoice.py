@@ -8,7 +8,7 @@ class Invoice(db.Model):
     invoice_number = db.Column(db.String(50), unique=True, nullable=False)
     
     # Customer details
-    customer_name = db.Column(db.String(100), nullable=False)
+    customer_name = db.Column(db.String(255), nullable=False)
     customer_phone = db.Column(db.String(20), nullable=False)
     customer_email = db.Column(db.String(100))
     customer_address = db.Column(db.Text)
@@ -193,10 +193,10 @@ class InvoiceItem(db.Model):
     product_id = db.Column(db.Integer, db.ForeignKey('products.id'), nullable=True)
     
     # Snapshot of product details at time of invoicing
-    product_name = db.Column(db.String(100), nullable=False)
-    product_model = db.Column(db.String(50), default='')
+    product_name = db.Column(db.Text, nullable=False)
+    product_model = db.Column(db.String(255), default='')
     hsn_code = db.Column(db.String(20), default='')
-    unit = db.Column(db.String(20), default='nos')
+    unit = db.Column(db.String(50), default='nos')
     price = db.Column(db.Float, nullable=False, default=0.0)
     quantity = db.Column(db.Integer, nullable=False, default=1)
     gst_rate = db.Column(db.Float, default=0.0)

@@ -6,7 +6,7 @@ class Service(db.Model):
     __tablename__ = 'services'
     
     id = db.Column(db.Integer, primary_key=True)
-    name = db.Column(db.String(100), nullable=False)
+    name = db.Column(db.String(255), nullable=False)
     description = db.Column(db.Text)
     price = db.Column(db.Float, nullable=False, default=0)
     gst_rate = db.Column(db.Float, default=0)
@@ -47,7 +47,7 @@ class ServiceBillItem(db.Model):
     bill_id = db.Column(db.Integer, db.ForeignKey('bills.id', ondelete='CASCADE'), nullable=False)
     
     # Snapshot of service details at time of billing
-    service_name = db.Column(db.String(100), nullable=False)
+    service_name = db.Column(db.Text, nullable=False)
     service_description = db.Column(db.Text)
     price = db.Column(db.Float, nullable=False)
     quantity = db.Column(db.Integer, nullable=False, default=1)

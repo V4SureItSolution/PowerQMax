@@ -1,5 +1,75 @@
 // boqUtils.js - shared helpers
+import axios from "axios";
+
 export const API = process.env.REACT_APP_API_URL || "http://127.0.0.1:5001";
+
+export const fetchQuotationSuggestions = async () => {
+  const res = await axios.get(`${API}/api/quotation?per_page=200`);
+  return res.data?.items || [];
+};
+
+export const fetchQuotationByNumber = async (quotationNumber) => {
+  const cleaned = (quotationNumber || "").trim();
+  if (!cleaned) return null;
+  const res = await axios.get(
+    `${API}/api/quotation/by-number/${encodeURIComponent(cleaned)}`
+  );
+  return res.data;
+};
+
+export const mapQuotationToProgressClaim = (q, claimNo = 1) => {
+  if (!q) return null;
+  const qNum = (q.quotationNumber || q.quotation_number || "").trim();
+  const addrLines = String(q.customerAddress || q.customer_address || "")
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  const items = Array.isArray(q.items) ? q.items : [];
+  const contractWorksRows = items.map((it, idx) => ({
+    item: String(idx + 1),
+    description: [it.productName || it.product_name, it.productModel || it.product_model]
+      .filter(Boolean)
+      .join(" — "),
+    unit: String(it.unit || "nos").toUpperCase(),
+    qty: parseFloat(it.quantity) || 1,
+    rate: parseFloat(it.price) || 0,
+    prevPct: 0,
+    toDatePct: 100,
+  }));
+
+  const gstItem = items.find((it) => parseFloat(it.gst) > 0);
+  const rawDate = q.approvedAt || q.approved_at || q.quotationDate || q.quotation_date || "";
+  const approvedDate = String(rawDate).slice(0, 10);
+  const quotationDate = String(q.quotationDate || q.quotation_date || "").slice(0, 10);
+
+  return {
+    quotationNumber: qNum,
+    itemCount: contractWorksRows.length,
+    projectPatch: {
+      projectName: (q.project || q.customerName || q.customer_name || "").trim(),
+      clientName: (q.customerName || q.customer_name || "").trim(),
+      clientAddress: addrLines[0] || "",
+      clientAddress2: addrLines.slice(1).join(", "),
+      clientTel: (q.customerPhone || q.customer_phone || "").trim(),
+      clientEmail: (q.customerEmail || q.customer_email || "").trim(),
+      clientAttn: (q.attn || "").trim(),
+      projectDate: quotationDate,
+      notes: (q.notes || "").trim(),
+    },
+    claimPatch: {
+      approvedQuotationRef: qNum,
+      quotationApprovedDate: approvedDate,
+      claimReference: qNum ? `PC-${qNum}-${String(claimNo || 1).padStart(2, "0")}` : "",
+      startMonth: quotationDate ? quotationDate.slice(0, 7) : "",
+      ...(gstItem ? { gstRegistered: true, gstPct: parseFloat(gstItem.gst) } : {}),
+      ...(contractWorksRows.length > 0
+        ? { contractWorks: JSON.stringify(contractWorksRows) }
+        : {}),
+      notes: (q.notes || "").trim(),
+    },
+  };
+};
 
 export const fmt = (n) =>
   `$${(parseFloat(n) || 0).toLocaleString("en-SG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -11,6 +81,38 @@ export const fmtDate = (d) => {
 };
 
 export const today = () => new Date().toISOString().split("T")[0];
+
+export const calcContractWorksSum = (claim) => {
+  if (!claim?.contractWorks) return 0;
+  try {
+    const rows = Array.isArray(claim.contractWorks)
+      ? claim.contractWorks
+      : JSON.parse(claim.contractWorks);
+    if (!Array.isArray(rows)) return 0;
+    return rows.reduce(
+      (sum, r) => sum + (parseFloat(r.qty) || 0) * (parseFloat(r.rate) || 0),
+      0
+    );
+  } catch {
+    return 0;
+  }
+};
+
+export const normalizeContractWorks = (rows = []) => {
+  if (!Array.isArray(rows) || rows.length === 0) return rows;
+  const priced = rows.filter((r) => (parseFloat(r.qty) || 0) * (parseFloat(r.rate) || 0) > 0);
+  const allUnclaimed =
+    priced.length > 0 &&
+    priced.every(
+      (r) => (parseFloat(r.prevPct) || 0) === 0 && (parseFloat(r.toDatePct) || 0) === 0
+    );
+  if (!allUnclaimed) return rows;
+  return rows.map((r) =>
+    (parseFloat(r.qty) || 0) * (parseFloat(r.rate) || 0) > 0
+      ? { ...r, toDatePct: 100 }
+      : r
+  );
+};
 
 export const UNITS = ["M", "M2", "M3", "NOS", "LOT", "ITEM", "KG", "L", "SET", "PCS", "HR", "DAY"];
 

@@ -1,10 +1,23 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import axios from "axios";
-import { API, fmt, fmtDate, today, T, Badge, Alert } from "./boqUtils";
-import { FaPlus, FaEdit, FaTrash, FaEye, FaSyncAlt, FaTimes } from "react-icons/fa";
+import {
+  API,
+  fmt,
+  fmtDate,
+  today,
+  T,
+  Badge,
+  Alert,
+  fetchQuotationSuggestions,
+  fetchQuotationByNumber,
+  mapQuotationToProgressClaim,
+} from "./boqUtils";
+import { FaPlus, FaSyncAlt, FaTimes, FaMagic } from "react-icons/fa";
+import { Eye, Pencil, Trash2 } from "lucide-react";
+import { ActionGroup, ActionBtn } from "../ActionMenu";
 
 const EMPTY = {
-  projectNumber: "", projectName: "", clientName: "", clientAddress: "",
+  projectNumber: "", projectName: "", clientName: "", clientAddress: "", clientAddress2: "",
   clientTel: "", clientEmail: "", clientAttn: "",
   companyName: "", companyAddress: "", projectDate: today(),
   projectDescription: "", notes: "",
@@ -19,8 +32,17 @@ const ProjectList = ({ onSelectProject }) => {
   const [editId, setEditId]     = useState(null);
   const [form, setForm]         = useState(EMPTY);
   const [saving, setSaving]     = useState(false);
+  const [quotations, setQuotations] = useState([]);
+  const [quoteLookup, setQuoteLookup] = useState("");
+  const [matchedQuote, setMatchedQuote] = useState(null);
+  const [lookingUpQuote, setLookingUpQuote] = useState(false);
+  const [quoteStatusMsg, setQuoteStatusMsg] = useState("");
+  const lastQuoteRef = useRef("");
 
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    load();
+    fetchQuotationSuggestions().then(setQuotations).catch(() => {});
+  }, []);
 
   const load = async () => {
     setLoading(true);
@@ -36,14 +58,27 @@ const ProjectList = ({ onSelectProject }) => {
     else { setOk(msg); setTimeout(() => setOk(""), 3000); }
   };
 
-  const openCreate = () => { setEditId(null); setForm(EMPTY); setShowForm(true); };
+  const openCreate = () => {
+    setEditId(null);
+    setForm(EMPTY);
+    setQuoteLookup("");
+    setMatchedQuote(null);
+    setQuoteStatusMsg("");
+    lastQuoteRef.current = "";
+    setShowForm(true);
+  };
   const openEdit   = (p) => {
     setEditId(p.id);
+    setQuoteLookup("");
+    setMatchedQuote(null);
+    setQuoteStatusMsg("");
+    lastQuoteRef.current = "";
     setForm({
       projectNumber: p.projectNumber || "",
       projectName:   p.projectName   || "",
       clientName:    p.clientName    || "",
       clientAddress: p.clientAddress || "",
+      clientAddress2: p.clientAddress2 || "",
       clientTel:     p.clientTel     || "",
       clientEmail:   p.clientEmail   || "",
       clientAttn:    p.clientAttn    || "",
@@ -56,6 +91,53 @@ const ProjectList = ({ onSelectProject }) => {
     setShowForm(true);
   };
 
+  const applyQuoteInModal = async (rawNumber, { silentNotFound = false } = {}) => {
+    const cleaned = (rawNumber || "").trim();
+    if (!cleaned) return null;
+
+    const exactLocal = quotations.find(
+      (q) => (q.quotationNumber || q.quotation_number || "").toLowerCase() === cleaned.toLowerCase()
+    );
+
+    setLookingUpQuote(true);
+    setQuoteStatusMsg("");
+    try {
+      const qData = exactLocal && Array.isArray(exactLocal.items) && exactLocal.items.length > 0
+        ? exactLocal
+        : await fetchQuotationByNumber(cleaned);
+      if (!qData) return null;
+
+      const mapped = mapQuotationToProgressClaim(qData, 1);
+      if (!mapped) return null;
+
+      lastQuoteRef.current = mapped.quotationNumber.toLowerCase();
+      setMatchedQuote(mapped);
+      setQuoteLookup(mapped.quotationNumber);
+      setForm(prev => ({
+        ...prev,
+        projectName: mapped.projectPatch.projectName || prev.projectName,
+        clientName: mapped.projectPatch.clientName || prev.clientName,
+        clientAddress: mapped.projectPatch.clientAddress || prev.clientAddress,
+        clientAddress2: mapped.projectPatch.clientAddress2 || prev.clientAddress2,
+        clientTel: mapped.projectPatch.clientTel || prev.clientTel,
+        clientEmail: mapped.projectPatch.clientEmail || prev.clientEmail,
+        clientAttn: mapped.projectPatch.clientAttn || prev.clientAttn,
+        projectDate: mapped.projectPatch.projectDate || prev.projectDate,
+        notes: prev.notes || mapped.projectPatch.notes,
+      }));
+      setQuoteStatusMsg(`Loaded ${mapped.itemCount} item(s) from ${mapped.quotationNumber}`);
+      return mapped;
+    } catch (ex) {
+      setMatchedQuote(null);
+      if (!silentNotFound) {
+        setQuoteStatusMsg(ex.response?.data?.error || `Quotation "${cleaned}" not found`);
+      }
+      return null;
+    } finally {
+      setLookingUpQuote(false);
+    }
+  };
+
   const handleSave = async (e) => {
     e.preventDefault();
     if (!form.projectName.trim()) return notify("Project name is required", true);
@@ -66,8 +148,28 @@ const ProjectList = ({ onSelectProject }) => {
         await axios.put(`${API}/api/boq/projects/${editId}`, form);
         notify("Project updated");
       } else {
-        await axios.post(`${API}/api/boq/projects`, form);
-        notify("Project created");
+        const projRes = await axios.post(`${API}/api/boq/projects`, form);
+        const createdProj = projRes.data?.project;
+        let mapped = matchedQuote;
+        if (!mapped && quoteLookup.trim()) {
+          mapped = await applyQuoteInModal(quoteLookup, { silentNotFound: true });
+        }
+        if (createdProj && mapped) {
+          await axios.post(`${API}/api/boq/projects/${createdProj.id}/claims`, {
+            claimDate: today(),
+            claimNo: 1,
+            retentionPct: 0,
+            retentionLimitPct: 0,
+            gstRegistered: false,
+            gstPct: 9,
+            durationMonths: 24,
+            paymentTermsDays: 30,
+            ...mapped.claimPatch,
+          });
+          notify(`Project & Claim #1 autofilled from ${mapped.quotationNumber}`);
+        } else {
+          notify("Project created");
+        }
       }
       setShowForm(false);
       load();
@@ -136,11 +238,11 @@ const ProjectList = ({ onSelectProject }) => {
                   <td style={{ ...T.td, fontWeight: 700 }}>{fmt(p.originalContractSum)}</td>
                   <td style={T.td}><Badge status={p.status} /></td>
                   <td style={T.td}>
-                    <div style={{ display: "flex", gap: 5 }}>
-                      <button style={T.btn("#0f766e")} onClick={() => onSelectProject(p)} title="Open BOQ"><FaEye /> Open</button>
-                      <button style={T.btn("#1d4ed8")} onClick={() => openEdit(p)} title="Edit"><FaEdit /></button>
-                      <button style={T.btn("#dc2626")} onClick={() => handleDelete(p.id)} title="Delete"><FaTrash /></button>
-                    </div>
+                    <ActionGroup>
+                      <ActionBtn variant="view" onClick={() => onSelectProject(p)} title="Open BOQ"><Eye size={15} /></ActionBtn>
+                      <ActionBtn variant="edit" onClick={() => openEdit(p)} title="Edit"><Pencil size={15} /></ActionBtn>
+                      <ActionBtn variant="delete" onClick={() => handleDelete(p.id)} title="Delete"><Trash2 size={15} /></ActionBtn>
+                    </ActionGroup>
                   </td>
                 </tr>
               ))}
@@ -157,6 +259,69 @@ const ProjectList = ({ onSelectProject }) => {
               <button onClick={() => setShowForm(false)} style={{ background: "none", border: "none", color: "#94a3b8", cursor: "pointer", fontSize: 18 }}><FaTimes /></button>
             </div>
             <form onSubmit={handleSave}>
+              {!editId && (
+                <div style={{ marginBottom: 14, padding: 12, borderRadius: 8, backgroundColor: "#0f172a", border: "1px solid #334155" }}>
+                  <label style={T.label}>Quotation Number (Optional — Autofill Details & Items)</label>
+                  <div style={{ display: "flex", gap: 8 }}>
+                    <input
+                      type="text"
+                      list="pq-project-quotations"
+                      placeholder="e.g. PQM-QT-0001"
+                      style={T.input}
+                      value={quoteLookup}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setQuoteLookup(val);
+                        const trimmed = val.trim().toLowerCase();
+                        if (!trimmed) {
+                          lastQuoteRef.current = "";
+                          setMatchedQuote(null);
+                          setQuoteStatusMsg("");
+                          return;
+                        }
+                        const hit = quotations.find(
+                          (q) => (q.quotationNumber || q.quotation_number || "").toLowerCase() === trimmed
+                        );
+                        if (hit && lastQuoteRef.current !== trimmed) {
+                          applyQuoteInModal(val, { silentNotFound: true });
+                        }
+                      }}
+                      onBlur={(e) => {
+                        const val = e.target.value.trim();
+                        if (val && lastQuoteRef.current !== val.toLowerCase()) {
+                          applyQuoteInModal(val, { silentNotFound: true });
+                        }
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          applyQuoteInModal(e.currentTarget.value);
+                        }
+                      }}
+                    />
+                    <button
+                      type="button"
+                      style={{ ...T.btn("#2563eb"), whiteSpace: "nowrap" }}
+                      onClick={() => applyQuoteInModal(quoteLookup)}
+                      disabled={lookingUpQuote || !quoteLookup.trim()}
+                    >
+                      <FaMagic /> {lookingUpQuote ? "..." : "Autofill"}
+                    </button>
+                  </div>
+                  <datalist id="pq-project-quotations">
+                    {quotations.map((q) => (
+                      <option key={q.id} value={q.quotationNumber}>
+                        {q.quotationNumber} — {q.customerName}{q.project ? ` (${q.project})` : ""}
+                      </option>
+                    ))}
+                  </datalist>
+                  {quoteStatusMsg && (
+                    <div style={{ marginTop: 6, fontSize: 11, color: matchedQuote ? "#34d399" : "#f87171" }}>
+                      {quoteStatusMsg}
+                    </div>
+                  )}
+                </div>
+              )}
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
                 {F("Project Number", "projectNumber")}
                 {F("Project Date", "projectDate", "date")}

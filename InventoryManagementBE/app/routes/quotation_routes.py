@@ -198,6 +198,24 @@ def get_quotations():
         return jsonify({'error': str(e)}), 500
 
 
+# ------------------ GET QUOTATION BY NUMBER ------------------
+@quotation_bp.route('/quotation/by-number/<path:quotation_number>', methods=['GET'])
+def get_quotation_by_number(quotation_number):
+    """Get a single quotation by quotation number (case-insensitive)"""
+    try:
+        cleaned = (quotation_number or '').strip()
+        if not cleaned:
+            return jsonify({'error': 'Quotation number is required'}), 400
+        quotation = Quotation.query.filter(
+            db.func.lower(Quotation.quotation_number) == cleaned.lower()
+        ).first()
+        if not quotation:
+            return jsonify({'error': f'Quotation "{cleaned}" not found'}), 404
+        return jsonify(quotation.to_dict()), 200
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+
 # ------------------ GET SINGLE QUOTATION ------------------
 @quotation_bp.route('/quotation/<int:id>', methods=['GET'])
 def get_quotation(id):

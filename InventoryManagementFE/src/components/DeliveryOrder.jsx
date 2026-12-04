@@ -24,6 +24,8 @@ import {
 } from "react-icons/fa";
 import { POWERQ_LOGO_BASE64, BCA_LOGO_BASE64, COMPANY_STAMP_BASE64 } from "../assets/invoiceLogos";
 import { COMPANY_STAMP_CSS, renderCompanyStampHeading, renderCompanyStamp, renderDocumentFooterHtml, DOC_PRINT_SCRIPT, printDocumentHtml } from "../assets/companyStampHelper";
+import { Eye, Printer, Truck, FilePlus, Pencil, Trash2 } from "lucide-react";
+import { ActionGroup, ActionBtn } from "./ActionMenu";
 
 const FONT_FAMILY =
   "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
@@ -1941,65 +1943,60 @@ const DeliveryOrderPage = () => {
                       </span>
                     </td>
                     <td style={{ ...styles.td, textAlign: "right" }}>
-                      <div
-                        style={{
-                          ...styles.actionBtnGroup,
-                          justifyContent: "flex-end",
-                        }}
-                      >
-                        <button
-                          style={styles.actionBtn("#0284c7")}
+                      <ActionGroup align="right">
+                        <ActionBtn
+                          variant="view"
                           onClick={() => {
                             setSelectedDO(doObj);
                             setShowViewModal(true);
                           }}
                           title="View Details"
                         >
-                          <FaEye />
-                        </button>
+                          <Eye size={15} />
+                        </ActionBtn>
 
-                        <button
-                          style={styles.actionBtn("#10b981")}
+                        <ActionBtn
+                          variant="print"
                           onClick={() => handlePrintDO(doObj)}
                           title="Print Delivery Order"
                         >
-                          <FaPrint />
-                        </button>
+                          <Printer size={15} />
+                        </ActionBtn>
 
-                        <button
-                          style={styles.actionBtn("#f59e0b")}
+                        <ActionBtn
+                          variant="status"
                           onClick={() => handleOpenStatusModal(doObj)}
                           title="Update Delivery Status"
                         >
-                          <FaShippingFast />
-                        </button>
+                          <Truck size={15} />
+                        </ActionBtn>
 
                         {(doObj.status === "completed" || doObj.status === "delivered") && (
-                          <button
-                            style={styles.actionBtn("#7c3aed")}
+                          <ActionBtn
+                            variant="invoice"
                             onClick={() => handleCreateInvoiceFromDO(doObj)}
                             title="Create Invoice from this Delivery Order"
                           >
-                            <FaFileInvoiceDollar />
-                          </button>
+                            <FilePlus size={15} />
+                          </ActionBtn>
                         )}
 
-                        <button
-                          style={styles.actionBtn("#475569")}
+                        <ActionBtn
+                          variant="edit"
                           onClick={() => handleOpenEditModal(doObj)}
                           title="Edit"
                         >
-                          <FaEdit />
-                        </button>
+                          <Pencil size={15} />
+                        </ActionBtn>
 
-                        <button
-                          style={styles.actionBtn("#ef4444")}
+                        <ActionBtn
+                          variant="delete"
                           onClick={() => handleDeleteDO(doObj.id, doNumber)}
                           title="Delete"
                         >
-                          <FaTrash />
-                        </button>
-                      </div>
+                          <Trash2 size={15} />
+                        </ActionBtn>
+                      </ActionGroup>
                     </td>
                   </tr>
                 );

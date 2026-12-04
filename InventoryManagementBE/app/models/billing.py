@@ -167,8 +167,8 @@ class BillItem(db.Model):
     product_id = db.Column(db.Integer, db.ForeignKey('products.id'), nullable=False)
     
     # Snapshot of product details at time of billing
-    product_name = db.Column(db.String(100), nullable=False)
-    product_model = db.Column(db.String(100))
+    product_name = db.Column(db.Text, nullable=False)
+    product_model = db.Column(db.String(255))
     product_type = db.Column(db.String(100))
     sell_price = db.Column(db.Float, nullable=False)
     quantity = db.Column(db.Integer, nullable=False)

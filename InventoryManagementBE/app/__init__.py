@@ -139,6 +139,12 @@ def create_app():
         except Exception as e:
             print(f"Appraisal schema check skipped/failed: {e}")
 
+        try:
+            from app.models.schema_widener import ensure_widened_schemas
+            ensure_widened_schemas(db.engine)
+        except Exception as e:
+            print(f"Schema widener skipped/failed: {e}")
+
     # Register Blueprints
     from app.routes.login_routes import login_bp
     from app.routes.product_routes import product_bp

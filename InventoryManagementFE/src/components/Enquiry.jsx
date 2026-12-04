@@ -16,6 +16,8 @@ import {
   FaEdit,
   FaTrash,
 } from "react-icons/fa";
+import { Pencil, Calendar, Ban, Trash2 } from "lucide-react";
+import { ActionGroup, ActionBtn } from "./ActionMenu";
 
 const API = "http://127.0.0.1:5001/api";
 
@@ -605,38 +607,38 @@ const EnquiryPage = () => {
                       ) : "—"}
                     </td>
                     <td style={pageStyles.td}>
-                      <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
-                        <button
-                          style={pageStyles.editBtn}
+                      <ActionGroup>
+                        <ActionBtn
+                          variant="edit"
                           onClick={() => { setEditTarget(e); setShowModal(true); }}
                           title="Edit Reminder"
                         >
-                          <FaEdit />
-                        </button>
-                        <button
-                          style={pageStyles.followupBtn}
+                          <Pencil size={15} />
+                        </ActionBtn>
+                        <ActionBtn
+                          variant="status"
                           onClick={() => openFollowupModal(e)}
                           title="Set Next Follow-up Date"
                         >
-                          <FaCalendarDay />
-                        </button>
+                          <Calendar size={15} />
+                        </ActionBtn>
                         {e.status !== "Cancelled" && e.status !== "Visited" && (
-                          <button
-                            style={pageStyles.cancelBtn}
+                          <ActionBtn
+                            variant="reject"
                             onClick={() => handleCancel(e)}
                             title="Cancel Reminder"
                           >
-                            <FaBan />
-                          </button>
+                            <Ban size={15} />
+                          </ActionBtn>
                         )}
-                        <button
-                          style={pageStyles.deleteBtn}
+                        <ActionBtn
+                          variant="delete"
                           onClick={() => handleDelete(e.id)}
                           title="Delete Reminder"
                         >
-                          <FaTrash />
-                        </button>
-                      </div>
+                          <Trash2 size={15} />
+                        </ActionBtn>
+                      </ActionGroup>
                     </td>
                   </tr>
                 );

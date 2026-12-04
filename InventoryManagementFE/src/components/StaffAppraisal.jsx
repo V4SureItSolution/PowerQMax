@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useCallback } from "react";
 import axios from "axios";
 import { generateAppraisalPDF } from "./generateStaffAppraisalPDF";
+import { Eye } from "lucide-react";
+import { ActionGroup, ActionBtn } from "./ActionMenu";
 
 const API = process.env.REACT_APP_API_URL || "http://127.0.0.1:5001";
 
@@ -446,7 +448,9 @@ const StaffAppraisal = () => {
                     <td style={{ ...T.td, color: band.color, fontWeight: 600 }}>{a.overallRating || "—"}</td>
                     <td style={T.td}><span style={T.badge(a.status)}>{a.status}</span></td>
                     <td style={T.td}>
-                      <button style={T.btn("#0f766e")} onClick={() => openEdit(a.id)}>Open</button>
+                      <ActionGroup>
+                        <ActionBtn variant="view" onClick={() => openEdit(a.id)} title="Open Appraisal"><Eye size={15} /></ActionBtn>
+                      </ActionGroup>
                     </td>
                   </tr>
                 );

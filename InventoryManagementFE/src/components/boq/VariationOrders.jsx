@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from "react";
 import axios from "axios";
 import { API, fmt, fmtDate, today, T, Badge, Alert } from "./boqUtils";
-import { FaPlus, FaEdit, FaTrash, FaSyncAlt, FaTimes, FaSave } from "react-icons/fa";
+import { FaPlus, FaSyncAlt, FaTimes, FaSave } from "react-icons/fa";
+import { Pencil, Trash2 } from "lucide-react";
+import { ActionGroup, ActionBtn } from "../ActionMenu";
 
 const EMPTY = {
   voDate: today(), addDescription: "", addQty: 0, addRate: 0,
@@ -134,10 +136,10 @@ const VariationOrders = ({ project }) => {
                   <td style={{ ...T.td, textAlign: "right", fontWeight: 700 }}>{fmt(v.revisedContractAmount)}</td>
                   <td style={T.td}><Badge status={v.approvalStatus} /></td>
                   <td style={T.td}>
-                    <div style={{ display: "flex", gap: 5 }}>
-                      <button style={T.btn("#1d4ed8")} onClick={() => openEdit(v)}><FaEdit /></button>
-                      <button style={T.btn("#dc2626")} onClick={() => handleDelete(v.id)}><FaTrash /></button>
-                    </div>
+                    <ActionGroup>
+                      <ActionBtn variant="edit" onClick={() => openEdit(v)} title="Edit Variation Order"><Pencil size={15} /></ActionBtn>
+                      <ActionBtn variant="delete" onClick={() => handleDelete(v.id)} title="Delete Variation Order"><Trash2 size={15} /></ActionBtn>
+                    </ActionGroup>
                   </td>
                 </tr>
               ))}

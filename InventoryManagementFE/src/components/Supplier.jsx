@@ -1,4 +1,6 @@
 import React, { useState, useEffect } from 'react';
+import { Eye, Pencil, Trash2 } from 'lucide-react';
+import { ActionGroup, ActionBtn } from './ActionMenu';
 
 const SupplierPage = () => {
   // State for current step (1: Supplier Details, 2: Add Items)
@@ -1290,35 +1292,35 @@ const SupplierPage = () => {
                           <td style={styles.td}>{supplier.phone || '—'}</td>
                           <td style={styles.td}>{supplier.address || '—'}</td>
                           <td style={styles.td}>
-                            <div style={styles.actionButtons}>
-                              <button
-                                style={styles.viewButton}
+                            <ActionGroup>
+                              <ActionBtn
+                                variant="view"
                                 onClick={(e) => viewSupplierItems(supplier, e)}
                                 title="View Items"
                               >
-                                👁️
-                              </button>
-                              <button
-                                style={styles.editButton}
+                                <Eye size={15} />
+                              </ActionBtn>
+                              <ActionBtn
+                                variant="edit"
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   handleEditSupplier(supplier, e);
                                 }}
                                 title="Edit Supplier"
                               >
-                                ✏️
-                              </button>
-                              <button
-                                style={styles.deleteButton}
+                                <Pencil size={15} />
+                              </ActionBtn>
+                              <ActionBtn
+                                variant="delete"
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   deleteSupplier(supplier.id);
                                 }}
                                 title="Delete Supplier"
                               >
-                                🗑️
-                              </button>
-                            </div>
+                                <Trash2 size={15} />
+                              </ActionBtn>
+                            </ActionGroup>
                           </td>
                         </tr>
                       );
@@ -1527,13 +1529,15 @@ const SupplierPage = () => {
                       )}
                     </td>
                     <td style={styles.td}>
-                      <button
-                        style={styles.deleteButton}
-                        onClick={() => deleteItem(item.id)}
-                        title="Delete"
-                      >
-                        🗑️
-                      </button>
+                      <ActionGroup>
+                        <ActionBtn
+                          variant="delete"
+                          onClick={() => deleteItem(item.id)}
+                          title="Delete"
+                        >
+                          <Trash2 size={15} />
+                        </ActionBtn>
+                      </ActionGroup>
                     </td>
                   </tr>
                 ))

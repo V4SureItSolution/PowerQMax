@@ -1,6 +1,7 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import axios from "axios";
-import { API, fmt, T, Alert } from "./boqUtils";
+import { API, fmt, T, Alert, normalizeContractWorks } from "./boqUtils";
+import { COMPANY_STAMP_BASE64 } from "../../assets/invoiceLogos";
 import { FaSave, FaPlus, FaTrash, FaFilePdf } from "react-icons/fa";
 
 const EMPTY_ROW = () => ({
@@ -10,7 +11,7 @@ const EMPTY_ROW = () => ({
   qty: 1,
   rate: 0,
   prevPct: 0,
-  toDatePct: 0,
+  toDatePct: 100,
 });
 
 const parseRows = (raw, fallback = []) => {
@@ -57,16 +58,36 @@ const MonthlyClaimSheet = ({ project, claim: initialClaim, onClaimUpdated, onExp
   const [saving, setSaving]   = useState(false);
   const [err, setErr]         = useState("");
   const [ok, setOk]           = useState("");
+  const lastSyncedRef         = useRef({ id: null, cw: null, vo: null });
 
   useEffect(() => {
+    if (
+      initialClaim &&
+      lastSyncedRef.current.id === initialClaim.id &&
+      lastSyncedRef.current.cw === initialClaim.contractWorks &&
+      lastSyncedRef.current.vo === initialClaim.variationOrders
+    ) {
+      setClaim(initialClaim);
+      return;
+    }
     setClaim(initialClaim);
     if (initialClaim) {
       const a = parseRows(initialClaim.contractWorks, [EMPTY_ROW()]);
       const b = parseRows(initialClaim.variationOrders, [EMPTY_ROW()]);
-      setPartA(a.length ? a : [EMPTY_ROW()]);
-      setPartB(b.length ? b : [EMPTY_ROW()]);
+      const normalizedA = normalizeContractWorks(a);
+      const nextA = normalizedA.length ? normalizedA : [EMPTY_ROW()];
+      const nextB = b.length ? b : [EMPTY_ROW()];
+      setPartA(nextA);
+      setPartB(nextB);
+
+      const cw = JSON.stringify(nextA);
+      const vo = JSON.stringify(nextB);
+      lastSyncedRef.current = { id: initialClaim.id, cw, vo };
+      if (cw !== initialClaim.contractWorks) {
+        onClaimUpdated?.({ ...initialClaim, contractWorks: cw, variationOrders: vo });
+      }
     }
-  }, [initialClaim]);
+  }, [initialClaim]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const notify = (msg, isErr = false) => {
     if (isErr) { setErr(msg); setTimeout(() => setErr(""), 4000); }
@@ -81,16 +102,33 @@ const MonthlyClaimSheet = ({ project, claim: initialClaim, onClaimUpdated, onExp
     );
   }
 
-  const updateRow = (setter, idx, field, val) => {
+  const syncWorksToParent = (nextA, nextB) => {
+    if (!claim) return;
+    const cw = JSON.stringify(nextA);
+    const vo = JSON.stringify(nextB);
+    lastSyncedRef.current = { id: claim.id, cw, vo };
+    onClaimUpdated?.({ ...claim, contractWorks: cw, variationOrders: vo });
+  };
+
+  const updateRow = (setter, isPartA, idx, field, val) => {
     setter(prev => {
       const next = [...prev];
       next[idx] = { ...next[idx], [field]: val };
+      syncWorksToParent(isPartA ? next : partA, isPartA ? partB : next);
       return next;
     });
   };
 
-  const addRow = (setter) => setter(prev => [...prev, EMPTY_ROW()]);
-  const removeRow = (setter, idx) => setter(prev => (prev.length > 1 ? prev.filter((_, i) => i !== idx) : [EMPTY_ROW()]));
+  const addRow = (setter, isPartA) => setter(prev => {
+    const next = [...prev, EMPTY_ROW()];
+    syncWorksToParent(isPartA ? next : partA, isPartA ? partB : next);
+    return next;
+  });
+  const removeRow = (setter, isPartA, idx) => setter(prev => {
+    const next = prev.length > 1 ? prev.filter((_, i) => i !== idx) : [EMPTY_ROW()];
+    syncWorksToParent(isPartA ? next : partA, isPartA ? partB : next);
+    return next;
+  });
 
   const save = async () => {
     setSaving(true);
@@ -102,10 +140,15 @@ const MonthlyClaimSheet = ({ project, claim: initialClaim, onClaimUpdated, onExp
       };
       const r = await axios.put(`${API}/api/boq/claims/${claim.id}`, payload);
       if (r.data?.claim) {
+        lastSyncedRef.current = {
+          id: r.data.claim.id,
+          cw: r.data.claim.contractWorks,
+          vo: r.data.claim.variationOrders,
+        };
         setClaim(r.data.claim);
         onClaimUpdated?.(r.data.claim);
       }
-      notify("Monthly Claim saved");
+      notify("Monthly Claim saved & synced to Claim Register");
     } catch (ex) {
       notify(ex.response?.data?.error || "Save failed", true);
     } finally {
@@ -159,11 +202,11 @@ const MonthlyClaimSheet = ({ project, claim: initialClaim, onClaimUpdated, onExp
     />
   );
 
-  const renderSectionTable = (title, rows, setter, subLabel, subTotals) => (
+  const renderSectionTable = (title, rows, setter, isPartA, subLabel, subTotals) => (
     <div style={{ ...T.card, marginBottom: 16 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", background: "#1a3a6e", color: "#fff", padding: "6px 12px" }}>
         <span style={{ fontSize: 12, fontWeight: 700 }}>{title}</span>
-        <button style={{ ...T.btn("#2563eb"), padding: "4px 10px", fontSize: 11 }} onClick={() => addRow(setter)}>
+        <button type="button" style={{ ...T.btn("#2563eb"), padding: "4px 10px", fontSize: 11 }} onClick={() => addRow(setter, isPartA)}>
           <FaPlus /> Add Row
         </button>
       </div>
@@ -194,20 +237,21 @@ const MonthlyClaimSheet = ({ project, claim: initialClaim, onClaimUpdated, onExp
               const c = calcRow(r);
               return (
                 <tr key={idx} style={{ background: idx % 2 === 0 ? "transparent" : "rgba(255,255,255,0.02)" }}>
-                  <td style={T.td}>{cellInp(r.item, v => updateRow(setter, idx, "item", v))}</td>
-                  <td style={T.td}>{cellInp(r.description, v => updateRow(setter, idx, "description", v))}</td>
-                  <td style={T.td}>{cellInp(r.unit, v => updateRow(setter, idx, "unit", v), "text", "center")}</td>
-                  <td style={T.td}>{cellInp(r.qty, v => updateRow(setter, idx, "qty", v), "number", "right")}</td>
-                  <td style={T.td}>{cellInp(r.rate, v => updateRow(setter, idx, "rate", v), "number", "right")}</td>
+                  <td style={T.td}>{cellInp(r.item, v => updateRow(setter, isPartA, idx, "item", v))}</td>
+                  <td style={T.td}>{cellInp(r.description, v => updateRow(setter, isPartA, idx, "description", v))}</td>
+                  <td style={T.td}>{cellInp(r.unit, v => updateRow(setter, isPartA, idx, "unit", v), "text", "center")}</td>
+                  <td style={T.td}>{cellInp(r.qty, v => updateRow(setter, isPartA, idx, "qty", v), "number", "right")}</td>
+                  <td style={T.td}>{cellInp(r.rate, v => updateRow(setter, isPartA, idx, "rate", v), "number", "right")}</td>
                   <td style={{ ...T.td, textAlign: "right", fontWeight: 600, color: "#cbd5e1" }}>{fmt(c.contract)}</td>
-                  <td style={T.td}>{cellInp(r.prevPct, v => updateRow(setter, idx, "prevPct", v), "number", "right")}</td>
+                  <td style={T.td}>{cellInp(r.prevPct, v => updateRow(setter, isPartA, idx, "prevPct", v), "number", "right")}</td>
                   <td style={{ ...T.td, textAlign: "right", color: "#94a3b8" }}>{fmt(c.prevAmt)}</td>
-                  <td style={T.td}>{cellInp(r.toDatePct, v => updateRow(setter, idx, "toDatePct", v), "number", "right")}</td>
+                  <td style={T.td}>{cellInp(r.toDatePct, v => updateRow(setter, isPartA, idx, "toDatePct", v), "number", "right")}</td>
                   <td style={{ ...T.td, textAlign: "right", color: "#38bdf8" }}>{fmt(c.toDateAmt)}</td>
                   <td style={{ ...T.td, textAlign: "right", fontWeight: 700, color: "#10b981" }}>{fmt(c.thisClaim)}</td>
                   <td style={{ ...T.td, textAlign: "center" }}>
                     <button
-                      onClick={() => removeRow(setter, idx)}
+                      type="button"
+                      onClick={() => removeRow(setter, isPartA, idx)}
                       style={{ background: "none", border: "none", color: "#ef4444", cursor: "pointer" }}
                       title="Remove row"
                     >
@@ -244,10 +288,11 @@ const MonthlyClaimSheet = ({ project, claim: initialClaim, onClaimUpdated, onExp
           <div style={{ fontSize: 12, color: "#94a3b8" }}>{project.projectName} · {claim.claimReference || claim.claimNumber}</div>
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <button style={T.btn("#10b981")} onClick={save} disabled={saving}>
+          <button type="button" style={T.btn("#10b981")} onClick={save} disabled={saving}>
             <FaSave /> {saving ? "Saving..." : "Save Monthly Claim"}
           </button>
           <button
+            type="button"
             style={T.btn("#dc2626")}
             onClick={() => onExportPDF?.({ ...claim, contractWorks: JSON.stringify(partA), variationOrders: JSON.stringify(partB) })}
             disabled={exporting}
@@ -296,7 +341,7 @@ const MonthlyClaimSheet = ({ project, claim: initialClaim, onClaimUpdated, onExp
             <span style={{ color: "#94a3b8", fontWeight: 600 }}>Claim Date</span>
             <span>{claim.claimDate || "—"}</span>
             <span style={{ color: "#94a3b8", fontWeight: 600 }}>Period</span>
-            <span>{claim.claimMonth || "—"}</span>
+            <span>{claim.claimMonth || claim.startMonth || (claim.claimDate ? String(claim.claimDate).slice(0, 7) : "—")}</span>
             <span style={{ color: "#94a3b8", fontWeight: 600 }}>Quotation / PO</span>
             <span>{quotPo || "—"}</span>
           </div>
@@ -308,6 +353,7 @@ const MonthlyClaimSheet = ({ project, claim: initialClaim, onClaimUpdated, onExp
         "A  CONTRACT WORKS (as per approved quotation)",
         partA,
         setPartA,
+        true,
         "SUBTOTAL A — CONTRACT WORKS",
         subA
       )}
@@ -317,6 +363,7 @@ const MonthlyClaimSheet = ({ project, claim: initialClaim, onClaimUpdated, onExp
         "B  APPROVED VARIATION ORDERS (enter VO ref. in Item column)",
         partB,
         setPartB,
+        false,
         "SUBTOTAL B — VARIATION ORDERS",
         subB
       )}
@@ -402,26 +449,53 @@ const MonthlyClaimSheet = ({ project, claim: initialClaim, onClaimUpdated, onExp
         </div>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
           <div style={{ border: "1px solid #334155", borderRadius: 6, padding: 12 }}>
-            <div style={{ fontSize: 11, fontWeight: 700, color: "#93c5fd", marginBottom: 24 }}>
+            <div style={{ fontSize: 11, fontWeight: 700, color: "#93c5fd", marginBottom: 8 }}>
               Submitted by: POWERQ MAX ENGINEERING PTE LTD
             </div>
-            <div style={{ borderBottom: "1px solid #475569", marginBottom: 4 }}>&nbsp;</div>
+            <div style={{ height: 68, display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 4 }}>
+              <div style={{ background: "#ffffff", borderRadius: "50%", padding: 3, display: "inline-flex", alignItems: "center", justifyContent: "center" }}>
+                <img
+                  src={COMPANY_STAMP_BASE64}
+                  alt="PowerQ Max Company Stamp"
+                  style={{ width: 60, height: 60, objectFit: "contain", display: "block" }}
+                />
+              </div>
+            </div>
+            <div style={{ borderBottom: "1px solid #475569", marginBottom: 4 }} />
             <div style={{ fontSize: 10, color: "#64748b", marginBottom: 8 }}>Signature / Company Stamp</div>
             <div style={{ fontSize: 11, color: "#94a3b8" }}>
               Name: {claim.signatoryName || "_________________________"} &nbsp;&nbsp; Date: {claim.claimDate || "_____________"}
             </div>
           </div>
           <div style={{ border: "1px solid #334155", borderRadius: 6, padding: 12 }}>
-            <div style={{ fontSize: 11, fontWeight: 700, color: "#93c5fd", marginBottom: 24 }}>
+            <div style={{ fontSize: 11, fontWeight: 700, color: "#93c5fd", marginBottom: 8 }}>
               Agreed & Confirmed by:
             </div>
-            <div style={{ borderBottom: "1px solid #475569", marginBottom: 4 }}>&nbsp;</div>
+            <div style={{ height: 68, marginBottom: 4 }} />
+            <div style={{ borderBottom: "1px solid #475569", marginBottom: 4 }} />
             <div style={{ fontSize: 10, color: "#64748b", marginBottom: 8 }}>Signature / Company Stamp</div>
             <div style={{ fontSize: 11, color: "#94a3b8" }}>
               Name: ___________________ &nbsp;&nbsp; Company: {project.clientName || "_____________"} &nbsp;&nbsp; Date: _____________
             </div>
           </div>
         </div>
+      </div>
+
+      {/* Bottom Save & Print Actions */}
+      <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 10, marginTop: 16, flexWrap: "wrap" }}>
+        <Alert msg={err} type="error" />
+        <Alert msg={ok}  type="success" />
+        <button type="button" style={{ ...T.btn("#10b981"), padding: "9px 18px", fontSize: 13 }} onClick={save} disabled={saving}>
+          <FaSave /> {saving ? "Saving..." : "Save Monthly Claim"}
+        </button>
+        <button
+          type="button"
+          style={{ ...T.btn("#dc2626"), padding: "9px 18px", fontSize: 13 }}
+          onClick={() => onExportPDF?.({ ...claim, contractWorks: JSON.stringify(partA), variationOrders: JSON.stringify(partB) })}
+          disabled={exporting}
+        >
+          <FaFilePdf /> {exporting ? "Generating..." : "Export 5-Page PDF"}
+        </button>
       </div>
     </div>
   );

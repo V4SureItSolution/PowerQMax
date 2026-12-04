@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { Settings, Pencil, Trash2, Check, X } from 'lucide-react';
+import { ActionGroup, ActionBtn } from './ActionMenu';
 
 const UserTypeManager = () => {
   const navigate = useNavigate();
@@ -230,48 +232,53 @@ const UserTypeManager = () => {
                     </td>
                     <td style={styles.tableCell}>
                       {editingId === userType.id ? (
-                        <div style={styles.actionButtons}>
-                          <button
+                        <ActionGroup>
+                          <ActionBtn
+                            variant="approve"
                             onClick={() => saveEdit(userType.id)}
-                            style={{...styles.actionButton, ...styles.saveButton}}
                             disabled={loading}
+                            title="Save"
                           >
-                            Save
-                          </button>
-                          <button
+                            <Check size={15} />
+                          </ActionBtn>
+                          <ActionBtn
+                            variant="default"
                             onClick={cancelEdit}
-                            style={{...styles.actionButton, ...styles.cancelButton}}
                             disabled={loading}
+                            title="Cancel"
                           >
-                            Cancel
-                          </button>
-                        </div>
+                            <X size={15} />
+                          </ActionBtn>
+                        </ActionGroup>
                       ) : (
-                        <div style={styles.actionButtons}>
-                          <button
+                        <ActionGroup>
+                          <ActionBtn
+                            variant="view"
                             onClick={() => {
                               localStorage.setItem("userType", userType.name);
                               navigate('/userSettings');
                             }}
-                            style={{...styles.actionButton, ...styles.manageButton}}
+                            title="Manage Permissions"
                           >
-                            Manage
-                          </button>
-                          <button
+                            <Settings size={15} />
+                          </ActionBtn>
+                          <ActionBtn
+                            variant="edit"
                             onClick={() => startEditing(userType)}
-                            style={{...styles.actionButton, ...styles.editButton}}
                             disabled={loading}
+                            title="Update Role"
                           >
-                            Update
-                          </button>
-                          <button
+                            <Pencil size={15} />
+                          </ActionBtn>
+                          <ActionBtn
+                            variant="delete"
                             onClick={() => deleteUserType(userType.id)}
-                            style={{...styles.actionButton, ...styles.deleteButton}}
                             disabled={loading}
+                            title="Delete Role"
                           >
-                            Delete
-                          </button>
-                        </div>
+                            <Trash2 size={15} />
+                          </ActionBtn>
+                        </ActionGroup>
                       )}
                     </td>
                   </tr>

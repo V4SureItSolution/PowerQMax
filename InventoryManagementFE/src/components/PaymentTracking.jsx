@@ -29,6 +29,8 @@ import {
   FaChevronUp,
   FaCoins
 } from "react-icons/fa";
+import { Coins, History, Pencil, Trash2, Eye } from "lucide-react";
+import { ActionGroup, ActionBtn } from "./ActionMenu";
 
 const BASE_URL = "http://127.0.0.1:5001";
 
@@ -2057,43 +2059,45 @@ const PaymentTracking = () => {
 
                           {/* 10. Actions */}
                           <td style={{ ...styles.td, textAlign: "right", whiteSpace: "nowrap" }}>
-                            {/* Record Partial Payment button */}
-                            {remAmt > 0 && (
-                              <button
-                                style={styles.actionBtn("#10b981")}
-                                onClick={() => handleOpenRecordPayment(expense)}
-                                title="Record a partial or full payment"
+                            <ActionGroup align="right">
+                              {/* Record Partial Payment button */}
+                              {remAmt > 0 && (
+                                <ActionBtn
+                                  variant="pay"
+                                  onClick={() => handleOpenRecordPayment(expense)}
+                                  title="Record a partial or full payment"
+                                >
+                                  <Coins size={15} />
+                                </ActionBtn>
+                              )}
+
+                              {/* View Payment History button */}
+                              <ActionBtn
+                                variant="view"
+                                onClick={() => handleOpenHistory(expense)}
+                                title="View payment history"
                               >
-                                <FaCoins /> + Pay
-                              </button>
-                            )}
+                                <History size={15} />
+                              </ActionBtn>
 
-                            {/* View Payment History button */}
-                            <button
-                              style={styles.actionBtn("#a855f7")}
-                              onClick={() => handleOpenHistory(expense)}
-                              title="View payment history"
-                            >
-                              <FaHistory />
-                            </button>
+                              {/* Edit button */}
+                              <ActionBtn
+                                variant="edit"
+                                onClick={() => handleOpenEditExpense(expense)}
+                                title="Edit payment entry"
+                              >
+                                <Pencil size={15} />
+                              </ActionBtn>
 
-                            {/* Edit button */}
-                            <button
-                              style={styles.actionBtn("#38bdf8")}
-                              onClick={() => handleOpenEditExpense(expense)}
-                              title="Edit payment entry"
-                            >
-                              <FaEdit />
-                            </button>
-
-                            {/* Delete button */}
-                            <button
-                              style={styles.actionBtn("#ef4444")}
-                              onClick={() => handleDeleteExpense(expense)}
-                              title="Delete payment entry"
-                            >
-                              <FaTrash />
-                            </button>
+                              {/* Delete button */}
+                              <ActionBtn
+                                variant="delete"
+                                onClick={() => handleDeleteExpense(expense)}
+                                title="Delete payment entry"
+                              >
+                                <Trash2 size={15} />
+                              </ActionBtn>
+                            </ActionGroup>
                           </td>
                         </tr>
                       );
@@ -2300,32 +2304,34 @@ const PaymentTracking = () => {
                           </span>
                         </td>
                         <td style={{ ...styles.td, textAlign: "right" }}>
-                          <button
-                            style={styles.actionBtn("#10b981")}
-                            onClick={() => {
-                              setSelectedSupplier(supplier);
-                              setSupplierPaymentForm({
-                                amount: supplier.remaining_balance > 0 ? supplier.remaining_balance.toFixed(2) : "",
-                                payment_method: "Cash",
-                                reference_number: "",
-                                notes: ""
-                              });
-                              setShowSupplierPaymentPopup(true);
-                            }}
-                            title="Record Payment"
-                          >
-                            Record Payment
-                          </button>
-                          <button
-                            style={styles.actionBtn("#38bdf8")}
-                            onClick={() => {
-                              setSelectedSupplier(supplier);
-                              setShowSupplierDetailsPopup(true);
-                            }}
-                            title="View Details"
-                          >
-                            Details
-                          </button>
+                          <ActionGroup align="right">
+                            <ActionBtn
+                              variant="pay"
+                              onClick={() => {
+                                setSelectedSupplier(supplier);
+                                setSupplierPaymentForm({
+                                  amount: supplier.remaining_balance > 0 ? supplier.remaining_balance.toFixed(2) : "",
+                                  payment_method: "Cash",
+                                  reference_number: "",
+                                  notes: ""
+                                });
+                                setShowSupplierPaymentPopup(true);
+                              }}
+                              title="Record Payment"
+                            >
+                              <Coins size={15} />
+                            </ActionBtn>
+                            <ActionBtn
+                              variant="view"
+                              onClick={() => {
+                                setSelectedSupplier(supplier);
+                                setShowSupplierDetailsPopup(true);
+                              }}
+                              title="View Details"
+                            >
+                              <Eye size={15} />
+                            </ActionBtn>
+                          </ActionGroup>
                         </td>
                       </tr>
                     ))

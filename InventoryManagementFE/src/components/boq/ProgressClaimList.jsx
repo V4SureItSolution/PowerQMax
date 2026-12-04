@@ -1,10 +1,23 @@
 import React, { useState, useEffect } from "react";
 import axios from "axios";
 import { API, fmt, fmtDate, today, T, Badge, Alert } from "./boqUtils";
-import { FaPlus, FaTrash, FaEye, FaSyncAlt, FaTimes, FaPaperPlane, FaCheckCircle, FaBan, FaSave } from "react-icons/fa";
+import { COMPANY_STAMP_BASE64 } from "../../assets/invoiceLogos";
+import { FaSyncAlt, FaPaperPlane, FaCheckCircle, FaBan, FaSave } from "react-icons/fa";
+import { Eye, Send, Trash2, CheckCircle, Ban, FileText } from "lucide-react";
+import { ActionGroup, ActionBtn } from "../ActionMenu";
 
 const pct = (qty, contractQty) =>
   contractQty > 0 ? ((qty / contractQty) * 100).toFixed(1) + "%" : "0%";
+
+const TH = ({ children, right, center }) => (
+  <th style={{ ...T.th, fontSize: 10, padding: "7px 8px", textAlign: right ? "right" : center ? "center" : "left" }}>{children}</th>
+);
+
+const TD = ({ children, right, center, bold, color, colSpan }) => (
+  <td colSpan={colSpan} style={{ ...T.td, fontSize: 11, padding: "6px 8px",
+    textAlign: right ? "right" : center ? "center" : "left",
+    fontWeight: bold ? 700 : 400, color: color || "inherit" }}>{children}</td>
+);
 
 const ProgressClaimList = ({ project, onViewSummary }) => {
   const [claims, setClaims]   = useState([]);
@@ -152,15 +165,6 @@ const ProgressClaimList = ({ project, onViewSummary }) => {
     const amountDue    = netValue + gstAmt;
 
     const canEdit = editClaim.status === "draft" || editClaim.status === "rejected";
-
-    const TH = ({ children, right, center }) => (
-      <th style={{ ...T.th, fontSize: 10, padding: "7px 8px", textAlign: right ? "right" : center ? "center" : "left" }}>{children}</th>
-    );
-    const TD = ({ children, right, center, bold, color, colSpan }) => (
-      <td colSpan={colSpan} style={{ ...T.td, fontSize: 11, padding: "6px 8px",
-        textAlign: right ? "right" : center ? "center" : "left",
-        fontWeight: bold ? 700 : 400, color: color || "inherit" }}>{children}</td>
-    );
 
     return (
       <div>
@@ -434,8 +438,19 @@ const ProgressClaimList = ({ project, onViewSummary }) => {
           <div style={{ display: "flex", gap: 16 }}>
             {["Submitted by: POWERQ MAX ENGINEERING PTE LTD", "Agreed & Confirmed by:"].map(title => (
               <div key={title} style={{ flex: 1, border: "1px solid #334155", borderRadius: 6, padding: "12px 14px" }}>
-                <div style={{ fontWeight: 700, color: "#93c5fd", fontSize: 11, marginBottom: 20 }}>{title}</div>
-                <div style={{ borderBottom: "1px solid #475569", marginBottom: 4 }}>&nbsp;</div>
+                <div style={{ fontWeight: 700, color: "#93c5fd", fontSize: 11, marginBottom: 8 }}>{title}</div>
+                <div style={{ height: 68, display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 4 }}>
+                  {title.includes("POWERQ") && (
+                    <div style={{ background: "#ffffff", borderRadius: "50%", padding: 3, display: "inline-flex", alignItems: "center", justifyContent: "center" }}>
+                      <img
+                        src={COMPANY_STAMP_BASE64}
+                        alt="PowerQ Max Company Stamp"
+                        style={{ width: 60, height: 60, objectFit: "contain", display: "block" }}
+                      />
+                    </div>
+                  )}
+                </div>
+                <div style={{ borderBottom: "1px solid #475569", marginBottom: 4 }} />
                 <div style={{ fontSize: 10, color: "#64748b" }}>Signature / Company Stamp</div>
                 <div style={{ marginTop: 8, fontSize: 11, color: "#94a3b8" }}>
                   Name: _________________ &nbsp; Date: _________________
@@ -518,24 +533,24 @@ const ProgressClaimList = ({ project, onViewSummary }) => {
                   <td style={{ ...T.td, fontWeight: 700, color: "#10b981" }}>{fmt(c.finalPayable)}</td>
                   <td style={T.td}><Badge status={c.status} /></td>
                   <td style={T.td}>
-                    <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
-                      <button style={T.btn("#0f766e")} onClick={() => openEdit(c.id)}><FaEye /> Open</button>
+                    <ActionGroup>
+                      <ActionBtn variant="view" onClick={() => openEdit(c.id)} title="Open Claim"><Eye size={15} /></ActionBtn>
                       {(c.status === "draft" || c.status === "rejected") && (
                         <>
-                          <button style={T.btn("#0891b2")} onClick={() => submit(c.id)} title="Submit"><FaPaperPlane /></button>
-                          <button style={T.btn("#dc2626")} onClick={() => deleteClaim(c.id)} title="Delete"><FaTrash /></button>
+                          <ActionBtn variant="edit" onClick={() => submit(c.id)} title="Submit"><Send size={15} /></ActionBtn>
+                          <ActionBtn variant="delete" onClick={() => deleteClaim(c.id)} title="Delete"><Trash2 size={15} /></ActionBtn>
                         </>
                       )}
                       {(c.status === "draft" || c.status === "submitted") && (
                         <>
-                          <button style={T.btn("#10b981")} onClick={() => approve(c.id)}><FaCheckCircle /></button>
-                          <button style={T.btn("#dc2626")} onClick={() => { setRejectModal(c.id); setRejectReason(""); }}><FaBan /></button>
+                          <ActionBtn variant="approve" onClick={() => approve(c.id)} title="Approve"><CheckCircle size={15} /></ActionBtn>
+                          <ActionBtn variant="reject" onClick={() => { setRejectModal(c.id); setRejectReason(""); }} title="Reject"><Ban size={15} /></ActionBtn>
                         </>
                       )}
                       {c.status === "approved" && (
-                        <button style={T.btn("#7c3aed")} onClick={() => onViewSummary(c)}>Summary</button>
+                        <ActionBtn variant="invoice" onClick={() => onViewSummary(c)} title="Payment Summary"><FileText size={15} /></ActionBtn>
                       )}
-                    </div>
+                    </ActionGroup>
                   </td>
                 </tr>
               ))}

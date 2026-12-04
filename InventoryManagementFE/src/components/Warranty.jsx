@@ -40,6 +40,7 @@ import {
   MessageCircle,
   Zap
 } from 'lucide-react';
+import { ActionGroup, ActionBtn } from './ActionMenu';
 
 const Warranty = () => {
   const [billNumber, setBillNumber] = useState('');
@@ -1171,13 +1172,15 @@ const Warranty = () => {
                           )}
                         </td>
                         <td style={styles.td}>
-                          <button
-                            style={{...styles.actionButton, backgroundColor: '#3b82f6', color: 'white'}}
-                            onClick={() => handleViewProductDetails(item)}
-                            title="View Details"
-                          >
-                            <Eye size={14} />
-                          </button>
+                          <ActionGroup>
+                            <ActionBtn
+                              variant="view"
+                              onClick={() => handleViewProductDetails(item)}
+                              title="View Details"
+                            >
+                              <Eye size={15} />
+                            </ActionBtn>
+                          </ActionGroup>
                         </td>
                       </tr>
                     );

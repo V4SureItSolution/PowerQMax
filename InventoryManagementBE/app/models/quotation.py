@@ -9,7 +9,7 @@ class Quotation(db.Model):
     quotation_number = db.Column(db.String(50), unique=True, nullable=False)
     
     # Customer details
-    customer_name = db.Column(db.String(100), nullable=False)
+    customer_name = db.Column(db.String(255), nullable=False)
     attn = db.Column(db.String(100))
     customer_phone = db.Column(db.String(20), nullable=False)
     customer_email = db.Column(db.String(100))
@@ -19,7 +19,7 @@ class Quotation(db.Model):
     # Quotation details
     quotation_date = db.Column(db.Date, nullable=False, default=datetime.utcnow)
     valid_until = db.Column(db.Date, nullable=False)
-    project = db.Column(db.String(150))
+    project = db.Column(db.String(255))
     prepared_by = db.Column(db.String(100))
     
     # Financial details
@@ -108,11 +108,11 @@ class QuotationItem(db.Model):
     product_id = db.Column(db.Integer, db.ForeignKey('products.id'), nullable=True)
     
     # Snapshot of product details at time of quotation (supports manual entry)
-    product_name = db.Column(db.String(100), nullable=False)
-    product_model = db.Column(db.String(50))
+    product_name = db.Column(db.Text, nullable=False)
+    product_model = db.Column(db.String(255))
     price = db.Column(db.Float, nullable=False)
     quantity = db.Column(db.Integer, nullable=False)
-    unit = db.Column(db.String(20), default='nos')
+    unit = db.Column(db.String(50), default='nos')
     gst = db.Column(db.Float, default=0)
     total = db.Column(db.Float, nullable=False)
     
@@ -182,16 +182,19 @@ def ensure_quotation_schema(engine=None):
             QuotationItem.__table__.create(target_engine, checkfirst=True)
             print("Created quotation_items table")
         else:
-            # Ensure product_id is nullable (manual items have no product_id)
+            # Ensure product_id is nullable and text/string columns are wide enough for manual entries
             with target_engine.connect() as conn:
-                try:
-                    conn.execute(text(
-                        "ALTER TABLE quotation_items MODIFY COLUMN product_id INT NULL"
-                    ))
-                    conn.commit()
-                    print("Made quotation_items.product_id nullable")
-                except Exception as e:
-                    pass  # Already nullable, ignore
+                for alter_sql in (
+                    "ALTER TABLE quotation_items MODIFY COLUMN product_id INT NULL",
+                    "ALTER TABLE quotation_items MODIFY COLUMN product_name TEXT NOT NULL",
+                    "ALTER TABLE quotation_items MODIFY COLUMN product_model VARCHAR(255) NULL",
+                    "ALTER TABLE quotation_items MODIFY COLUMN unit VARCHAR(50) DEFAULT 'nos'",
+                ):
+                    try:
+                        conn.execute(text(alter_sql))
+                        conn.commit()
+                    except Exception:
+                        pass
 
     except Exception as e:
         print(f"Error in ensure_quotation_schema: {e}")

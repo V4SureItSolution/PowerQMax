@@ -46,6 +46,7 @@ import {
   Store,
   Globe
 } from 'lucide-react';
+import { ActionGroup, ActionBtn } from './ActionMenu';
 
 // Crown icon component for VIP customers
 const Crown = (props) => (
@@ -2065,67 +2066,36 @@ const VisitBillPage = () => {
                       </div>
                     </td>
                     <td style={styles.td}>
-                      <button
-                        style={{...styles.actionButton, backgroundColor: '#3b82f6', color: 'white', marginRight: '4px'}}
-                        onClick={() => fetchBillDetails(bill.id)}
-                        title="View Details"
-                        onMouseEnter={(e) => {
-                          e.currentTarget.style.backgroundColor = '#2563eb';
-                          e.currentTarget.style.transform = 'scale(1.05)';
-                        }}
-                        onMouseLeave={(e) => {
-                          e.currentTarget.style.backgroundColor = '#3b82f6';
-                          e.currentTarget.style.transform = 'scale(1)';
-                        }}
-                      >
-                        <Eye size={14} />
-                      </button>
-                      <button
-                        style={{...styles.actionButton, backgroundColor: '#059669', color: 'white', marginRight: '4px'}}
-                        onClick={() => handlePrintBill(bill)}
-                        title="Print Bill"
-                        onMouseEnter={(e) => {
-                          e.currentTarget.style.backgroundColor = '#047857';
-                          e.currentTarget.style.transform = 'scale(1.05)';
-                        }}
-                        onMouseLeave={(e) => {
-                          e.currentTarget.style.backgroundColor = '#059669';
-                          e.currentTarget.style.transform = 'scale(1)';
-                        }}
-                      >
-                        <Printer size={14} />
-                      </button>
-                      <button
-                        style={{
-                          ...styles.whatsappButton,
-                          opacity: whatsappStatus[bill.id] === 'sending' ? 0.7 : 1,
-                          cursor: whatsappStatus[bill.id] === 'sending' ? 'wait' : 'pointer',
-                          backgroundColor: whatsappStatus[bill.id] === 'sent' ? '#059669' : '#25D366'
-                        }}
-                        onClick={() => handleWhatsAppShare(bill)}
-                        title="Share on WhatsApp"
-                        disabled={whatsappStatus[bill.id] === 'sending'}
-                        onMouseEnter={(e) => {
-                          if (!whatsappStatus[bill.id]) {
-                            e.currentTarget.style.backgroundColor = '#128C7E';
-                            e.currentTarget.style.transform = 'scale(1.05)';
-                          }
-                        }}
-                        onMouseLeave={(e) => {
-                          if (!whatsappStatus[bill.id]) {
-                            e.currentTarget.style.backgroundColor = '#25D366';
-                            e.currentTarget.style.transform = 'scale(1)';
-                          }
-                        }}
-                      >
-                        {whatsappStatus[bill.id] === 'sending' ? (
-                          <RefreshCw size={14} style={{ animation: 'spin 1s linear infinite' }} />
-                        ) : whatsappStatus[bill.id] === 'sent' ? (
-                          <CheckCircle size={14} />
-                        ) : (
-                          <MessageCircle size={14} />
-                        )}
-                      </button>
+                      <ActionGroup>
+                        <ActionBtn
+                          variant="view"
+                          onClick={() => fetchBillDetails(bill.id)}
+                          title="View Details"
+                        >
+                          <Eye size={15} />
+                        </ActionBtn>
+                        <ActionBtn
+                          variant="print"
+                          onClick={() => handlePrintBill(bill)}
+                          title="Print Bill"
+                        >
+                          <Printer size={15} />
+                        </ActionBtn>
+                        <ActionBtn
+                          variant="approve"
+                          onClick={() => handleWhatsAppShare(bill)}
+                          title="Share on WhatsApp"
+                          disabled={whatsappStatus[bill.id] === 'sending'}
+                        >
+                          {whatsappStatus[bill.id] === 'sending' ? (
+                            <RefreshCw size={15} style={{ animation: 'spin 1s linear infinite' }} />
+                          ) : whatsappStatus[bill.id] === 'sent' ? (
+                            <CheckCircle size={15} />
+                          ) : (
+                            <MessageCircle size={15} />
+                          )}
+                        </ActionBtn>
+                      </ActionGroup>
                     </td>
                   </tr>
                 );

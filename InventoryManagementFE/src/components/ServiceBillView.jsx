@@ -25,6 +25,8 @@ import {
   FaFileExcel,
   FaFilePdf,
 } from "react-icons/fa";
+import { Eye, Printer, Pencil, Trash2 } from "lucide-react";
+import { ActionGroup, ActionBtn } from "./ActionMenu";
 
 const API_BASE_URL = process.env.REACT_APP_API_URL || "http://127.0.0.1:5001";
 
@@ -977,36 +979,36 @@ const ServiceBillView = () => {
                         {formatSGD(b.total)}
                       </td>
                       <td style={{ ...styles.td, textAlign: "right" }}>
-                        <div style={{ display: "inline-flex", gap: "6px" }}>
-                          <button
-                            style={{ ...styles.btnAction, backgroundColor: "#2563eb" }}
+                        <ActionGroup align="right">
+                          <ActionBtn
+                            variant="view"
                             onClick={() => handleViewBill(b)}
-                            title="Inspect details"
+                            title="View Details"
                           >
-                            <FaEye /> View
-                          </button>
-                          <button
-                            style={{ ...styles.btnAction, backgroundColor: "#475569" }}
+                            <Eye size={15} />
+                          </ActionBtn>
+                          <ActionBtn
+                            variant="print"
                             onClick={() => handlePrintServiceBill(b)}
                             title="Print Service Bill"
                           >
-                            <FaPrint /> Print
-                          </button>
-                          <button
-                            style={{ ...styles.btnAction, backgroundColor: "#d97706" }}
+                            <Printer size={15} />
+                          </ActionBtn>
+                          <ActionBtn
+                            variant="edit"
                             onClick={() => handleEditOpen(b)}
                             title="Edit Bill"
                           >
-                            <FaEdit /> Edit
-                          </button>
-                          <button
-                            style={{ ...styles.btnAction, backgroundColor: "#dc2626" }}
+                            <Pencil size={15} />
+                          </ActionBtn>
+                          <ActionBtn
+                            variant="delete"
                             onClick={() => setDeleteId(b.id)}
                             title="Delete Bill"
                           >
-                            <FaTrashAlt /> Delete
-                          </button>
-                        </div>
+                            <Trash2 size={15} />
+                          </ActionBtn>
+                        </ActionGroup>
                       </td>
                     </tr>
 

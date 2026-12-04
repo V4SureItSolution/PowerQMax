@@ -17,6 +17,8 @@ import {
   FaStar,
   FaUserTag
 } from 'react-icons/fa';
+import { Eye } from 'lucide-react';
+import { ActionGroup, ActionBtn } from './ActionMenu';
 
 const API_BASE_URL = 'http://127.0.0.1:5001/api';
 
@@ -621,24 +623,15 @@ const CustomerDetailsPage = () => {
                           </span>
                         </td>
                         <td style={{ padding: '12px 16px', textAlign: 'right' }}>
-                          <button
-                            onClick={() => handleViewCustomerBills(customer)}
-                            style={{ 
-                              background: '#2563eb',
-                              border: 'none',
-                              cursor: 'pointer',
-                              fontSize: '12px',
-                              padding: '6px 14px',
-                              borderRadius: '6px',
-                              color: '#ffffff',
-                              fontWeight: '500',
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: '6px'
-                            }}
-                          >
-                            <FaFileInvoice size={11} /> View Bills
-                          </button>
+                          <ActionGroup align="right">
+                            <ActionBtn
+                              variant="view"
+                              onClick={() => handleViewCustomerBills(customer)}
+                              title="View Bills"
+                            >
+                              <Eye size={15} />
+                            </ActionBtn>
+                          </ActionGroup>
                         </td>
                       </tr>
                     );

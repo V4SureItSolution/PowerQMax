@@ -5,6 +5,8 @@ import {
   FaDownload, FaTimes, FaPassport, FaBuilding, FaBriefcase, FaCalendarAlt,
   FaPhone, FaEnvelope, FaLock, FaMapMarkerAlt, FaFileAlt, FaPrint
 } from 'react-icons/fa';
+import { Eye, Printer, Pencil, Trash2 } from 'lucide-react';
+import { ActionGroup, ActionBtn } from './ActionMenu';
 
 const EmployeeManager = () => {
   // State for employee list
@@ -723,36 +725,36 @@ const EmployeeManager = () => {
                           )}
                         </td>
                         <td style={styles.tableCell}>
-                          <div style={styles.actionButtons}>
-                            <button
+                          <ActionGroup>
+                            <ActionBtn
+                              variant="view"
                               onClick={() => viewEmployee(emp)}
-                              style={{ ...styles.actionButton, ...styles.viewButton }}
                               title="View Work Pass & Details"
                             >
-                              <FaEye />
-                            </button>
-                            <button
+                              <Eye size={15} />
+                            </ActionBtn>
+                            <ActionBtn
+                              variant="print"
                               onClick={() => printMOMCard(emp)}
-                              style={{ ...styles.actionButton, ...styles.printButton }}
                               title="Print MOM Work Pass Card"
                             >
-                              <FaPrint />
-                            </button>
-                            <button
+                              <Printer size={15} />
+                            </ActionBtn>
+                            <ActionBtn
+                              variant="edit"
                               onClick={() => editEmployee(emp)}
-                              style={{ ...styles.actionButton, ...styles.editButton }}
                               title="Edit Employee"
                             >
-                              <FaEdit />
-                            </button>
-                            <button
+                              <Pencil size={15} />
+                            </ActionBtn>
+                            <ActionBtn
+                              variant="delete"
                               onClick={() => confirmDelete(emp.id)}
-                              style={{ ...styles.actionButton, ...styles.deleteButton }}
                               title="Delete Employee"
                             >
-                              <FaTrash />
-                            </button>
-                          </div>
+                              <Trash2 size={15} />
+                            </ActionBtn>
+                          </ActionGroup>
                         </td>
                       </tr>
                     );

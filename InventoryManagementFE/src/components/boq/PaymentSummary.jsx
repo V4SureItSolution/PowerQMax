@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import axios from "axios";
 import { API, fmt, fmtDate, T, Alert } from "./boqUtils";
+import { COMPANY_STAMP_BASE64 } from "../../assets/invoiceLogos";
 import { FaFilePdf, FaPrint } from "react-icons/fa";
 import { generateProgressClaimPDF } from "./generateProgressClaimPDF";
 
@@ -275,12 +276,21 @@ const PaymentSummary = ({ project, claim: initialClaim, onBack }) => {
         {/* ── SECTION 4: Signatures ── */}
         <div style={{ display: "flex", gap: 16, marginTop: 8 }}>
           {[
-            "For " + (project.companyName || "PowerQ Max Engineering Pte Ltd"),
-            "Acknowledged by Client",
-          ].map(title => (
+            { title: "For " + (project.companyName || "PowerQ Max Engineering Pte Ltd"), hasStamp: true },
+            { title: "Acknowledged by Client", hasStamp: false },
+          ].map(({ title, hasStamp }) => (
             <div key={title} className="sig-box" style={{ flex: 1, border: "1px solid #b4c3dc", borderRadius: 4, padding: "10px 14px", background: "#f8faff" }}>
-              <div style={{ fontWeight: 700, color: "#002060", fontSize: 11, marginBottom: 16 }}>{title}</div>
-              <div style={{ borderBottom: "1px solid #555", marginBottom: 4 }}>&nbsp;</div>
+              <div style={{ fontWeight: 700, color: "#002060", fontSize: 11, marginBottom: 6 }}>{title}</div>
+              <div style={{ height: 64, display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 4 }}>
+                {hasStamp && (
+                  <img
+                    src={COMPANY_STAMP_BASE64}
+                    alt="PowerQ Max Company Stamp"
+                    style={{ width: 60, height: 60, objectFit: "contain", mixBlendMode: "multiply", display: "block" }}
+                  />
+                )}
+              </div>
+              <div style={{ borderBottom: "1px solid #555", marginBottom: 4 }} />
               <div style={{ fontSize: 9, color: "#666" }}>Name / Signature / Company Stamp / Date</div>
             </div>
           ))}

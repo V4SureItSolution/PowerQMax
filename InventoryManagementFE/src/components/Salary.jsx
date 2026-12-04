@@ -16,6 +16,8 @@ import {
   FaDownload,
   FaSyncAlt,
 } from "react-icons/fa";
+import { Printer, CheckCircle, Pencil, Trash2 } from "lucide-react";
+import { ActionGroup, ActionBtn } from "./ActionMenu";
 
 const API_BASE = "http://127.0.0.1:5001/api";
 
@@ -758,79 +760,41 @@ const Salary = () => {
                     </div>
                   </td>
                   <td style={{ ...styles.td, textAlign: "center" }}>
-                    <div style={{ display: "flex", gap: "8px", justifyContent: "center" }}>
-                      <button
+                    <ActionGroup align="center">
+                      <ActionBtn
+                        variant="print"
                         onClick={() => handleViewPayslip(sal)}
-                        style={{
-                          background: "#0284c7",
-                          color: "#fff",
-                          border: "none",
-                          borderRadius: "6px",
-                          padding: "6px 10px",
-                          cursor: "pointer",
-                          fontSize: "12px",
-                          display: "flex",
-                          alignItems: "center",
-                          gap: "4px",
-                        }}
                         title="View & Print Payslip"
                       >
-                        <FaPrint /> Payslip
-                      </button>
+                        <Printer size={15} />
+                      </ActionBtn>
 
                       {sal.payment_status !== "Paid" && (
-                        <button
+                        <ActionBtn
+                          variant="approve"
                           onClick={() => handleQuickStatusPaid(sal.id)}
-                          style={{
-                            background: "#059669",
-                            color: "#fff",
-                            border: "none",
-                            borderRadius: "6px",
-                            padding: "6px 10px",
-                            cursor: "pointer",
-                            fontSize: "12px",
-                            display: "flex",
-                            alignItems: "center",
-                            gap: "4px",
-                          }}
                           title="Mark as Paid"
                         >
-                          <FaCheckCircle /> Paid
-                        </button>
+                          <CheckCircle size={15} />
+                        </ActionBtn>
                       )}
 
-                      <button
+                      <ActionBtn
+                        variant="edit"
                         onClick={() => handleOpenEditModal(sal)}
-                        style={{
-                          background: "#475569",
-                          color: "#fff",
-                          border: "none",
-                          borderRadius: "6px",
-                          padding: "6px 10px",
-                          cursor: "pointer",
-                          fontSize: "12px",
-                        }}
                         title="Edit Record"
                       >
-                        <FaEdit />
-                      </button>
+                        <Pencil size={15} />
+                      </ActionBtn>
 
-                      <button
+                      <ActionBtn
+                        variant="delete"
                         onClick={() => handleDeleteSalary(sal.id)}
-                        style={{
-                          background: "#dc2626",
-                          color: "#fff",
-                          border: "none",
-                          borderRadius: "6px",
-                          padding: "6px 10px",
-                          cursor: "pointer",
-                          fontSize: "12px",
-                        }}
                         title="Delete Record"
                       >
-                        <FaTrashAlt />
-                      </button>
-                    </div>
+                        <Trash2 size={15} />
+                      </ActionBtn>
+                    </ActionGroup>
                   </td>
                 </tr>
               ))

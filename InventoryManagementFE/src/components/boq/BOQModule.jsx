@@ -64,7 +64,7 @@ const BOQModule = () => {
       {project && (
         <>
           <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 16, flexWrap: "wrap" }}>
-            <button onClick={backToProjects} style={{ ...T.btn("#334155"), fontSize: 11 }}>← Projects</button>
+            <button type="button" onClick={backToProjects} style={{ ...T.btn("#334155"), fontSize: 11 }}>← Projects</button>
             <span style={{ color: "#475569", fontSize: 13 }}>›</span>
             <span style={{ color: "#fff", fontWeight: 600, fontSize: 13 }}>{project.projectName}</span>
             <span style={{ color: "#475569", fontSize: 11 }}>({project.projectNumber})</span>
@@ -72,7 +72,7 @@ const BOQModule = () => {
 
           <div style={{ display: "flex", gap: 6, marginBottom: 20, flexWrap: "wrap" }}>
             {TABS.map(t => (
-              <button key={t.key} style={T.tab(tab === t.key)} onClick={() => setTab(t.key)}>
+              <button type="button" key={t.key} style={T.tab(tab === t.key)} onClick={() => setTab(t.key)}>
                 {t.icon} {t.label}
               </button>
             ))}

@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useMemo } from "react";
 import axios from "axios";
-import { FaSave, FaSyncAlt, FaShieldAlt, FaUserCog, FaPlus, FaTrashAlt, FaEdit, FaTimes } from "react-icons/fa";
+import { FaSave, FaSyncAlt, FaShieldAlt, FaUserCog, FaPlus, FaTimes } from "react-icons/fa";
+import { Pencil, Trash2 } from "lucide-react";
+import { ActionGroup, ActionBtn } from "./ActionMenu";
 import { toast, ToastContainer } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
 
@@ -513,14 +515,14 @@ const UserSetting = () => {
                           )}
                         </div>
                         {ut.name.toLowerCase() !== "admin" && (
-                          <div style={{ display: "flex", gap: "5px" }}>
-                            <button style={styles.actionBtn} title="Edit Name" onClick={() => startEdit(ut)}>
-                              <FaEdit color="#94a3b8" />
-                            </button>
-                            <button style={styles.actionBtn} title="Delete Role" onClick={() => deleteUserType(ut.id, ut.name)}>
-                              <FaTrashAlt color="#ef4444" />
-                            </button>
-                          </div>
+                          <ActionGroup>
+                            <ActionBtn variant="edit" title="Edit Name" onClick={() => startEdit(ut)}>
+                              <Pencil size={14} />
+                            </ActionBtn>
+                            <ActionBtn variant="delete" title="Delete Role" onClick={() => deleteUserType(ut.id, ut.name)}>
+                              <Trash2 size={14} />
+                            </ActionBtn>
+                          </ActionGroup>
                         )}
                       </div>
                     )}

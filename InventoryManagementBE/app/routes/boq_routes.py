@@ -29,15 +29,56 @@ def _vo_number(project_id):
     count = VariationOrder.query.filter_by(project_id=project_id).count() + 1
     return f"VO-{project_id:03d}-{count:02d}"
 
+def _parse_json_rows(raw):
+    import json
+    if not raw:
+        return []
+    if isinstance(raw, list):
+        return raw
+    try:
+        parsed = json.loads(raw)
+        return parsed if isinstance(parsed, list) else []
+    except Exception:
+        return []
+
+
+def _sum_sheet_rows(rows):
+    contract = prev_amt = cum_amt = 0.0
+    for r in rows:
+        try:
+            qty = float(r.get('qty') or 0)
+            rate = float(r.get('rate') or 0)
+            c = qty * rate
+            p_pct = float(r.get('prevPct') or 0)
+            t_pct = float(r.get('toDatePct') or 0)
+            contract += c
+            prev_amt += c * (p_pct / 100.0)
+            cum_amt += c * (t_pct / 100.0)
+        except Exception:
+            continue
+    return contract, prev_amt, cum_amt
+
+
 def _recalc_header(header):
     """Recalculate all payment summary fields for a claim header."""
     items = header.claim_items
-    header.current_claim_amount   = round(sum(i.current_amount   for i in items), 2)
-    header.cumulative_claim_amount= round(sum(i.cumulative_amount for i in items), 2)
-    header.previous_claim_amount  = round(sum(i.prev_amount       for i in items), 2)
-
     proj = header.project
-    header.original_contract_sum = round(proj.original_contract_sum(), 2) if proj else 0
+    boq_contract_sum = round(proj.original_contract_sum(), 2) if proj else 0.0
+
+    if items:
+        header.current_claim_amount    = round(sum(i.current_amount    for i in items), 2)
+        header.cumulative_claim_amount = round(sum(i.cumulative_amount for i in items), 2)
+        header.previous_claim_amount   = round(sum(i.prev_amount       for i in items), 2)
+        header.original_contract_sum   = boq_contract_sum
+    else:
+        part_a = _parse_json_rows(header.contract_works_json)
+        part_b = _parse_json_rows(header.variation_orders_json)
+        a_contract, a_prev, a_cum = _sum_sheet_rows(part_a)
+        b_contract, b_prev, b_cum = _sum_sheet_rows(part_b)
+        header.original_contract_sum   = round(boq_contract_sum or a_contract, 2)
+        header.previous_claim_amount   = round(a_prev + b_prev, 2)
+        header.cumulative_claim_amount = round(a_cum + b_cum, 2)
+        header.current_claim_amount    = round((a_cum + b_cum) - (a_prev + b_prev), 2)
 
     approved_vos = VariationOrder.query.filter_by(
         project_id=header.project_id, approval_status='approved').all()
@@ -47,9 +88,82 @@ def _recalc_header(header):
         header.original_contract_sum + header.variation_add_amount - header.variation_omit_amount, 2)
 
     net = header.current_claim_amount
-    header.retention_amount = round(net * (header.retention_pct or 0) / 100, 2)
-    header.gst_amount       = round((net - header.retention_amount) * (header.gst_pct or 0) / 100, 2)
-    header.final_payable    = round(net - header.retention_amount + header.gst_amount, 2)
+    ret_pct = header.retention_pct or 0
+    ret_limit_pct = header.retention_limit_pct or 0
+    max_ret = (header.original_contract_sum * ret_limit_pct / 100.0) if ret_limit_pct > 0 else float('inf')
+    prev_ret = min(header.previous_claim_amount * (ret_pct / 100.0), max_ret)
+    cum_ret = min(header.cumulative_claim_amount * (ret_pct / 100.0), max_ret)
+    header.retention_amount = round(max(cum_ret - prev_ret, 0.0), 2) if not items else round(net * ret_pct / 100.0, 2)
+    taxable = max(net - header.retention_amount, 0.0)
+    header.gst_amount    = round(taxable * ((header.gst_pct or 0) / 100.0), 2) if header.gst_registered else 0.0
+    header.final_payable = round((net - header.retention_amount) + header.gst_amount, 2)
+
+
+def _claim_ym(header, fallback_ym=None):
+    now = datetime.utcnow()
+    fallback = fallback_ym or (now.year, now.month)
+    cm = (header.claim_month or '').strip()
+    if len(cm) >= 7 and cm[4] == '-':
+        try:
+            return (int(cm[:4]), int(cm[5:7]))
+        except Exception:
+            pass
+    if header.claim_date:
+        return (header.claim_date.year, header.claim_date.month)
+    return fallback
+
+
+def _sync_register_for_claim(header):
+    """Ensure the ClaimRegisterEntry for header's month reflects the latest saved claim amounts."""
+    from calendar import month_abbr
+    y, m = _claim_ym(header)
+    label = f'{month_abbr[m]} {y}'
+    ref = header.claim_reference or header.claim_number
+
+    entries = ClaimRegisterEntry.query.filter_by(project_id=header.project_id)\
+                  .order_by(ClaimRegisterEntry.row_no).all()
+    entry = next((e for e in entries if (e.month_label or '').strip() == label), None)
+
+    if not entry:
+        start = (header.start_month or '').strip()
+        try:
+            start_dt = datetime.strptime(start + '-01', '%Y-%m-%d')
+            row_no = (y - start_dt.year) * 12 + (m - start_dt.month) + 1
+            if row_no < 1:
+                row_no = (max((e.row_no for e in entries), default=0) + 1)
+        except Exception:
+            row_no = max((e.row_no for e in entries), default=0) + 1
+
+        # Avoid row_no collision
+        used_nos = {e.row_no for e in entries}
+        while row_no in used_nos:
+            row_no += 1
+
+        entry = ClaimRegisterEntry(
+            header_id=header.id,
+            project_id=header.project_id,
+            row_no=row_no,
+            month_label=label,
+        )
+        db.session.add(entry)
+
+    excl_gst = round(max((header.current_claim_amount or 0) - (header.retention_amount or 0), 0.0), 2)
+    gst_amt = round(header.gst_amount or 0, 2)
+    total_clm = round(excl_gst + gst_amt, 2)
+
+    can_sync = (
+        entry.header_id == header.id
+        or not (entry.claim_ref or '').strip()
+        or (entry.claim_ref or '').strip() == ref
+        or (entry.total_claimed or 0) == 0
+    )
+    if can_sync and (excl_gst > 0 or total_clm > 0 or ref):
+        entry.header_id = header.id
+        entry.claim_ref = ref
+        entry.amount_excl_gst = excl_gst
+        entry.gst_amount = gst_amt
+        entry.total_claimed = total_clm
+        entry.outstanding = round(total_clm - (entry.amount_paid or 0), 2)
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -360,7 +474,7 @@ def create_claim(pid):
             status                    = 'draft',
             # Setup fields
             approved_quotation_ref    = d.get('approvedQuotationRef', ''),
-            quotation_approved_date   = datetime.strptime(d['quotationApprovedDate'], '%Y-%m-%d').date() if d.get('quotationApprovedDate') else None,
+            quotation_approved_date   = datetime.strptime(d['quotationApprovedDate'][:10], '%Y-%m-%d').date() if d.get('quotationApprovedDate') else None,
             po_loa_no                 = d.get('poLoaNo', ''),
             start_month               = d.get('startMonth', ''),
             duration_months           = int(d.get('durationMonths', 12)),
@@ -413,6 +527,7 @@ def create_claim(pid):
 
         db.session.flush()
         _recalc_header(header)
+        _sync_register_for_claim(header)
         db.session.commit()
         return jsonify({'success': True, 'claim': header.to_dict(include_items=True)}), 201
     except Exception as e:
@@ -428,16 +543,19 @@ def update_claim(cid):
             return jsonify({'error': 'Only draft/rejected claims can be edited'}), 400
         d = request.get_json()
 
-        if d.get('claimDate'):   header.claim_date  = datetime.strptime(d['claimDate'],  '%Y-%m-%d').date()
-        if d.get('periodFrom'):  header.period_from = datetime.strptime(d['periodFrom'], '%Y-%m-%d').date()
-        if d.get('periodTo'):    header.period_to   = datetime.strptime(d['periodTo'],   '%Y-%m-%d').date()
+        if d.get('claimDate'):   header.claim_date  = datetime.strptime(d['claimDate'][:10],  '%Y-%m-%d').date()
+        if d.get('periodFrom'):  header.period_from = datetime.strptime(d['periodFrom'][:10], '%Y-%m-%d').date()
+        if d.get('periodTo'):    header.period_to   = datetime.strptime(d['periodTo'][:10],   '%Y-%m-%d').date()
         if 'retentionPct'  in d: header.retention_pct  = float(d['retentionPct'])
         if 'gstPct'        in d: header.gst_pct         = float(d['gstPct'])
         if 'notes'         in d: header.notes            = d['notes']
         # Setup fields
         if 'approvedQuotationRef'  in d: header.approved_quotation_ref  = d['approvedQuotationRef']
-        if 'quotationApprovedDate' in d and d['quotationApprovedDate']:
-            header.quotation_approved_date = datetime.strptime(d['quotationApprovedDate'], '%Y-%m-%d').date()
+        if 'quotationApprovedDate' in d:
+            header.quotation_approved_date = (
+                datetime.strptime(d['quotationApprovedDate'][:10], '%Y-%m-%d').date()
+                if d['quotationApprovedDate'] else None
+            )
         if 'poLoaNo'               in d: header.po_loa_no               = d['poLoaNo']
         if 'startMonth'            in d: header.start_month             = d['startMonth']
         if 'durationMonths'        in d: header.duration_months         = int(d['durationMonths'])
@@ -464,6 +582,7 @@ def update_claim(cid):
                 ci.recalculate()
 
         _recalc_header(header)
+        _sync_register_for_claim(header)
         db.session.commit()
         return jsonify({'success': True, 'claim': header.to_dict(include_items=True)}), 200
     except Exception as e:
@@ -626,50 +745,124 @@ def delete_variation(vid):
 # ═══════════════════════════════════════════════════════════════════════════════
 @boq_bp.route('/boq/projects/<int:pid>/register', methods=['GET'])
 def get_register(pid):
-    """Return all register entries for a project, auto-creating 24 rows if missing."""
+    """Return register entries for arrived months (up to current month) and claimed months."""
     try:
-        proj = Project.query.get_or_404(pid)
-        # Find the latest claim header for this project (for header_id reference)
-        latest = ProgressClaimHeader.query.filter_by(project_id=pid)\
-                     .order_by(ProgressClaimHeader.created_at.desc()).first()
-        if not latest:
+        from calendar import month_abbr
+        Project.query.get_or_404(pid)
+        claims = ProgressClaimHeader.query.filter_by(project_id=pid)\
+                     .order_by(ProgressClaimHeader.created_at.asc()).all()
+        if not claims:
             return jsonify([]), 200
 
+        latest = claims[-1]
         entries = ClaimRegisterEntry.query.filter_by(project_id=pid)\
                       .order_by(ClaimRegisterEntry.row_no).all()
 
+        now = datetime.utcnow()
+        current_ym = (now.year, now.month)
+
+        start = latest.start_month or ''
+        try:
+            start_dt = datetime.strptime(start + '-01', '%Y-%m-%d')
+        except Exception:
+            start_dt = now.replace(day=1)
+
+        # Build map of claimed months -> claim summary so synced claims appear cleanly
+        claimed_by_ym = {}
+        for c in claims:
+            _recalc_header(c)
+            cm = (c.claim_month or '').strip()
+            ym = None
+            if len(cm) >= 7 and cm[4] == '-':
+                try:
+                    ym = (int(cm[:4]), int(cm[5:7]))
+                except Exception:
+                    ym = None
+            if ym is None and c.claim_date:
+                ym = (c.claim_date.year, c.claim_date.month)
+            if ym is None:
+                ym = current_ym
+            claimed_by_ym[ym] = c
+
         duration = latest.duration_months or 12
-        # Auto-create missing rows up to duration
-        existing_rows = {e.row_no for e in entries}
-        if len(existing_rows) < duration:
-            start = latest.start_month or ''
-            try:
-                start_dt = datetime.strptime(start + '-01', '%Y-%m-%d')
-            except Exception:
-                start_dt = datetime.utcnow().replace(day=1)
-            for i in range(1, duration + 1):
-                if i not in existing_rows:
-                    # Add months without dateutil
-                    month = start_dt.month + (i - 1)
-                    year  = start_dt.year + (month - 1) // 12
-                    month = ((month - 1) % 12) + 1
-                    try:
-                        from calendar import month_abbr
-                        label = f'{month_abbr[month]} {year}'
-                    except Exception:
-                        label = f'Month {i}'
-                    e = ClaimRegisterEntry(
-                        header_id=latest.id,
-                        project_id=pid,
-                        row_no=i,
-                        month_label=label,
-                    )
-                    db.session.add(e)
+        # Only ensure rows up to current month (or any claimed month), not unarrived empty future months
+        max_ym = max([current_ym] + list(claimed_by_ym.keys()))
+        existing_by_no = {e.row_no: e for e in entries}
+        dirty = False
+
+        for i in range(1, duration + 1):
+            month = start_dt.month + (i - 1)
+            year  = start_dt.year + (month - 1) // 12
+            month = ((month - 1) % 12) + 1
+            ym = (year, month)
+            if ym > max_ym and i not in existing_by_no:
+                continue
+
+            label = f'{month_abbr[month]} {year}'
+            entry = existing_by_no.get(i)
+            if not entry:
+                entry = ClaimRegisterEntry(
+                    header_id=latest.id,
+                    project_id=pid,
+                    row_no=i,
+                    month_label=label,
+                )
+                db.session.add(entry)
+                existing_by_no[i] = entry
+                dirty = True
+
+            # Sync claim amounts into register row when a claim exists for that month and row isn't manually populated yet
+            matched_claim = claimed_by_ym.get(ym)
+            if matched_claim:
+                m_ref = matched_claim.claim_reference or matched_claim.claim_number
+                if (
+                    not (entry.claim_ref or '').strip()
+                    or ((entry.claim_ref or '').strip() == m_ref and (entry.total_claimed or 0) == 0)
+                    or ((entry.amount_excl_gst or 0) == 0 and (entry.total_claimed or 0) == 0 and (entry.amount_paid or 0) == 0)
+                ):
+                    excl_gst = round(max((matched_claim.current_claim_amount or 0) - (matched_claim.retention_amount or 0), 0.0), 2)
+                    gst_amt = round(matched_claim.gst_amount or 0, 2)
+                    total_clm = round(excl_gst + gst_amt, 2)
+                    if excl_gst > 0 or total_clm > 0 or m_ref:
+                        entry.header_id = matched_claim.id
+                        entry.claim_ref = m_ref
+                        entry.amount_excl_gst = excl_gst
+                        entry.gst_amount = gst_amt
+                        entry.total_claimed = total_clm
+                        entry.outstanding = round(total_clm - (entry.amount_paid or 0), 2)
+                        dirty = True
+
+        if dirty:
             db.session.commit()
             entries = ClaimRegisterEntry.query.filter_by(project_id=pid)\
                           .order_by(ClaimRegisterEntry.row_no).all()
 
-        return jsonify([e.to_dict() for e in entries]), 200
+        def _parse_label_ym(lbl):
+            try:
+                dt = datetime.strptime((lbl or '').strip(), '%b %Y')
+                return (dt.year, dt.month)
+            except Exception:
+                return None
+
+        visible = []
+        for e in entries:
+            ym = _parse_label_ym(e.month_label)
+            has_claim_data = bool(
+                (e.claim_ref or '').strip()
+                or (e.amount_excl_gst or 0) > 0
+                or (e.gst_amount or 0) > 0
+                or (e.total_claimed or 0) > 0
+                or (e.amount_certified or 0) > 0
+                or (e.amount_paid or 0) > 0
+                or (ym is not None and ym in claimed_by_ym)
+            )
+            if has_claim_data or (ym is not None and ym <= current_ym):
+                visible.append(e)
+
+        if not visible and entries:
+            visible = [entries[0]]
+
+        return jsonify([e.to_dict() for e in visible]), 200
     except Exception as ex:
         return jsonify({'error': str(ex)}), 500
 

@@ -5,6 +5,7 @@ import {
   X, CheckCircle, Clock, ChevronLeft, ChevronRight,
   Edit, Hash
 } from "lucide-react";
+import { ActionGroup, ActionBtn } from "./ActionMenu";
 import * as XLSX from "xlsx";
 import { saveAs } from "file-saver";
 
@@ -1832,22 +1833,22 @@ export default function ItemsPage() {
                     <td style={styles.td}>${parseFloat(item.amount || 0).toFixed(2)}</td>
                     
                     <td style={styles.td}>
-                      <div style={styles.actionButtons}>
-                        <button
-                          style={styles.editButton}
+                      <ActionGroup>
+                        <ActionBtn
+                          variant="edit"
                           onClick={() => handleEditClick(item)}
                           title="Edit"
                         >
-                          <Edit size={16} />
-                        </button>
-                        <button
-                          style={styles.deleteButton}
+                          <Edit size={15} />
+                        </ActionBtn>
+                        <ActionBtn
+                          variant="delete"
                           onClick={() => handleDelete(item.id)}
                           title="Delete"
                         >
-                          <Trash2 size={16} />
-                        </button>
-                      </div>
+                          <Trash2 size={15} />
+                        </ActionBtn>
+                      </ActionGroup>
                     </td>
                   </tr>
                 ))
