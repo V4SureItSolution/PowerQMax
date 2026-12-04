@@ -1846,8 +1846,6 @@ const PaymentTracking = () => {
                 <option value="Cash">Cash</option>
                 <option value="PayNow">PayNow</option>
                 <option value="Bank Transfer">Bank Transfer</option>
-                <option value="Credit Card">Credit Card</option>
-                <option value="Debit Card">Debit Card</option>
                 <option value="Cheque">Cheque</option>
                 <option value="NETS">NETS</option>
               </select>
@@ -2498,8 +2496,6 @@ const PaymentTracking = () => {
                     <option value="Cash">Cash</option>
                     <option value="PayNow">PayNow</option>
                     <option value="Bank Transfer">Bank Transfer</option>
-                    <option value="Credit Card">Credit Card</option>
-                    <option value="Debit Card">Debit Card</option>
                     <option value="Cheque">Cheque</option>
                     <option value="NETS">NETS</option>
                   </select>
@@ -2593,7 +2589,6 @@ const PaymentTracking = () => {
                           <option value="Cash">Cash</option>
                           <option value="PayNow">PayNow</option>
                           <option value="Bank Transfer">Bank Transfer</option>
-                          <option value="Credit Card">Credit Card</option>
                           <option value="Cheque">Cheque</option>
                           <option value="NETS">NETS</option>
                         </select>
@@ -2861,8 +2856,6 @@ const PaymentTracking = () => {
                     <option value="Cash">Cash</option>
                     <option value="PayNow">PayNow</option>
                     <option value="Bank Transfer">Bank Transfer</option>
-                    <option value="Credit Card">Credit Card</option>
-                    <option value="Debit Card">Debit Card</option>
                     <option value="Cheque">Cheque</option>
                     <option value="NETS">NETS</option>
                   </select>
@@ -3235,7 +3228,6 @@ const PaymentTracking = () => {
                   <option value="PayNow">PayNow</option>
                   <option value="Bank Transfer">Bank Transfer</option>
                   <option value="Cheque">Cheque</option>
-                  <option value="Credit Card">Credit Card</option>
                   <option value="NETS">NETS</option>
                 </select>
               </div>

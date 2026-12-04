@@ -1,21 +1,24 @@
 import React, { useState, useEffect } from "react";
 import axios from "axios";
 import { API, fmt, fmtDate, today, T, Badge, Alert } from "./boqUtils";
-import { FaPlus, FaEdit, FaTrash, FaEye, FaSyncAlt, FaTimes, FaPaperPlane, FaCheckCircle, FaBan, FaSave } from "react-icons/fa";
+import { FaPlus, FaTrash, FaEye, FaSyncAlt, FaTimes, FaPaperPlane, FaCheckCircle, FaBan, FaSave } from "react-icons/fa";
+
+const pct = (qty, contractQty) =>
+  contractQty > 0 ? ((qty / contractQty) * 100).toFixed(1) + "%" : "0%";
 
 const ProgressClaimList = ({ project, onViewSummary }) => {
-  const [claims, setClaims]     = useState([]);
-  const [loading, setLoading]   = useState(true);
-  const [err, setErr]           = useState("");
-  const [ok, setOk]             = useState("");
-  const [editClaim, setEditClaim] = useState(null);   // full claim with claimItems
-  const [showNew, setShowNew]   = useState(false);
-  const [newForm, setNewForm]   = useState({ claimDate: today(), periodFrom: "", periodTo: "", retentionPct: 5, gstPct: 9, notes: "" });
-  const [saving, setSaving]     = useState(false);
+  const [claims, setClaims]   = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [err, setErr]         = useState("");
+  const [ok, setOk]           = useState("");
+  const [editClaim, setEditClaim] = useState(null);
+  const [sections, setSections]   = useState([]);
+  const [variations, setVariations] = useState([]);
+  const [saving, setSaving]   = useState(false);
   const [rejectModal, setRejectModal] = useState(null);
   const [rejectReason, setRejectReason] = useState("");
 
-  const user = JSON.parse(localStorage.getItem("user") || "{}");
+  const user  = JSON.parse(localStorage.getItem("user") || "{}");
   const actor = user.full_name || user.name || "Manager";
 
   useEffect(() => { load(); }, [project.id]);
@@ -31,36 +34,26 @@ const ProgressClaimList = ({ project, onViewSummary }) => {
 
   const notify = (msg, isErr = false) => {
     if (isErr) { setErr(msg); setTimeout(() => setErr(""), 4000); }
-    else { setOk(msg); setTimeout(() => setOk(""), 3000); }
+    else       { setOk(msg);  setTimeout(() => setOk(""),  3000); }
   };
 
-  // ── Create new claim ──────────────────────────────────────────────────────
-  const createClaim = async (e) => {
-    e.preventDefault();
-    setSaving(true);
-    try {
-      const r = await axios.post(`${API}/api/boq/projects/${project.id}/claims`, newForm);
-      notify("Claim created");
-      setShowNew(false);
-      setEditClaim(r.data.claim);
-      load();
-    } catch (ex) { notify(ex.response?.data?.error || "Failed to create claim", true); }
-    finally { setSaving(false); }
-  };
-
-  // ── Open claim for editing ────────────────────────────────────────────────
   const openEdit = async (cid) => {
     try {
-      const r = await axios.get(`${API}/api/boq/claims/${cid}`);
-      setEditClaim(r.data);
+      const [cr, sr, vr] = await Promise.all([
+        axios.get(`${API}/api/boq/claims/${cid}`),
+        axios.get(`${API}/api/boq/projects/${project.id}/sections`),
+        axios.get(`${API}/api/boq/projects/${project.id}/variations`),
+      ]);
+      setEditClaim(cr.data);
+      setSections(sr.data || []);
+      setVariations(vr.data || []);
     } catch { notify("Failed to load claim", true); }
   };
 
-  // ── Save claim quantities ─────────────────────────────────────────────────
   const saveClaim = async () => {
     setSaving(true);
     try {
-      const payload = {
+      const r = await axios.put(`${API}/api/boq/claims/${editClaim.id}`, {
         claimDate: editClaim.claimDate,
         periodFrom: editClaim.periodFrom,
         periodTo: editClaim.periodTo,
@@ -68,20 +61,17 @@ const ProgressClaimList = ({ project, onViewSummary }) => {
         gstPct: editClaim.gstPct,
         notes: editClaim.notes,
         claimItems: editClaim.claimItems.map(i => ({ id: i.id, currentQty: i.currentQty })),
-      };
-      const r = await axios.put(`${API}/api/boq/claims/${editClaim.id}`, payload);
+      });
       setEditClaim(r.data.claim);
-      notify("Claim saved");
-      load();
+      notify("Claim saved"); load();
     } catch (ex) { notify(ex.response?.data?.error || "Save failed", true); }
     finally { setSaving(false); }
   };
 
-  // ── Workflow ──────────────────────────────────────────────────────────────
   const submit = async (cid) => {
     try {
       await axios.post(`${API}/api/boq/claims/${cid}/submit`, { actor });
-      notify("Submitted for approval"); load();
+      notify("Submitted"); load();
       if (editClaim?.id === cid) setEditClaim(null);
     } catch (ex) { notify(ex.response?.data?.error || "Submit failed", true); }
   };
@@ -90,7 +80,7 @@ const ProgressClaimList = ({ project, onViewSummary }) => {
     if (!window.confirm("Approve this claim?")) return;
     try {
       await axios.post(`${API}/api/boq/claims/${cid}/approve`, { approvedBy: actor });
-      notify("Claim approved"); load();
+      notify("Approved"); load();
       if (editClaim?.id === cid) setEditClaim(null);
     } catch (ex) { notify(ex.response?.data?.error || "Approve failed", true); }
   };
@@ -99,7 +89,7 @@ const ProgressClaimList = ({ project, onViewSummary }) => {
     e.preventDefault();
     try {
       await axios.post(`${API}/api/boq/claims/${rejectModal}/reject`, { approvedBy: actor, rejectionReason: rejectReason });
-      notify("Claim rejected"); setRejectModal(null); load();
+      notify("Rejected"); setRejectModal(null); load();
       if (editClaim?.id === rejectModal) setEditClaim(null);
     } catch (ex) { notify(ex.response?.data?.error || "Reject failed", true); }
   };
@@ -112,40 +102,77 @@ const ProgressClaimList = ({ project, onViewSummary }) => {
     } catch (ex) { notify(ex.response?.data?.error || "Delete failed", true); }
   };
 
-  const updateItemQty = (itemId, val) => {
+  // itemId here is the claim item id (pc_items.id), NOT the boq item id
+  const updateItemQty = (claimItemId, val) => {
     setEditClaim(prev => ({
       ...prev,
       claimItems: prev.claimItems.map(i => {
-        if (i.id !== itemId) return i;
+        if (i.id !== claimItemId) return i;
         const currentQty = parseFloat(val) || 0;
         const cumQty = (i.prevQty || 0) + currentQty;
-        const balQty = (i.contractQty || 0) - cumQty;
         return {
           ...i, currentQty,
           cumulativeQty: cumQty,
-          balanceQty: balQty,
+          balanceQty: (i.contractQty || 0) - cumQty,
           completionPct: i.contractQty ? (cumQty / i.contractQty * 100) : 0,
           currentAmount: currentQty * (i.rate || 0),
           cumulativeAmount: cumQty * (i.rate || 0),
+          prevAmount: (i.prevQty || 0) * (i.rate || 0),
         };
       }),
     }));
   };
 
-  // ── Render claim editor ───────────────────────────────────────────────────
+  // ── Claim Editor ─────────────────────────────────────────────────────────
   if (editClaim) {
-    const currentTotal = (editClaim.claimItems || []).reduce((a, i) => a + (i.currentAmount || 0), 0);
-    const retention = currentTotal * (editClaim.retentionPct || 0) / 100;
-    const gst = (currentTotal - retention) * (editClaim.gstPct || 0) / 100;
-    const payable = currentTotal - retention + gst;
+    const items = editClaim.claimItems || [];
+    const ciMap = {};
+    items.forEach(i => { ciMap[i.boqItemId] = i; });
+
+    // Section A totals
+    const secAItems = sections.flatMap(s => s.items || []);
+    const contractSumA = secAItems.reduce((a, i) => a + (i.amount || 0), 0);
+    const prevCumA     = secAItems.reduce((a, i) => a + ((ciMap[i.id]?.prevAmount) || 0), 0);
+    const cumToDateA   = secAItems.reduce((a, i) => a + ((ciMap[i.id]?.cumulativeAmount) || 0), 0);
+    const thisClaimA   = secAItems.reduce((a, i) => a + ((ciMap[i.id]?.currentAmount) || 0), 0);
+
+    // Section B (VOs)
+    const approvedVOs  = variations.filter(v => v.approvalStatus === "approved");
+    const contractSumB = approvedVOs.reduce((a, v) => a + (v.addAmount || 0) - (v.omitAmount || 0), 0);
+
+    // Claim Summary
+    const grossValue   = thisClaimA;
+    const retPct       = editClaim.retentionPct || 0;
+    const retLimitPct  = editClaim.retentionLimitPct || 0;
+    const retLimit     = contractSumA * retLimitPct / 100;
+    const retRaw       = grossValue * retPct / 100;
+    const retention    = retLimit > 0 ? Math.min(retRaw, retLimit) : retRaw;
+    const netValue     = grossValue - retention;
+    const gstAmt       = editClaim.gstRegistered !== false ? netValue * (editClaim.gstPct || 0) / 100 : 0;
+    const amountDue    = netValue + gstAmt;
+
     const canEdit = editClaim.status === "draft" || editClaim.status === "rejected";
+
+    const TH = ({ children, right, center }) => (
+      <th style={{ ...T.th, fontSize: 10, padding: "7px 8px", textAlign: right ? "right" : center ? "center" : "left" }}>{children}</th>
+    );
+    const TD = ({ children, right, center, bold, color, colSpan }) => (
+      <td colSpan={colSpan} style={{ ...T.td, fontSize: 11, padding: "6px 8px",
+        textAlign: right ? "right" : center ? "center" : "left",
+        fontWeight: bold ? 700 : 400, color: color || "inherit" }}>{children}</td>
+    );
 
     return (
       <div>
+        {/* Toolbar */}
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16, flexWrap: "wrap", gap: 8 }}>
           <div>
-            <div style={{ fontSize: 18, fontWeight: 700, color: "#fff" }}>Claim: {editClaim.claimNumber}</div>
-            <div style={{ fontSize: 12, color: "#94a3b8" }}>{project.projectName} · <Badge status={editClaim.status} /></div>
+            <div style={{ fontSize: 18, fontWeight: 700, color: "#fff" }}>
+              Monthly Claim — {editClaim.claimNumber}
+            </div>
+            <div style={{ fontSize: 12, color: "#94a3b8" }}>
+              {project.projectName} · <Badge status={editClaim.status} />
+            </div>
           </div>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             <button style={T.btn("#334155")} onClick={() => setEditClaim(null)}>← Back</button>
@@ -166,77 +193,280 @@ const ProgressClaimList = ({ project, onViewSummary }) => {
         <Alert msg={err} type="error" />
         <Alert msg={ok}  type="success" />
 
-        {/* Claim header fields */}
-        {canEdit && (
-          <div style={{ ...T.card, padding: 16, marginBottom: 16, display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 12 }}>
-            {[["Claim Date", "claimDate", "date"], ["Period From", "periodFrom", "date"], ["Period To", "periodTo", "date"]].map(([lbl, key, type]) => (
-              <div key={key}>
-                <label style={T.label}>{lbl}</label>
-                <input type={type} style={T.input} value={editClaim[key] || ""} onChange={e => setEditClaim(p => ({ ...p, [key]: e.target.value }))} />
+        {/* Company header */}
+        <div style={{ background: "#002060", color: "#fff", textAlign: "center", padding: "8px 16px", borderRadius: "6px 6px 0 0" }}>
+          <div style={{ fontSize: 14, fontWeight: 800 }}>POWERQ MAX ENGINEERING PTE LTD</div>
+          <div style={{ fontSize: 10, color: "#b0c8f0" }}>10 Jalan Besar, #15-02, Sim Lim Tower, Singapore 208787 | Tel: +65 9860 4001 | UEN: 202649167W | BCA Registered Contractor</div>
+        </div>
+        <div style={{ background: "#eef2fa", textAlign: "center", padding: "4px 8px", fontSize: 11, color: "#333", borderBottom: "2px solid #002060", marginBottom: 12 }}>
+          PROGRESS CLAIM
+        </div>
+
+        {/* Claim info row */}
+        <div style={{ display: "flex", gap: 12, marginBottom: 12 }}>
+          <div style={{ flex: "0 0 55%", ...T.card, padding: "10px 14px", fontSize: 11 }}>
+            <div><b>Client:</b> {project.clientName}</div>
+            <div><b>Address:</b> {project.clientAddress}</div>
+            <div><b>Tel/Email:</b> {project.clientTel} {project.clientEmail}</div>
+            <div><b>Attention:</b> {project.clientAttn}</div>
+          </div>
+          <div style={{ flex: 1, ...T.card, padding: "10px 14px", fontSize: 11 }}>
+            {[
+              ["Claim Ref", editClaim.claimReference || editClaim.claimNumber],
+              ["Claim Date", fmtDate(editClaim.claimDate)],
+              ["Period", `${fmtDate(editClaim.periodFrom)} – ${fmtDate(editClaim.periodTo)}`],
+              ["Quotation / PO", editClaim.approvedQuotationRef || editClaim.poLoaNo || "-"],
+              ["Project", project.projectName],
+            ].map(([k, v]) => (
+              <div key={k} style={{ display: "flex", justifyContent: "space-between", borderBottom: "1px solid #334155", padding: "2px 0" }}>
+                <span style={{ color: "#94a3b8", fontWeight: 600 }}>{k}:</span>
+                <span>{v || "-"}</span>
               </div>
             ))}
-            <div>
-              <label style={T.label}>Retention %</label>
-              <input type="number" style={T.input} value={editClaim.retentionPct} onChange={e => setEditClaim(p => ({ ...p, retentionPct: parseFloat(e.target.value) || 0 }))} />
-            </div>
-            <div>
-              <label style={T.label}>GST %</label>
-              <input type="number" style={T.input} value={editClaim.gstPct} onChange={e => setEditClaim(p => ({ ...p, gstPct: parseFloat(e.target.value) || 0 }))} />
-            </div>
           </div>
-        )}
+        </div>
 
-        {/* Progress items table */}
-        <div style={{ ...T.card, overflowX: "auto", marginBottom: 16 }}>
+        {/* SECTION A — CONTRACT WORKS */}
+        <div style={{ background: "#002060", color: "#fff", padding: "5px 12px", fontWeight: 700, fontSize: 12, marginBottom: 0 }}>
+          A &nbsp; CONTRACT WORKS (as per approved quotation)
+        </div>
+        <div style={{ ...T.card, overflowX: "auto", marginBottom: 0, borderRadius: "0 0 0 0" }}>
           <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 11 }}>
             <thead>
-              <tr>
-                {["#", "Description", "Unit", "Contract Qty", "Prev Qty", "Current Qty", "Cumulative", "Balance", "%", "Rate", "Prev Amt", "Current Amt", "Cumulative Amt"].map(h => (
-                  <th key={h} style={{ ...T.th, fontSize: 10 }}>{h}</th>
-                ))}
+              <tr style={{ background: "#111827" }}>
+                <TH>Item</TH>
+                <TH>Description</TH>
+                <TH center>Unit</TH>
+                <TH right>Qty</TH>
+                <TH right>Rate (S$)</TH>
+                <TH right>Contract Amt (S$)</TH>
+                <TH center>Prev Cum %</TH>
+                <TH right>Prev Cum Amt (S$)</TH>
+                <TH center>Cum To Date %</TH>
+                <TH right>Cum To Date Amt (S$)</TH>
+                <TH right>This Claim (S$)</TH>
               </tr>
             </thead>
             <tbody>
-              {(editClaim.claimItems || []).map(item => (
-                <tr key={item.id}>
-                  <td style={{ ...T.td, color: "#94a3b8" }}>{item.itemNumber}</td>
-                  <td style={{ ...T.td, maxWidth: 200 }}>{item.description}</td>
-                  <td style={{ ...T.td, color: "#94a3b8" }}>{item.unit}</td>
-                  <td style={{ ...T.td, textAlign: "right" }}>{item.contractQty}</td>
-                  <td style={{ ...T.td, textAlign: "right", color: "#94a3b8" }}>{item.prevQty}</td>
-                  <td style={T.td}>
-                    {canEdit ? (
-                      <input type="number" min="0" style={{ ...T.input, width: 90, textAlign: "right" }}
-                        value={item.currentQty} onChange={e => updateItemQty(item.id, e.target.value)} />
-                    ) : <span style={{ textAlign: "right", display: "block" }}>{item.currentQty}</span>}
-                  </td>
-                  <td style={{ ...T.td, textAlign: "right", color: "#38bdf8" }}>{(item.cumulativeQty || 0).toFixed(2)}</td>
-                  <td style={{ ...T.td, textAlign: "right", color: item.balanceQty < 0 ? "#f87171" : "#94a3b8" }}>{(item.balanceQty || 0).toFixed(2)}</td>
-                  <td style={{ ...T.td, textAlign: "right", color: "#a78bfa" }}>{(item.completionPct || 0).toFixed(1)}%</td>
-                  <td style={{ ...T.td, textAlign: "right" }}>{item.rate?.toFixed(2)}</td>
-                  <td style={{ ...T.td, textAlign: "right", color: "#94a3b8" }}>${(item.prevAmount || 0).toFixed(2)}</td>
-                  <td style={{ ...T.td, textAlign: "right", fontWeight: 700, color: "#10b981" }}>${(item.currentAmount || 0).toFixed(2)}</td>
-                  <td style={{ ...T.td, textAlign: "right", fontWeight: 700, color: "#38bdf8" }}>${(item.cumulativeAmount || 0).toFixed(2)}</td>
-                </tr>
+              {sections.map(sec => (
+                <React.Fragment key={sec.id}>
+                  <tr>
+                    <td colSpan={11} style={{ background: "#1e3a5f", color: "#93c5fd", fontWeight: 700, padding: "5px 10px", fontSize: 11 }}>
+                      {sec.title}
+                    </td>
+                  </tr>
+                  {(sec.items || []).map((item, idx) => {
+                    // ciMap is keyed by boqItemId — ci is the claim item (pc_items row)
+                    const ci = ciMap[item.id] || {};
+                    const prevPct = pct(ci.prevQty || 0, item.contractQty);
+                    const cumPct  = pct(ci.cumulativeQty || 0, item.contractQty);
+                    const thisAmt = ci.currentAmount || 0;
+                    return (
+                      <tr key={item.id} style={{ background: idx % 2 === 0 ? "transparent" : "rgba(255,255,255,0.02)" }}>
+                        <TD color="#94a3b8">{item.itemNumber}</TD>
+                        <TD>{item.description}</TD>
+                        <TD center color="#94a3b8">{item.unit}</TD>
+                        <TD right>{item.contractQty}</TD>
+                        <TD right>${(item.rate || 0).toFixed(2)}</TD>
+                        <TD right>${(item.amount || 0).toFixed(2)}</TD>
+                        <TD center color="#94a3b8">{prevPct}</TD>
+                        <TD right color="#94a3b8">${(ci.prevAmount || 0).toFixed(2)}</TD>
+                        <TD center color="#38bdf8">{cumPct}</TD>
+                        <TD right color="#38bdf8">${(ci.cumulativeAmount || 0).toFixed(2)}</TD>
+                        <TD right>
+                          {canEdit && ci.id ? (
+                            <input
+                              type="number" min="0"
+                              style={{ ...T.input, width: 90, textAlign: "right", padding: "3px 6px" }}
+                              value={ci.currentQty ?? ""}
+                              onChange={e => updateItemQty(ci.id, e.target.value)}
+                            />
+                          ) : (
+                            <span style={{ color: thisAmt > 0 ? "#10b981" : "#94a3b8", fontWeight: 700 }}>
+                              ${thisAmt.toFixed(2)}
+                            </span>
+                          )}
+                        </TD>
+                      </tr>
+                    );
+                  })}
+                </React.Fragment>
               ))}
+              {/* Subtotal A */}
+              <tr style={{ background: "#1e293b", borderTop: "2px solid #334155" }}>
+                <td colSpan={5} style={{ padding: "7px 10px", fontWeight: 700, color: "#fff", fontSize: 11 }}>SUBTOTAL A — CONTRACT WORKS</td>
+                <TD right bold>${contractSumA.toFixed(2)}</TD>
+                <TD center>—</TD>
+                <TD right bold color="#94a3b8">${prevCumA.toFixed(2)}</TD>
+                <TD center>—</TD>
+                <TD right bold color="#38bdf8">${cumToDateA.toFixed(2)}</TD>
+                <TD right bold color="#10b981">${thisClaimA.toFixed(2)}</TD>
+              </tr>
             </tbody>
           </table>
         </div>
 
-        {/* Mini payment summary */}
-        <div style={{ ...T.card, padding: 16, maxWidth: 400, marginLeft: "auto" }}>
-          {[
-            ["Current Claim Amount", currentTotal, "#10b981"],
-            [`Retention (${editClaim.retentionPct}%)`, -retention, "#f59e0b"],
-            [`GST (${editClaim.gstPct}%)`, gst, "#38bdf8"],
-            ["Final Payable", payable, "#a78bfa"],
-          ].map(([lbl, val, color]) => (
-            <div key={lbl} style={{ display: "flex", justifyContent: "space-between", padding: "6px 0", borderBottom: "1px solid #334155", fontSize: 13 }}>
-              <span style={{ color: "#94a3b8" }}>{lbl}</span>
-              <span style={{ fontWeight: 700, color }}>{fmt(val)}</span>
-            </div>
-          ))}
+        {/* SECTION B — VARIATION ORDERS */}
+        <div style={{ background: "#1a3a6e", color: "#fff", padding: "5px 12px", fontWeight: 700, fontSize: 12, marginTop: 12, marginBottom: 0 }}>
+          B &nbsp; APPROVED VARIATION ORDERS
         </div>
+        <div style={{ ...T.card, overflowX: "auto", marginBottom: 12, borderRadius: "0 0 8px 8px" }}>
+          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 11 }}>
+            <thead>
+              <tr style={{ background: "#111827" }}>
+                <TH>VO Ref</TH>
+                <TH>Description</TH>
+                <TH center>Unit</TH>
+                <TH right>Qty</TH>
+                <TH right>Rate (S$)</TH>
+                <TH right>Contract Amt (S$)</TH>
+                <TH center>Prev Cum %</TH>
+                <TH right>Prev Cum Amt (S$)</TH>
+                <TH center>Cum To Date %</TH>
+                <TH right>Cum To Date Amt (S$)</TH>
+                <TH right>This Claim (S$)</TH>
+              </tr>
+            </thead>
+            <tbody>
+              {approvedVOs.length === 0 ? (
+                <tr><td colSpan={11} style={{ ...T.td, textAlign: "center", color: "#475569", padding: 16 }}>No approved variation orders</td></tr>
+              ) : approvedVOs.map((v, idx) => (
+                <tr key={v.id} style={{ background: idx % 2 === 0 ? "transparent" : "rgba(255,255,255,0.02)" }}>
+                  <TD color="#f59e0b">{v.voNumber}</TD>
+                  <TD>{v.addDescription || v.omitDescription || "-"}</TD>
+                  <TD center>LOT</TD>
+                  <TD right>{v.addQty || 1}</TD>
+                  <TD right>${(v.addRate || 0).toFixed(2)}</TD>
+                  <TD right>${((v.addAmount || 0) - (v.omitAmount || 0)).toFixed(2)}</TD>
+                  <TD center color="#94a3b8">0%</TD>
+                  <TD right color="#94a3b8">$0.00</TD>
+                  <TD center color="#38bdf8">0%</TD>
+                  <TD right color="#38bdf8">$0.00</TD>
+                  <TD right color="#94a3b8">$0.00</TD>
+                </tr>
+              ))}
+              <tr style={{ background: "#1e293b", borderTop: "2px solid #334155" }}>
+                <td colSpan={5} style={{ padding: "7px 10px", fontWeight: 700, color: "#fff", fontSize: 11 }}>SUBTOTAL B — VARIATION ORDERS</td>
+                <TD right bold>${contractSumB.toFixed(2)}</TD>
+                <TD center>—</TD>
+                <TD right bold color="#94a3b8">$0.00</TD>
+                <TD center>—</TD>
+                <TD right bold color="#38bdf8">$0.00</TD>
+                <TD right bold color="#94a3b8">$0.00</TD>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        {/* CLAIM SUMMARY */}
+        <div style={{ background: "#002060", color: "#fff", padding: "5px 12px", fontWeight: 700, fontSize: 12, marginBottom: 0 }}>
+          CLAIM SUMMARY
+        </div>
+        <div style={{ ...T.card, padding: 0, marginBottom: 16, borderRadius: "0 0 8px 8px", overflowX: "auto" }}>
+          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 11 }}>
+            <thead>
+              <tr style={{ background: "#111827" }}>
+                <TH></TH>
+                <TH right>Contract (S$)</TH>
+                <TH right>Previous (S$)</TH>
+                <TH right>To Date (S$)</TH>
+                <TH right>This Claim (S$)</TH>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <TD>Contract works (A)</TD>
+                <TD right>${contractSumA.toFixed(2)}</TD>
+                <TD right color="#94a3b8">${prevCumA.toFixed(2)}</TD>
+                <TD right color="#38bdf8">${cumToDateA.toFixed(2)}</TD>
+                <TD right bold color="#10b981">${thisClaimA.toFixed(2)}</TD>
+              </tr>
+              <tr>
+                <TD>Variation orders (B)</TD>
+                <TD right>${contractSumB.toFixed(2)}</TD>
+                <TD right color="#94a3b8">$0.00</TD>
+                <TD right color="#38bdf8">$0.00</TD>
+                <TD right bold color="#94a3b8">$0.00</TD>
+              </tr>
+              <tr style={{ background: "#1e293b" }}>
+                <TD bold>Gross value of work done (A + B)</TD>
+                <TD right bold>${(contractSumA + contractSumB).toFixed(2)}</TD>
+                <TD right bold color="#94a3b8">${prevCumA.toFixed(2)}</TD>
+                <TD right bold color="#38bdf8">${cumToDateA.toFixed(2)}</TD>
+                <TD right bold color="#10b981">${grossValue.toFixed(2)}</TD>
+              </tr>
+              <tr>
+                <TD color="#f59e0b">Less retention ({retPct}%, limit {retLimitPct}% of contract sum)</TD>
+                <TD></TD>
+                <TD></TD>
+                <TD></TD>
+                <TD right color="#f59e0b">({fmt(retention)})</TD>
+              </tr>
+              <tr style={{ background: "#1e293b" }}>
+                <TD bold>Net value of work done</TD>
+                <TD></TD>
+                <TD></TD>
+                <TD></TD>
+                <TD right bold color="#38bdf8">${netValue.toFixed(2)}</TD>
+              </tr>
+              <tr>
+                <TD color="#94a3b8">
+                  {editClaim.gstRegistered !== false
+                    ? `GST @ ${editClaim.gstPct || 9}%`
+                    : "GST — not applicable (not GST registered)"}
+                </TD>
+                <TD></TD><TD></TD><TD></TD>
+                <TD right color="#94a3b8">{editClaim.gstRegistered !== false ? `$${gstAmt.toFixed(2)}` : "-"}</TD>
+              </tr>
+              <tr style={{ background: "#002060" }}>
+                <td colSpan={4} style={{ padding: "8px 10px", color: "#fff", fontWeight: 800, fontSize: 13 }}>AMOUNT DUE THIS CLAIM (S$)</td>
+                <td style={{ padding: "8px 10px", textAlign: "right", color: "#fbbf24", fontWeight: 800, fontSize: 14 }}>${amountDue.toFixed(2)}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        {/* SOP Act footer + signatures */}
+        <div style={{ ...T.card, padding: 16, marginBottom: 16 }}>
+          <div style={{ fontSize: 11, color: "#94a3b8", marginBottom: 12, fontStyle: "italic" }}>
+            <b style={{ color: "#e2e8f0" }}>Payment:</b> This is a payment claim made under the Building and Construction Industry Security of Payment Act 2004.
+          </div>
+          <div style={{ display: "flex", gap: 16 }}>
+            {["Submitted by: POWERQ MAX ENGINEERING PTE LTD", "Agreed & Confirmed by:"].map(title => (
+              <div key={title} style={{ flex: 1, border: "1px solid #334155", borderRadius: 6, padding: "12px 14px" }}>
+                <div style={{ fontWeight: 700, color: "#93c5fd", fontSize: 11, marginBottom: 20 }}>{title}</div>
+                <div style={{ borderBottom: "1px solid #475569", marginBottom: 4 }}>&nbsp;</div>
+                <div style={{ fontSize: 10, color: "#64748b" }}>Signature / Company Stamp</div>
+                <div style={{ marginTop: 8, fontSize: 11, color: "#94a3b8" }}>
+                  Name: _________________ &nbsp; Date: _________________
+                </div>
+                {title.includes("POWERQ") && editClaim.signatoryName && (
+                  <div style={{ fontSize: 11, color: "#e2e8f0", marginTop: 4 }}>
+                    {editClaim.signatoryName} — {editClaim.signatoryDesignation}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Reject modal */}
+        {rejectModal && (
+          <div style={T.overlay}>
+            <div style={{ ...T.modal, maxWidth: 420 }}>
+              <h3 style={{ margin: "0 0 16px", color: "#f87171" }}>Reject Claim</h3>
+              <form onSubmit={confirmReject}>
+                <label style={T.label}>Reason *</label>
+                <textarea required rows={3} style={{ ...T.input, resize: "vertical", marginBottom: 16 }}
+                  value={rejectReason} onChange={e => setRejectReason(e.target.value)} />
+                <div style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}>
+                  <button type="button" onClick={() => setRejectModal(null)} style={T.btn("#334155")}>Cancel</button>
+                  <button type="submit" style={T.btn("#dc2626")}>Confirm Reject</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
       </div>
     );
   }
@@ -246,28 +476,31 @@ const ProgressClaimList = ({ project, onViewSummary }) => {
     <div>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
         <div>
-          <div style={{ fontSize: 18, fontWeight: 700, color: "#fff" }}>Progress Claims</div>
+          <div style={{ fontSize: 18, fontWeight: 700, color: "#fff" }}>Monthly Claims</div>
           <div style={{ fontSize: 12, color: "#94a3b8" }}>{project.projectName}</div>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
           <button style={T.btn("#334155")} onClick={load}><FaSyncAlt /></button>
-          <button style={T.btn("#2563eb")} onClick={() => setShowNew(true)}><FaPlus /> New Claim</button>
         </div>
       </div>
 
       <Alert msg={err} type="error" />
       <Alert msg={ok}  type="success" />
 
+      <div style={{ fontSize: 12, color: "#64748b", marginBottom: 12 }}>
+        Create claims from the <b style={{ color: "#93c5fd" }}>Setup</b> tab. Open a claim below to enter progress quantities.
+      </div>
+
       <div style={T.card}>
         {loading ? (
           <div style={{ padding: 40, textAlign: "center", color: "#94a3b8" }}>Loading...</div>
         ) : claims.length === 0 ? (
-          <div style={{ padding: 40, textAlign: "center", color: "#94a3b8" }}>No claims yet. Create the first progress claim.</div>
+          <div style={{ padding: 40, textAlign: "center", color: "#94a3b8" }}>No claims yet. Go to Setup tab to create a new claim.</div>
         ) : (
           <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
             <thead>
               <tr>
-                {["Claim #", "Date", "Current Claim", "Cumulative", "Retention", "GST", "Payable", "Status", "Actions"].map(h => (
+                {["Claim #", "Claim Ref", "Date", "This Claim", "Cumulative", "Retention", "GST", "Payable", "Status", "Actions"].map(h => (
                   <th key={h} style={T.th}>{h}</th>
                 ))}
               </tr>
@@ -276,6 +509,7 @@ const ProgressClaimList = ({ project, onViewSummary }) => {
               {claims.map(c => (
                 <tr key={c.id}>
                   <td style={T.td}><span style={{ color: "#38bdf8", fontWeight: 600 }}>{c.claimNumber}</span></td>
+                  <td style={{ ...T.td, color: "#94a3b8", fontSize: 11 }}>{c.claimReference || "-"}</td>
                   <td style={T.td}>{fmtDate(c.claimDate)}</td>
                   <td style={{ ...T.td, fontWeight: 700 }}>{fmt(c.currentClaimAmount)}</td>
                   <td style={T.td}>{fmt(c.cumulativeClaimAmount)}</td>
@@ -310,52 +544,14 @@ const ProgressClaimList = ({ project, onViewSummary }) => {
         )}
       </div>
 
-      {/* New Claim Modal */}
-      {showNew && (
-        <div style={T.overlay}>
-          <div style={T.modal}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 18 }}>
-              <h3 style={{ margin: 0, color: "#fff", fontSize: 16 }}>New Progress Claim</h3>
-              <button onClick={() => setShowNew(false)} style={{ background: "none", border: "none", color: "#94a3b8", cursor: "pointer", fontSize: 18 }}><FaTimes /></button>
-            </div>
-            <form onSubmit={createClaim}>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-                {[["Claim Date *", "claimDate", "date"], ["Period From", "periodFrom", "date"], ["Period To", "periodTo", "date"]].map(([lbl, key, type]) => (
-                  <div key={key}>
-                    <label style={T.label}>{lbl}</label>
-                    <input type={type} style={T.input} value={newForm[key]} onChange={e => setNewForm(p => ({ ...p, [key]: e.target.value }))} required={lbl.includes("*")} />
-                  </div>
-                ))}
-                <div>
-                  <label style={T.label}>Retention %</label>
-                  <input type="number" style={T.input} value={newForm.retentionPct} onChange={e => setNewForm(p => ({ ...p, retentionPct: e.target.value }))} />
-                </div>
-                <div>
-                  <label style={T.label}>GST %</label>
-                  <input type="number" style={T.input} value={newForm.gstPct} onChange={e => setNewForm(p => ({ ...p, gstPct: e.target.value }))} />
-                </div>
-              </div>
-              <div style={{ marginTop: 12 }}>
-                <label style={T.label}>Notes</label>
-                <textarea rows={2} style={{ ...T.input, resize: "vertical" }} value={newForm.notes} onChange={e => setNewForm(p => ({ ...p, notes: e.target.value }))} />
-              </div>
-              <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 16 }}>
-                <button type="button" onClick={() => setShowNew(false)} style={T.btn("#334155")}>Cancel</button>
-                <button type="submit" disabled={saving} style={T.btn("#2563eb")}>{saving ? "Creating..." : "Create Claim"}</button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Reject Modal */}
       {rejectModal && (
         <div style={T.overlay}>
           <div style={{ ...T.modal, maxWidth: 420 }}>
             <h3 style={{ margin: "0 0 16px", color: "#f87171" }}>Reject Claim</h3>
             <form onSubmit={confirmReject}>
               <label style={T.label}>Reason *</label>
-              <textarea required rows={3} style={{ ...T.input, resize: "vertical", marginBottom: 16 }} value={rejectReason} onChange={e => setRejectReason(e.target.value)} />
+              <textarea required rows={3} style={{ ...T.input, resize: "vertical", marginBottom: 16 }}
+                value={rejectReason} onChange={e => setRejectReason(e.target.value)} />
               <div style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}>
                 <button type="button" onClick={() => setRejectModal(null)} style={T.btn("#334155")}>Cancel</button>
                 <button type="submit" style={T.btn("#dc2626")}>Confirm Reject</button>

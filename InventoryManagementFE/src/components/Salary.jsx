@@ -965,7 +965,7 @@ const Salary = () => {
                         ⏱️ Daily Overtime Calculator (8:00 AM – 5:00 PM Office Hours)
                       </span>
                       <div style={{ fontSize: "11px", color: "#94a3b8", marginTop: "2px" }}>
-                        Base Hourly: <strong>${hourlyRate.toFixed(2)}/hr</strong> (Basic ÷ 176h) | Mon–Sat: <strong>1.5x</strong> | Sunday: <strong>2.0x</strong>
+                        Base Hourly: <strong>${hourlyRate.toFixed(2)}/hr</strong> (Basic ÷ 176h) | Mon–Sat: <strong>1.5x</strong> | Sundays &amp; Govt Holidays: <strong>Leave (No Work / No OT)</strong>
                       </div>
                     </div>
 
@@ -1018,13 +1018,19 @@ const Salary = () => {
 
                   {dailyOtData && dailyOtData.record_count > 0 ? (
                     <div style={{ background: "rgba(16, 185, 129, 0.08)", border: "1px solid rgba(16, 185, 129, 0.25)", borderRadius: "6px", padding: "8px 12px", marginBottom: "12px", fontSize: "12px", color: "#6ee7b7" }}>
-                      ⚡ <strong>Auto-synced from daily attendance:</strong> {dailyOtData.total_standard_ot_hours} hrs standard OT (1.5x) + {dailyOtData.total_sunday_ot_hours} hrs Sunday OT (2.0x) recorded across {dailyOtData.record_count} dates.
+                      ⚡ <strong>Auto-synced from daily attendance:</strong> {dailyOtData.total_standard_ot_hours} hrs standard OT (1.5x) across {dailyOtData.record_count} working dates. (Sundays &amp; Govt Holidays excluded)
                     </div>
                   ) : formData.employee_id && !loadingDailyOt ? (
                     <div style={{ fontSize: "11px", color: "#64748b", marginBottom: "10px" }}>
-                      No daily overtime recorded in attendance for {formData.month} {formData.year}. You can enter hours manually or log OT in the Attendance module.
+                      No daily overtime recorded in attendance for {formData.month} {formData.year}. Sundays &amp; Government Holidays are excluded (no work).
                     </div>
                   ) : null}
+
+                  {dailyOtData?.holidays_excluded?.length > 0 && (
+                    <div style={{ fontSize: "11px", color: "#c084fc", marginBottom: "10px" }}>
+                      🏖️ Excluded Govt Holidays: {dailyOtData.holidays_excluded.map((h) => `${h.name} (${h.date})`).join(", ")}
+                    </div>
+                  )}
 
                   <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
                     <div>
@@ -1048,23 +1054,16 @@ const Salary = () => {
                       </div>
                     </div>
                     <div>
-                      <label style={{ fontSize: "11px", color: "#cbd5e1" }}>Sunday Work Hours (2.0x Rate)</label>
+                      <label style={{ fontSize: "11px", color: "#cbd5e1" }}>Sundays &amp; Govt Holidays (Non-Working)</label>
                       <input
                         type="number"
-                        step="0.5"
-                        placeholder="0 hrs"
-                        value={formData.sunday_hours_20 || ""}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          const ot20 = parseFloat(val) || 0;
-                          const ot15 = parseFloat(formData.ot_hours_15) || 0;
-                          const newOtPay = Math.round((ot15 * hourlyRate * 1.5 + ot20 * hourlyRate * 2.0) * 100) / 100;
-                          setFormData({ ...formData, sunday_hours_20: val, overtime_pay: newOtPay });
-                        }}
-                        style={{ ...styles.input, width: "100%", marginTop: "4px", fontSize: "12px", padding: "6px 10px" }}
+                        value={0}
+                        disabled
+                        readOnly
+                        style={{ ...styles.input, width: "100%", marginTop: "4px", fontSize: "12px", padding: "6px 10px", opacity: 0.6, cursor: "not-allowed" }}
                       />
                       <div style={{ fontSize: "11px", color: "#94a3b8", marginTop: "2px" }}>
-                        Pay: {formatSGD(calculatedSundayOtPay)} (2.0x)
+                        Pay: {formatSGD(0)} (No work on Sundays &amp; Govt Holidays)
                       </div>
                     </div>
                   </div>

@@ -1,4 +1,4 @@
-﻿// Bill.jsx
+// Bill.jsx
 import React, { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
 
@@ -2806,7 +2806,6 @@ const Bill = () => {
                   onChange={(e) => setPaymentMethod(e.target.value)}
                 >
                   <option value="cash">💵 Cash</option>
-                  <option value="card">💳 Card</option>
                   <option value="paynow">📱 PayNow</option>
                   <option value="bank_transfer">🏦 Bank Transfer</option>
                   <option value="cheque">📝 Cheque</option>

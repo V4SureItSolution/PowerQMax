@@ -1,11 +1,51 @@
 # app/routes/attendance_routes.py
 from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity, verify_jwt_in_request
-from datetime import datetime, date
+from datetime import datetime, date, timezone, timedelta
 from sqlalchemy import and_, func
 from app import db
-from app.models import Attendance, Employee
+from app.models import Attendance, Holiday, Employee, ensure_attendance_schema
 import logging
+
+try:
+    from zoneinfo import ZoneInfo
+    SG_TZ = ZoneInfo("Asia/Singapore")
+except Exception:
+    SG_TZ = timezone(timedelta(hours=8))
+
+
+def sg_now():
+    """Return current naive datetime in Singapore Time (Asia/Singapore, UTC+8)."""
+    return datetime.now(SG_TZ).replace(tzinfo=None)
+
+
+def sg_today():
+    """Return current date in Singapore Time (Asia/Singapore, UTC+8)."""
+    return datetime.now(SG_TZ).date()
+
+
+def _query_holiday(target_date):
+    """Query Holiday by date, auto-creating/seeding the holidays table if needed."""
+    try:
+        return Holiday.query.filter_by(date=target_date).first()
+    except Exception:
+        db.session.rollback()
+        ensure_attendance_schema(db.engine)
+        return Holiday.query.filter_by(date=target_date).first()
+
+
+def check_non_working_day(target_date):
+    """Return (is_holiday, holiday_type, holiday_name) for Sunday Leave or Government Holiday."""
+    holiday = None
+    try:
+        holiday = _query_holiday(target_date)
+    except Exception as e:
+        logger.warning(f"Holiday lookup skipped: {e}")
+    if holiday:
+        return True, 'government_holiday', holiday.name
+    if target_date.weekday() == 6:
+        return True, 'sunday_leave', 'Sunday Leave'
+    return False, None, None
 
 from flask_cors import CORS
 
@@ -54,7 +94,10 @@ def check_in():
                 'received_data': data
             }), 404
         
-        today = date.today()
+        today = sg_today()
+        is_non_working, _, holiday_name = check_non_working_day(today)
+        if is_non_working:
+            return jsonify({'error': f'No work allowed on {holiday_name} ({today.isoformat()})'}), 400
         
         # Check if already checked in today
         existing_attendance = Attendance.query.filter(
@@ -70,13 +113,13 @@ def check_in():
         # Create or update attendance record
         if existing_attendance:
             attendance = existing_attendance
-            attendance.check_in_time = datetime.now()
+            attendance.check_in_time = sg_now()
             attendance.status = 'present'
         else:
             attendance = Attendance(
                 employee_id=employee.id,
                 date=today,
-                check_in_time=datetime.now(),
+                check_in_time=sg_now(),
                 status='present'
             )
             db.session.add(attendance)
@@ -121,7 +164,10 @@ def check_out():
         if not employee:
             return jsonify({'error': 'Employee not found. Please provide employee_id or email in request body.'}), 404
         
-        today = date.today()
+        today = sg_today()
+        is_non_working, _, holiday_name = check_non_working_day(today)
+        if is_non_working:
+            return jsonify({'error': f'No work allowed on {holiday_name} ({today.isoformat()})'}), 400
         
         attendance = Attendance.query.filter(
             and_(
@@ -137,7 +183,7 @@ def check_out():
             return jsonify({'error': 'Already checked out today'}), 400
         
         # Set check-out time
-        attendance.check_out_time = datetime.now()
+        attendance.check_out_time = sg_now()
         
         # Calculate total hours
         if attendance.check_in_time and attendance.check_out_time:
@@ -190,7 +236,7 @@ def get_today_attendance():
         if not employee:
             return jsonify({'error': 'Employee not found'}), 404
         
-        today = date.today()
+        today = sg_today()
         
         attendance = Attendance.query.filter(
             and_(
@@ -311,8 +357,8 @@ def get_monthly_summary():
         if not employee:
             return jsonify({'error': 'Employee not found'}), 404
         
-        year = request.args.get('year', datetime.now().year, type=int)
-        month = request.args.get('month', datetime.now().month, type=int)
+        year = request.args.get('year', sg_now().year, type=int)
+        month = request.args.get('month', sg_now().month, type=int)
         
         # Get attendance for the month
         attendances = Attendance.query.filter(
@@ -322,13 +368,25 @@ def get_monthly_summary():
                 func.month(Attendance.date) == month
             )
         ).all()
+
+        # Exclude Sundays and Government Holidays
+        from sqlalchemy import extract
+        holidays_in_month = Holiday.query.filter(
+            extract('year', Holiday.date) == year,
+            extract('month', Holiday.date) == month
+        ).all()
+        holiday_dates = {h.date for h in holidays_in_month}
+        working_attendances = [
+            a for a in attendances
+            if a.date and a.date.weekday() != 6 and a.date not in holiday_dates
+        ]
         
         # Calculate statistics
-        total_days = len(attendances)
-        present_days = sum(1 for a in attendances if a.status == 'present')
-        absent_days = sum(1 for a in attendances if a.status == 'absent')
-        late_days = sum(1 for a in attendances if a.status == 'late')
-        total_hours = sum(a.total_hours or 0 for a in attendances)
+        total_days = len(working_attendances)
+        present_days = sum(1 for a in working_attendances if a.status == 'present')
+        absent_days = sum(1 for a in working_attendances if a.status == 'absent')
+        late_days = sum(1 for a in working_attendances if a.status == 'late')
+        total_hours = sum(a.total_hours or 0 for a in working_attendances)
         
         return jsonify({
             'year': year,
@@ -481,6 +539,9 @@ def record_attendance():
             return jsonify({'error': 'date is required'}), 400
             
         target_date = datetime.strptime(rec_date, '%Y-%m-%d').date()
+        is_non_working, _, holiday_name = check_non_working_day(target_date)
+        if is_non_working:
+            return jsonify({'error': f'No work allowed on {holiday_name} ({target_date.isoformat()})'}), 400
         
         # Check if record already exists for this employee on this date
         attendance = Attendance.query.filter_by(employee_id=employee_id, date=target_date).first()
@@ -551,10 +612,11 @@ def get_daily_roster():
         if date_str:
             target_date = datetime.strptime(date_str, '%Y-%m-%d').date()
         else:
-            target_date = date.today()
+            target_date = sg_today()
 
         is_sunday = (target_date.weekday() == 6)
-        daily_multiplier = 2.0 if is_sunday else 1.5
+        is_holiday, holiday_type, holiday_name = check_non_working_day(target_date)
+        daily_multiplier = 1.5
 
         # Get all employees
         employees = Employee.query.order_by(Employee.id.asc()).all()
@@ -567,6 +629,7 @@ def get_daily_roster():
         present_count = 0
         absent_count = 0
         leave_count = 0
+        holiday_count = 0
 
         for emp in employees:
             emp_name = getattr(emp, 'full_name', getattr(emp, 'name', f"Employee #{emp.id}"))
@@ -574,26 +637,35 @@ def get_daily_roster():
             department = getattr(emp, 'department', 'General')
             designation = getattr(emp, 'designation', 'Staff')
 
-            rec = attendance_map.get(emp.id)
-            if rec:
-                status = (rec.status or 'present').lower()
-                notes = rec.notes or ''
-                att_id = rec.id
-                is_exception = status in ['absent', 'leave', 'half-day']
-                daily_ot = float(rec.overtime or 0.0)
-            else:
-                status = 'present'  # DEFAULT: Present
-                notes = ''
+            if is_holiday:
+                status = 'leave'
+                notes = holiday_name
                 att_id = None
                 is_exception = False
                 daily_ot = 0.0
-
-            if status == 'absent':
-                absent_count += 1
-            elif status in ['leave', 'half-day']:
+                holiday_count += 1
                 leave_count += 1
             else:
-                present_count += 1
+                rec = attendance_map.get(emp.id)
+                if rec:
+                    status = (rec.status or 'present').lower()
+                    notes = rec.notes or ''
+                    att_id = rec.id
+                    is_exception = status in ['absent', 'leave', 'half-day']
+                    daily_ot = float(rec.overtime or 0.0)
+                else:
+                    status = 'present'  # DEFAULT: Present
+                    notes = ''
+                    att_id = None
+                    is_exception = False
+                    daily_ot = 0.0
+
+                if status == 'absent':
+                    absent_count += 1
+                elif status in ['leave', 'half-day']:
+                    leave_count += 1
+                else:
+                    present_count += 1
 
             roster.append({
                 'employee_id': emp.id,
@@ -606,23 +678,32 @@ def get_daily_roster():
                 'attendance_id': att_id,
                 'notes': notes,
                 'date': target_date.isoformat(),
-                'standard_hours': '08:00 AM - 05:00 PM',
+                'standard_hours': f'Non-Working Day ({holiday_name})' if is_holiday else '08:00 AM - 05:00 PM',
                 'daily_overtime': daily_ot,
                 'is_sunday': is_sunday,
-                'ot_multiplier': daily_multiplier,
+                'is_holiday': is_holiday,
+                'holiday_type': holiday_type,
+                'holiday_name': holiday_name,
+                'ot_multiplier': 0.0 if is_holiday else daily_multiplier,
             })
 
         return jsonify({
             'success': True,
             'date': target_date.isoformat(),
-            'office_hours': '08:00 AM - 05:00 PM',
+            'sg_now': sg_now().isoformat(),
+            'sg_today': sg_today().isoformat(),
+            'office_hours': f'Non-Working Day ({holiday_name})' if is_holiday else '08:00 AM - 05:00 PM',
             'is_sunday': is_sunday,
+            'is_holiday': is_holiday,
+            'holiday_type': holiday_type,
+            'holiday_name': holiday_name,
             'day_name': target_date.strftime('%A'),
-            'ot_multiplier': daily_multiplier,
+            'ot_multiplier': 0.0 if is_holiday else daily_multiplier,
             'total_employees': len(employees),
             'present_count': present_count,
             'absent_count': absent_count,
             'leave_count': leave_count,
+            'holiday_count': holiday_count,
             'roster': roster
         }), 200
 
@@ -651,7 +732,11 @@ def mark_attendance_status():
         if date_str:
             target_date = datetime.strptime(date_str, '%Y-%m-%d').date()
         else:
-            target_date = date.today()
+            target_date = sg_today()
+
+        is_non_working, _, holiday_name = check_non_working_day(target_date)
+        if is_non_working:
+            return jsonify({'error': f'No work or attendance allowed on {holiday_name} ({target_date.isoformat()})'}), 400
 
         emp = Employee.query.get(emp_id)
         if not emp:
@@ -723,7 +808,7 @@ def get_employee_monthly_overtime(emp_id):
     """
     try:
         month_param = request.args.get('month')  # e.g., 'November' or '11'
-        year_param = request.args.get('year', datetime.utcnow().year, type=int)
+        year_param = request.args.get('year', sg_now().year, type=int)
 
         month_map = {
             'january': 1, 'february': 2, 'march': 3, 'april': 4,
@@ -735,9 +820,9 @@ def get_employee_monthly_overtime(emp_id):
             month_num = month_map[month_param.lower()]
         else:
             try:
-                month_num = int(month_param) if month_param else datetime.utcnow().month
+                month_num = int(month_param) if month_param else sg_now().month
             except:
-                month_num = datetime.utcnow().month
+                month_num = sg_now().month
 
         # Query all attendances for this employee in this month with overtime > 0
         from sqlalchemy import extract
@@ -748,27 +833,30 @@ def get_employee_monthly_overtime(emp_id):
             Attendance.overtime > 0
         ).order_by(Attendance.date.asc()).all()
 
+        # Exclude Sundays and Government Holidays (non-working days)
+        holidays_in_month = Holiday.query.filter(
+            extract('year', Holiday.date) == year_param,
+            extract('month', Holiday.date) == month_num
+        ).all()
+        holiday_dates = {h.date for h in holidays_in_month}
+
         daily_records = []
         total_standard_ot = 0.0
         total_sunday_ot = 0.0
 
         for att in attendances:
             att_date = att.date
-            is_sunday = (att_date.weekday() == 6)
+            if att_date.weekday() == 6 or att_date in holiday_dates:
+                continue
             ot_hours = float(att.overtime or 0.0)
-
-            if is_sunday:
-                total_sunday_ot += ot_hours
-                multiplier = 2.0
-            else:
-                total_standard_ot += ot_hours
-                multiplier = 1.5
+            total_standard_ot += ot_hours
+            multiplier = 1.5
 
             daily_records.append({
                 'date': att_date.isoformat(),
                 'day_name': att_date.strftime('%A'),
                 'hours': ot_hours,
-                'is_sunday': is_sunday,
+                'is_sunday': False,
                 'multiplier': multiplier,
                 'notes': att.notes or ''
             })
@@ -779,13 +867,99 @@ def get_employee_monthly_overtime(emp_id):
             'month': month_param,
             'year': year_param,
             'total_standard_ot_hours': round(total_standard_ot, 2),
-            'total_sunday_ot_hours': round(total_sunday_ot, 2),
+            'total_sunday_ot_hours': 0.0,
+            'holidays_excluded': [h.to_dict() for h in holidays_in_month],
             'record_count': len(daily_records),
             'daily_records': daily_records
         }), 200
 
     except Exception as e:
         logger.error(f"Monthly overtime error: {str(e)}", exc_info=True)
+        return jsonify({'error': str(e)}), 500
+
+
+# ✅ Holiday Management (Manual Government Holidays)
+@attendance_bp.route('/holidays', methods=['GET'])
+def get_holidays():
+    """List all manually configured Government Holidays (optionally filtered by year/month)."""
+    try:
+        from sqlalchemy import extract
+        year = request.args.get('year', type=int)
+        month = request.args.get('month', type=int)
+        try:
+            q = Holiday.query
+            if year:
+                q = q.filter(extract('year', Holiday.date) == year)
+            if month:
+                q = q.filter(extract('month', Holiday.date) == month)
+            holidays = q.order_by(Holiday.date.asc()).all()
+        except Exception:
+            db.session.rollback()
+            ensure_attendance_schema(db.engine)
+            q = Holiday.query
+            if year:
+                q = q.filter(extract('year', Holiday.date) == year)
+            if month:
+                q = q.filter(extract('month', Holiday.date) == month)
+            holidays = q.order_by(Holiday.date.asc()).all()
+        return jsonify({
+            'success': True,
+            'sg_today': sg_today().isoformat(),
+            'holidays': [h.to_dict() for h in holidays]
+        }), 200
+    except Exception as e:
+        logger.error(f"Get holidays error: {str(e)}", exc_info=True)
+        return jsonify({'error': str(e)}), 500
+
+
+@attendance_bp.route('/holidays', methods=['POST'])
+def add_holiday():
+    """Manually add a Government Holiday date and name."""
+    try:
+        data = request.get_json() or {}
+        date_str = (data.get('date') or '').strip()
+        name = (data.get('name') or '').strip()
+
+        if not date_str or not name:
+            return jsonify({'error': 'Both date and holiday name are required'}), 400
+
+        target_date = datetime.strptime(date_str, '%Y-%m-%d').date()
+        existing = Holiday.query.filter_by(date=target_date).first()
+        if existing:
+            return jsonify({'error': f'Holiday already exists on {date_str}: {existing.name}'}), 400
+
+        holiday = Holiday(
+            date=target_date,
+            name=name,
+            holiday_type=data.get('holiday_type', 'government')
+        )
+        db.session.add(holiday)
+        db.session.commit()
+
+        return jsonify({
+            'success': True,
+            'message': f'Government Holiday "{name}" added for {date_str}',
+            'holiday': holiday.to_dict()
+        }), 201
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f"Add holiday error: {str(e)}", exc_info=True)
+        return jsonify({'error': str(e)}), 500
+
+
+@attendance_bp.route('/holidays/<int:holiday_id>', methods=['DELETE'])
+def delete_holiday(holiday_id):
+    """Delete a Government Holiday."""
+    try:
+        holiday = Holiday.query.get(holiday_id)
+        if not holiday:
+            return jsonify({'error': 'Holiday not found'}), 404
+        db.session.delete(holiday)
+        db.session.commit()
+        return jsonify({'success': True, 'message': 'Holiday deleted successfully'}), 200
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f"Delete holiday error: {str(e)}", exc_info=True)
         return jsonify({'error': str(e)}), 500
 
 

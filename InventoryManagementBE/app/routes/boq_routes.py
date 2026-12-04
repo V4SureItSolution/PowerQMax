@@ -1,7 +1,7 @@
 from flask import Blueprint, request, jsonify
 from app.models.boq import (Project, BOQSection, BOQItem,
                              ProgressClaimHeader, ProgressClaimItem,
-                             VariationOrder, ApprovalHistory)
+                             VariationOrder, ApprovalHistory, ClaimRegisterEntry)
 from app import db
 from datetime import datetime
 
@@ -104,6 +104,8 @@ def create_project():
         if 'client_tel'          in existing_cols: kwargs['client_tel']          = d.get('clientTel', '')
         if 'client_email'        in existing_cols: kwargs['client_email']        = d.get('clientEmail', '')
         if 'client_attn'         in existing_cols: kwargs['client_attn']         = d.get('clientAttn', '')
+        if 'client_address2'     in existing_cols: kwargs['client_address2']     = d.get('clientAddress2', '')
+        if 'client_designation'  in existing_cols: kwargs['client_designation']  = d.get('clientDesignation', '')
         if 'project_description' in existing_cols: kwargs['project_description'] = d.get('projectDescription', '')
 
         p = Project(**kwargs)
@@ -132,7 +134,8 @@ def update_project(pid):
         from sqlalchemy import inspect as sa_inspect
         existing_cols = {c['name'] for c in sa_inspect(db.engine).get_columns('boq_projects')}
         for field, col in [('clientTel','client_tel'),('clientEmail','client_email'),
-                           ('clientAttn','client_attn'),('projectDescription','project_description')]:
+                           ('clientAttn','client_attn'),('clientAddress2','client_address2'),
+                           ('clientDesignation','client_designation'),('projectDescription','project_description')]:
             if field in d and col in existing_cols:
                 setattr(p, col, d[field])
         db.session.commit()
@@ -341,16 +344,39 @@ def create_claim(pid):
         proj = Project.query.get_or_404(pid)
         d = request.get_json()
 
+        # Auto-generate claim reference: PC-<ProjectNo>-<ClaimNo:02d>
+        claim_no = int(d.get('claimNo', 1))
+        claim_ref = d.get('claimReference') or f"PC-{proj.project_number}-{claim_no:02d}"
+
         header = ProgressClaimHeader(
-            claim_number  = _claim_number(pid),
-            project_id    = pid,
-            claim_date    = datetime.strptime(d['claimDate'], '%Y-%m-%d').date() if d.get('claimDate') else datetime.utcnow().date(),
-            period_from   = datetime.strptime(d['periodFrom'], '%Y-%m-%d').date() if d.get('periodFrom') else None,
-            period_to     = datetime.strptime(d['periodTo'],   '%Y-%m-%d').date() if d.get('periodTo')   else None,
-            retention_pct = float(d.get('retentionPct', 5.0)),
-            gst_pct       = float(d.get('gstPct', 9.0)),
-            notes         = d.get('notes', ''),
-            status        = 'draft',
+            claim_number              = _claim_number(pid),
+            project_id                = pid,
+            claim_date                = datetime.strptime(d['claimDate'], '%Y-%m-%d').date() if d.get('claimDate') else datetime.utcnow().date(),
+            period_from               = datetime.strptime(d['periodFrom'], '%Y-%m-%d').date() if d.get('periodFrom') else None,
+            period_to                 = datetime.strptime(d['periodTo'],   '%Y-%m-%d').date() if d.get('periodTo')   else None,
+            retention_pct             = float(d.get('retentionPct', 5.0)),
+            gst_pct                   = float(d.get('gstPct', 9.0)),
+            notes                     = d.get('notes', ''),
+            status                    = 'draft',
+            # Setup fields
+            approved_quotation_ref    = d.get('approvedQuotationRef', ''),
+            quotation_approved_date   = datetime.strptime(d['quotationApprovedDate'], '%Y-%m-%d').date() if d.get('quotationApprovedDate') else None,
+            po_loa_no                 = d.get('poLoaNo', ''),
+            start_month               = d.get('startMonth', ''),
+            duration_months           = int(d.get('durationMonths', 12)),
+            claim_no                  = claim_no,
+            claim_month               = d.get('claimMonth', ''),
+            claim_reference           = claim_ref,
+            retention_limit_pct       = float(d.get('retentionLimitPct', 5.0)),
+            gst_registered            = bool(d.get('gstRegistered', True)),
+            payment_terms_days        = int(d.get('paymentTermsDays', 30)),
+            bank_name                 = d.get('bankName', ''),
+            account_no                = d.get('accountNo', ''),
+            paynow_uen                = d.get('paynowUen', ''),
+            signatory_name            = d.get('signatoryName', ''),
+            signatory_designation     = d.get('signatoryDesignation', ''),
+            contract_works_json       = d.get('contractWorks', '[]'),
+            variation_orders_json     = d.get('variationOrders', '[]'),
         )
         db.session.add(header)
         db.session.flush()
@@ -402,15 +428,32 @@ def update_claim(cid):
             return jsonify({'error': 'Only draft/rejected claims can be edited'}), 400
         d = request.get_json()
 
-        if d.get('claimDate'):
-            header.claim_date = datetime.strptime(d['claimDate'], '%Y-%m-%d').date()
-        if d.get('periodFrom'):
-            header.period_from = datetime.strptime(d['periodFrom'], '%Y-%m-%d').date()
-        if d.get('periodTo'):
-            header.period_to = datetime.strptime(d['periodTo'], '%Y-%m-%d').date()
-        if 'retentionPct' in d: header.retention_pct = float(d['retentionPct'])
-        if 'gstPct'       in d: header.gst_pct       = float(d['gstPct'])
-        if 'notes'        in d: header.notes          = d['notes']
+        if d.get('claimDate'):   header.claim_date  = datetime.strptime(d['claimDate'],  '%Y-%m-%d').date()
+        if d.get('periodFrom'):  header.period_from = datetime.strptime(d['periodFrom'], '%Y-%m-%d').date()
+        if d.get('periodTo'):    header.period_to   = datetime.strptime(d['periodTo'],   '%Y-%m-%d').date()
+        if 'retentionPct'  in d: header.retention_pct  = float(d['retentionPct'])
+        if 'gstPct'        in d: header.gst_pct         = float(d['gstPct'])
+        if 'notes'         in d: header.notes            = d['notes']
+        # Setup fields
+        if 'approvedQuotationRef'  in d: header.approved_quotation_ref  = d['approvedQuotationRef']
+        if 'quotationApprovedDate' in d and d['quotationApprovedDate']:
+            header.quotation_approved_date = datetime.strptime(d['quotationApprovedDate'], '%Y-%m-%d').date()
+        if 'poLoaNo'               in d: header.po_loa_no               = d['poLoaNo']
+        if 'startMonth'            in d: header.start_month             = d['startMonth']
+        if 'durationMonths'        in d: header.duration_months         = int(d['durationMonths'])
+        if 'claimNo'               in d: header.claim_no                = int(d['claimNo'])
+        if 'claimMonth'            in d: header.claim_month             = d['claimMonth']
+        if 'claimReference'        in d: header.claim_reference         = d['claimReference']
+        if 'retentionLimitPct'     in d: header.retention_limit_pct     = float(d['retentionLimitPct'])
+        if 'gstRegistered'         in d: header.gst_registered          = bool(d['gstRegistered'])
+        if 'paymentTermsDays'      in d: header.payment_terms_days      = int(d['paymentTermsDays'])
+        if 'bankName'              in d: header.bank_name               = d['bankName']
+        if 'accountNo'             in d: header.account_no              = d['accountNo']
+        if 'paynowUen'             in d: header.paynow_uen              = d['paynowUen']
+        if 'signatoryName'         in d: header.signatory_name          = d['signatoryName']
+        if 'signatoryDesignation'  in d: header.signatory_designation   = d['signatoryDesignation']
+        if 'contractWorks'         in d: header.contract_works_json     = d['contractWorks']
+        if 'variationOrders'       in d: header.variation_orders_json   = d['variationOrders']
 
         # Update claim item quantities
         items_data = d.get('claimItems', [])
@@ -577,3 +620,80 @@ def delete_variation(vid):
     except Exception as e:
         db.session.rollback()
         return jsonify({'error': str(e)}), 500
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# CLAIM REGISTER
+# ═══════════════════════════════════════════════════════════════════════════════
+@boq_bp.route('/boq/projects/<int:pid>/register', methods=['GET'])
+def get_register(pid):
+    """Return all register entries for a project, auto-creating 24 rows if missing."""
+    try:
+        proj = Project.query.get_or_404(pid)
+        # Find the latest claim header for this project (for header_id reference)
+        latest = ProgressClaimHeader.query.filter_by(project_id=pid)\
+                     .order_by(ProgressClaimHeader.created_at.desc()).first()
+        if not latest:
+            return jsonify([]), 200
+
+        entries = ClaimRegisterEntry.query.filter_by(project_id=pid)\
+                      .order_by(ClaimRegisterEntry.row_no).all()
+
+        duration = latest.duration_months or 12
+        # Auto-create missing rows up to duration
+        existing_rows = {e.row_no for e in entries}
+        if len(existing_rows) < duration:
+            start = latest.start_month or ''
+            try:
+                start_dt = datetime.strptime(start + '-01', '%Y-%m-%d')
+            except Exception:
+                start_dt = datetime.utcnow().replace(day=1)
+            for i in range(1, duration + 1):
+                if i not in existing_rows:
+                    # Add months without dateutil
+                    month = start_dt.month + (i - 1)
+                    year  = start_dt.year + (month - 1) // 12
+                    month = ((month - 1) % 12) + 1
+                    try:
+                        from calendar import month_abbr
+                        label = f'{month_abbr[month]} {year}'
+                    except Exception:
+                        label = f'Month {i}'
+                    e = ClaimRegisterEntry(
+                        header_id=latest.id,
+                        project_id=pid,
+                        row_no=i,
+                        month_label=label,
+                    )
+                    db.session.add(e)
+            db.session.commit()
+            entries = ClaimRegisterEntry.query.filter_by(project_id=pid)\
+                          .order_by(ClaimRegisterEntry.row_no).all()
+
+        return jsonify([e.to_dict() for e in entries]), 200
+    except Exception as ex:
+        return jsonify({'error': str(ex)}), 500
+
+
+@boq_bp.route('/boq/register/<int:eid>', methods=['PUT'])
+def update_register_entry(eid):
+    try:
+        e = ClaimRegisterEntry.query.get_or_404(eid)
+        d = request.get_json()
+        if 'claimRef'        in d: e.claim_ref         = d['claimRef']
+        if 'amountExclGst'   in d: e.amount_excl_gst   = float(d['amountExclGst'] or 0)
+        if 'gstAmount'       in d: e.gst_amount         = float(d['gstAmount'] or 0)
+        if 'totalClaimed'    in d: e.total_claimed      = float(d['totalClaimed'] or 0)
+        if 'amountCertified' in d: e.amount_certified   = float(d['amountCertified'] or 0)
+        if 'dateCertified'   in d and d['dateCertified']:
+            e.date_certified = datetime.strptime(d['dateCertified'], '%Y-%m-%d').date()
+        if 'amountPaid'      in d: e.amount_paid        = float(d['amountPaid'] or 0)
+        if 'datePaid'        in d and d['datePaid']:
+            e.date_paid = datetime.strptime(d['datePaid'], '%Y-%m-%d').date()
+        if 'remarks'         in d: e.remarks            = d['remarks']
+        # Auto-calc outstanding
+        e.outstanding = round((e.total_claimed or 0) - (e.amount_paid or 0), 2)
+        db.session.commit()
+        return jsonify({'success': True, 'entry': e.to_dict()}), 200
+    except Exception as ex:
+        db.session.rollback()
+        return jsonify({'error': str(ex)}), 500

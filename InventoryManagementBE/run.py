@@ -7,6 +7,8 @@ from app.models.billing import ensure_billing_schema
 from app.models.supplier import ensure_supplier_schema
 from app.models.expense import ensure_expense_schema
 from app.models.quotation import ensure_quotation_schema
+from app.models.expense_claim import ensure_expense_claim_schema
+from app.models.staff_appraisal import ensure_appraisal_schema
 
 app = create_app()
 
@@ -20,4 +22,6 @@ if __name__ == '__main__':
         ensure_supplier_schema(db.engine)
         ensure_expense_schema(db.engine)
         ensure_quotation_schema(db.engine)
+        ensure_expense_claim_schema(db.engine)
+        ensure_appraisal_schema(db.engine)
     app.run(debug=True, port=5000)

@@ -664,7 +664,6 @@ const QuotationApproval = () => {
                             <FaFileInvoiceDollar /> Invoice
                           </button>
                         )}
-
                         <button
                           style={{ ...styles.btnAction, backgroundColor: "#dc2626", color: "#ffffff" }}
                           onClick={() => handleDeleteQuotation(q)}

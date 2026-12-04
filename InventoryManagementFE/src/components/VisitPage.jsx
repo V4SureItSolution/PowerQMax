@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import * as XLSX from 'xlsx';
 import { saveAs } from 'file-saver';
@@ -1848,7 +1848,6 @@ const VisitBillPage = () => {
         >
           <option value="all">All Methods</option>
           <option value="cash">Cash</option>
-          <option value="card">Card</option>
           <option value="upi">UPI</option>
           <option value="cheque">Cheque</option>
           <option value="mixed">Mixed</option>

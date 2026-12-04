@@ -976,7 +976,7 @@ const ServiceBillView = () => {
                   value={editBill.paymentMethod}
                   onChange={(e) => setEditBill((prev) => ({ ...prev, paymentMethod: e.target.value }))}
                 >
-                  {["Cash", "PayNow", "Bank Transfer", "Card", "Cheque"].map((m) => <option key={m} value={m}>{m}</option>)}
+                  {["Cash", "PayNow", "Bank Transfer"].map((m) => <option key={m} value={m}>{m}</option>)}
                 </select>
               </div>
               <div>

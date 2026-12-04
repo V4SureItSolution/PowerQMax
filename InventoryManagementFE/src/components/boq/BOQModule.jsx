@@ -1,80 +1,106 @@
 import React, { useState } from "react";
-import { FaBuilding, FaListAlt, FaChartLine, FaExchangeAlt, FaMoneyBillWave } from "react-icons/fa";
-import ProjectList      from "./ProjectList";
-import BOQEditor        from "./BOQEditor";
-import ProgressClaimList from "./ProgressClaimList";
-import VariationOrders  from "./VariationOrders";
-import PaymentSummary   from "./PaymentSummary";
-import { T } from "./boqUtils";
+import axios from "axios";
+import { FaBuilding, FaCog, FaFileInvoiceDollar, FaClipboardList } from "react-icons/fa";
+import ProjectList from "./ProjectList";
+import ClaimSetup from "./ClaimSetup";
+import MonthlyClaimSheet from "./MonthlyClaimSheet";
+import ClaimRegister from "./ClaimRegister";
+import { API, T } from "./boqUtils";
+import { generateProgressClaimPDF } from "./generateProgressClaimPDF";
 
 const TABS = [
-  { key: "boq",        label: "BOQ",             icon: <FaListAlt /> },
-  { key: "claims",     label: "Progress Claims",  icon: <FaChartLine /> },
-  { key: "variations", label: "Variation Orders", icon: <FaExchangeAlt /> },
+  { key: "setup",    label: "Page 1: Setup",          icon: <FaCog /> },
+  { key: "monthly",  label: "Pages 2–4: Monthly Claim", icon: <FaFileInvoiceDollar /> },
+  { key: "register", label: "Page 5: Claim Register", icon: <FaClipboardList /> },
 ];
 
 const BOQModule = () => {
-  const [project, setProject]   = useState(null);   // selected project
-  const [tab, setTab]           = useState("boq");
-  const [summaryData, setSummaryData] = useState(null); // { claim }
+  const [project, setProject]     = useState(null);
+  const [tab, setTab]             = useState("setup");
+  const [activeClaim, setActiveClaim] = useState(null);
+  const [exporting, setExporting] = useState(false);
 
-  const selectProject = (p) => { setProject(p); setTab("boq"); setSummaryData(null); };
-  const backToProjects = () => { setProject(null); setSummaryData(null); };
+  const selectProject = (p) => {
+    setProject(p);
+    setActiveClaim(null);
+    setTab("setup");
+  };
 
-  const viewSummary = (claim) => { setSummaryData(claim); };
-  const backFromSummary = () => setSummaryData(null);
+  const backToProjects = () => {
+    setProject(null);
+    setActiveClaim(null);
+  };
+
+  const handleExportPDF = async (claimOverride, registerOverride) => {
+    const claimToUse = claimOverride || activeClaim;
+    if (!project || !claimToUse) return;
+    setExporting(true);
+    try {
+      let regRows = registerOverride;
+      if (!regRows) {
+        const res = await axios.get(`${API}/api/boq/projects/${project.id}/register`);
+        regRows = res.data || [];
+      }
+      await generateProgressClaimPDF(project, claimToUse, regRows);
+    } catch (e) {
+      console.error("Progress Claim 5-page PDF error:", e);
+    } finally {
+      setExporting(false);
+    }
+  };
 
   return (
     <div style={T.page}>
-      {/* Page Title */}
       <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 20 }}>
         <FaBuilding style={{ color: "#3b82f6", fontSize: 22 }} />
         <div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: "#fff" }}>BOQ & Progress Claims</div>
-          <div style={{ fontSize: 12, color: "#94a3b8" }}>Bill of Quantities · Progress Claims · Variation Orders</div>
+          <div style={{ fontSize: 22, fontWeight: 800, color: "#fff" }}>Progress Claims</div>
+          <div style={{ fontSize: 12, color: "#94a3b8" }}>Page 1: Setup · Pages 2–4: Monthly Claim · Page 5: Claim Register</div>
         </div>
       </div>
 
-      {/* No project selected → show project list */}
       {!project && <ProjectList onSelectProject={selectProject} />}
 
-      {/* Project selected */}
       {project && (
         <>
-          {/* Project breadcrumb + tab bar */}
           <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 16, flexWrap: "wrap" }}>
-            <button onClick={backToProjects} style={{ ...T.btn("#334155"), fontSize: 11 }}>
-              ← Projects
-            </button>
+            <button onClick={backToProjects} style={{ ...T.btn("#334155"), fontSize: 11 }}>← Projects</button>
             <span style={{ color: "#475569", fontSize: 13 }}>›</span>
             <span style={{ color: "#fff", fontWeight: 600, fontSize: 13 }}>{project.projectName}</span>
             <span style={{ color: "#475569", fontSize: 11 }}>({project.projectNumber})</span>
           </div>
 
-          {/* Tabs */}
-          {!summaryData && (
-            <div style={{ display: "flex", gap: 6, marginBottom: 20, flexWrap: "wrap" }}>
-              {TABS.map(t => (
-                <button key={t.key} style={T.tab(tab === t.key)} onClick={() => setTab(t.key)}>
-                  {t.icon} {t.label}
-                </button>
-              ))}
-            </div>
-          )}
+          <div style={{ display: "flex", gap: 6, marginBottom: 20, flexWrap: "wrap" }}>
+            {TABS.map(t => (
+              <button key={t.key} style={T.tab(tab === t.key)} onClick={() => setTab(t.key)}>
+                {t.icon} {t.label}
+              </button>
+            ))}
+          </div>
 
-          {/* Tab content */}
-          {summaryData ? (
-            <PaymentSummary
+          {tab === "setup" ? (
+            <ClaimSetup
               project={project}
-              claim={summaryData}
-              onBack={backFromSummary}
+              onProjectUpdated={setProject}
+              onClaimChanged={setActiveClaim}
+              onExportPDF={(c) => handleExportPDF(c)}
+              exporting={exporting}
             />
-          ) : tab === "boq" ? (
-            <BOQEditor project={project} onBack={backToProjects} />
-          ) : tab === "claims" ? (
-            <ProgressClaimList project={project} onViewSummary={viewSummary} />
+          ) : tab === "monthly" ? (
+            <MonthlyClaimSheet
+              project={project}
+              claim={activeClaim}
+              onClaimUpdated={setActiveClaim}
+              onExportPDF={(c) => handleExportPDF(c)}
+              exporting={exporting}
+            />
           ) : (
-            <VariationOrders project={project} />
+            <ClaimRegister
+              project={project}
+              claim={activeClaim}
+              onExportPDF={(c, rows) => handleExportPDF(c, rows)}
+              exporting={exporting}
+            />
           )}
         </>
       )}

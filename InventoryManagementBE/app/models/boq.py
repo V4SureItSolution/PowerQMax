@@ -16,6 +16,8 @@ class Project(db.Model):
     client_tel     = db.Column(db.String(50))
     client_email   = db.Column(db.String(200))
     client_attn    = db.Column(db.String(200))
+    client_address2    = db.Column(db.Text)
+    client_designation = db.Column(db.String(100))
     company_name   = db.Column(db.String(200))
     company_address= db.Column(db.Text)
     project_description = db.Column(db.Text)
@@ -45,6 +47,8 @@ class Project(db.Model):
             'clientTel': getattr(self, 'client_tel', None),
             'clientEmail': getattr(self, 'client_email', None),
             'clientAttn': getattr(self, 'client_attn', None),
+            'clientAddress2': getattr(self, 'client_address2', None),
+            'clientDesignation': getattr(self, 'client_designation', None),
             'companyName': self.company_name,
             'projectDescription': getattr(self, 'project_description', None),
             'companyAddress': self.company_address,
@@ -137,6 +141,26 @@ class ProgressClaimHeader(db.Model):
     period_from  = db.Column(db.Date)
     period_to    = db.Column(db.Date)
 
+    # Setup / Commercial Terms
+    approved_quotation_ref    = db.Column(db.String(100))
+    quotation_approved_date   = db.Column(db.Date)
+    po_loa_no                 = db.Column(db.String(100))
+    start_month               = db.Column(db.String(20))   # e.g. "2025-01"
+    duration_months           = db.Column(db.Integer, default=12)
+    claim_no                  = db.Column(db.Integer, default=1)
+    claim_month               = db.Column(db.String(20))
+    claim_reference           = db.Column(db.String(100))  # auto-generated
+    retention_limit_pct       = db.Column(db.Float, default=5.0)
+    gst_registered            = db.Column(db.Boolean, default=True)
+    payment_terms_days        = db.Column(db.Integer, default=30)
+    bank_name                 = db.Column(db.String(100))
+    account_no                = db.Column(db.String(50))
+    paynow_uen                = db.Column(db.String(50))
+    signatory_name            = db.Column(db.String(100))
+    signatory_designation     = db.Column(db.String(100))
+    contract_works_json       = db.Column(db.Text)
+    variation_orders_json     = db.Column(db.Text)
+
     # Payment config
     retention_pct = db.Column(db.Float, default=5.0)
     gst_pct       = db.Column(db.Float, default=9.0)
@@ -164,10 +188,12 @@ class ProgressClaimHeader(db.Model):
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
-    claim_items = db.relationship('ProgressClaimItem', backref='header', lazy=True,
-                                  cascade='all, delete-orphan')
-    approvals   = db.relationship('ApprovalHistory', backref='claim', lazy=True,
-                                  cascade='all, delete-orphan')
+    claim_items      = db.relationship('ProgressClaimItem', backref='header', lazy=True,
+                                       cascade='all, delete-orphan')
+    approvals        = db.relationship('ApprovalHistory', backref='claim', lazy=True,
+                                       cascade='all, delete-orphan')
+    register_entries = db.relationship('ClaimRegisterEntry', backref='header', lazy=True,
+                                       cascade='all, delete-orphan')
 
     def to_dict(self, include_items=False):
         d = {
@@ -179,6 +205,26 @@ class ProgressClaimHeader(db.Model):
             'claimDate': self.claim_date.isoformat() if self.claim_date else None,
             'periodFrom': self.period_from.isoformat() if self.period_from else None,
             'periodTo': self.period_to.isoformat() if self.period_to else None,
+            # Setup fields
+            'approvedQuotationRef': self.approved_quotation_ref,
+            'quotationApprovedDate': self.quotation_approved_date.isoformat() if self.quotation_approved_date else None,
+            'poLoaNo': self.po_loa_no,
+            'startMonth': self.start_month,
+            'durationMonths': self.duration_months,
+            'claimNo': self.claim_no,
+            'claimMonth': self.claim_month,
+            'claimReference': self.claim_reference,
+            'retentionLimitPct': self.retention_limit_pct,
+            'gstRegistered': self.gst_registered,
+            'paymentTermsDays': self.payment_terms_days,
+            'bankName': self.bank_name,
+            'accountNo': self.account_no,
+            'paynowUen': self.paynow_uen,
+            'signatoryName': self.signatory_name,
+            'signatoryDesignation': self.signatory_designation,
+            'contractWorks': self.contract_works_json,
+            'variationOrders': self.variation_orders_json,
+            # Commercial
             'retentionPct': self.retention_pct,
             'gstPct': self.gst_pct,
             'originalContractSum': self.original_contract_sum,
@@ -313,6 +359,50 @@ class VariationOrder(db.Model):
 
 
 # ─────────────────────────────────────────────
+# CLAIM REGISTER ENTRY
+# ─────────────────────────────────────────────
+class ClaimRegisterEntry(db.Model):
+    __tablename__ = 'pc_register'
+
+    id              = db.Column(db.Integer, primary_key=True)
+    header_id       = db.Column(db.Integer, db.ForeignKey('pc_headers.id'), nullable=False)
+    project_id      = db.Column(db.Integer, db.ForeignKey('boq_projects.id'), nullable=False)
+    row_no          = db.Column(db.Integer, nullable=False)   # 1-24
+    month_label     = db.Column(db.String(20))                # e.g. "Jan 2025"
+    claim_ref       = db.Column(db.String(100))
+    amount_excl_gst = db.Column(db.Float, default=0)
+    gst_amount      = db.Column(db.Float, default=0)
+    total_claimed   = db.Column(db.Float, default=0)
+    amount_certified= db.Column(db.Float, default=0)
+    date_certified  = db.Column(db.Date)
+    amount_paid     = db.Column(db.Float, default=0)
+    date_paid       = db.Column(db.Date)
+    outstanding     = db.Column(db.Float, default=0)          # total_claimed - amount_paid
+    remarks         = db.Column(db.Text)
+    created_at      = db.Column(db.DateTime, default=datetime.utcnow)
+    updated_at      = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'headerId': self.header_id,
+            'projectId': self.project_id,
+            'rowNo': self.row_no,
+            'monthLabel': self.month_label,
+            'claimRef': self.claim_ref,
+            'amountExclGst': self.amount_excl_gst,
+            'gstAmount': self.gst_amount,
+            'totalClaimed': self.total_claimed,
+            'amountCertified': self.amount_certified,
+            'dateCertified': self.date_certified.isoformat() if self.date_certified else None,
+            'amountPaid': self.amount_paid,
+            'datePaid': self.date_paid.isoformat() if self.date_paid else None,
+            'outstanding': self.outstanding,
+            'remarks': self.remarks,
+        }
+
+
+# ─────────────────────────────────────────────
 # APPROVAL HISTORY
 # ─────────────────────────────────────────────
 class ApprovalHistory(db.Model):
@@ -348,7 +438,7 @@ def ensure_boq_schema(engine=None):
 
         # Create missing tables
         for model in [Project, BOQSection, BOQItem, ProgressClaimHeader,
-                      ProgressClaimItem, VariationOrder, ApprovalHistory]:
+                      ProgressClaimItem, VariationOrder, ApprovalHistory, ClaimRegisterEntry]:
             if model.__tablename__ not in tables:
                 model.__table__.create(target_engine, checkfirst=True)
                 print(f"Created table: {model.__tablename__}")
@@ -363,6 +453,8 @@ def ensure_boq_schema(engine=None):
                 ('client_tel',          'VARCHAR(50)'),
                 ('client_email',        'VARCHAR(200)'),
                 ('client_attn',         'VARCHAR(200)'),
+                ('client_address2',     'TEXT'),
+                ('client_designation',  'VARCHAR(100)'),
                 ('project_description', 'TEXT'),
             ]
             with target_engine.connect() as conn:
@@ -372,6 +464,39 @@ def ensure_boq_schema(engine=None):
                             conn.execute(text(f'ALTER TABLE boq_projects ADD COLUMN {col_name} {col_type}'))
                             conn.commit()
                             print(f"Added column boq_projects.{col_name}")
+                        except Exception as col_err:
+                            print(f"Column {col_name} may already exist: {col_err}")
+
+        # Add missing columns to pc_headers
+        if 'pc_headers' in inspector.get_table_names():
+            existing_cols = {c['name'] for c in inspector.get_columns('pc_headers')}
+            new_cols = [
+                ('approved_quotation_ref',  'VARCHAR(100)'),
+                ('quotation_approved_date', 'DATE'),
+                ('po_loa_no',               'VARCHAR(100)'),
+                ('start_month',             'VARCHAR(20)'),
+                ('duration_months',         'INT DEFAULT 12'),
+                ('claim_no',                'INT DEFAULT 1'),
+                ('claim_month',             'VARCHAR(20)'),
+                ('claim_reference',         'VARCHAR(100)'),
+                ('retention_limit_pct',     'FLOAT DEFAULT 5.0'),
+                ('gst_registered',          'TINYINT(1) DEFAULT 1'),
+                ('payment_terms_days',      'INT DEFAULT 30'),
+                ('bank_name',               'VARCHAR(100)'),
+                ('account_no',              'VARCHAR(50)'),
+                ('paynow_uen',              'VARCHAR(50)'),
+                ('signatory_name',          'VARCHAR(100)'),
+                ('signatory_designation',   'VARCHAR(100)'),
+                ('contract_works_json',     'LONGTEXT'),
+                ('variation_orders_json',   'LONGTEXT'),
+            ]
+            with target_engine.connect() as conn:
+                for col_name, col_type in new_cols:
+                    if col_name not in existing_cols:
+                        try:
+                            conn.execute(text(f'ALTER TABLE pc_headers ADD COLUMN {col_name} {col_type}'))
+                            conn.commit()
+                            print(f"Added column pc_headers.{col_name}")
                         except Exception as col_err:
                             print(f"Column {col_name} may already exist: {col_err}")
     except Exception as e:

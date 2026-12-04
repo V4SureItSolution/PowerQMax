@@ -1,7 +1,8 @@
-from app.models.attendance import Attendance, ensure_attendance_schema
+from app.models.attendance import Attendance, Holiday, ensure_attendance_schema
 from app.models.salary import Salary, ensure_salary_schema
 from app.models.billing import Bill, BillItem, Payment, ensure_billing_schema
 from app.models.discount import DiscountRange, DiscountLog  
+from app.models.current_company import Company
 from app.models.employee import Employee
 from app.models.invoice import Invoice, InvoiceItem, ensure_invoice_schema
 from app.models.delivery_order import DeliveryOrder, DeliveryOrderItem, ensure_delivery_order_schema
@@ -17,6 +18,7 @@ from app.models.expense import Expense, ExpensePartialPayment, ensure_expense_sc
 
 __all__ = [
     'Attendance',
+    'Holiday',
     'ensure_attendance_schema',
     'Salary',
     'ensure_salary_schema',
@@ -26,6 +28,7 @@ __all__ = [
     'ensure_billing_schema',
     'DiscountRange',  
     'DiscountLog',    
+    'Company',
     'Employee',
     'Invoice',
     'InvoiceItem',

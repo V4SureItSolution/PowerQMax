@@ -1,0 +1,290 @@
+import React, { useState, useEffect } from "react";
+import axios from "axios";
+import { API, T, Alert, today } from "./boqUtils";
+import { FaSave, FaPlus, FaFilePdf } from "react-icons/fa";
+
+const FIELD = ({ label, children }) => (
+  <div>
+    <label style={T.label}>{label}</label>
+    {children}
+  </div>
+);
+
+const ClaimSetup = ({ project, onProjectUpdated, onClaimChanged, onExportPDF, exporting }) => {
+  const [claims, setClaims]     = useState([]);
+  const [selId, setSelId]       = useState(null);
+  const [form, setForm]         = useState(null);
+  const [projForm, setProjForm] = useState({
+    projectName:       project.projectName || "",
+    clientName:        project.clientName || "",
+    clientAddress:     project.clientAddress || "",
+    clientAddress2:    project.clientAddress2 || "",
+    clientTel:         project.clientTel || "",
+    clientEmail:       project.clientEmail || "",
+    clientAttn:        project.clientAttn || "",
+    clientDesignation: project.clientDesignation || "",
+  });
+  const [saving, setSaving]     = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [err, setErr]           = useState("");
+  const [ok, setOk]             = useState("");
+
+  useEffect(() => {
+    setProjForm({
+      projectName:       project.projectName || "",
+      clientName:        project.clientName || "",
+      clientAddress:     project.clientAddress || "",
+      clientAddress2:    project.clientAddress2 || "",
+      clientTel:         project.clientTel || "",
+      clientEmail:       project.clientEmail || "",
+      clientAttn:        project.clientAttn || "",
+      clientDesignation: project.clientDesignation || "",
+    });
+  }, [project]);
+
+  useEffect(() => { loadClaims(); }, [project.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const loadClaims = async () => {
+    try {
+      const r = await axios.get(`${API}/api/boq/projects/${project.id}/claims`);
+      const list = r.data || [];
+      setClaims(list);
+      if (list.length > 0 && !selId) {
+        selectClaim(list[0].id);
+      } else if (list.length === 0) {
+        onClaimChanged?.(null);
+      }
+    } catch { setErr("Failed to load claims"); }
+  };
+
+  const selectClaim = async (id) => {
+    try {
+      const r = await axios.get(`${API}/api/boq/claims/${id}`);
+      setSelId(id);
+      setForm(r.data);
+      onClaimChanged?.(r.data);
+    } catch { setErr("Failed to load claim"); }
+  };
+
+  const notify = (msg, isErr = false) => {
+    if (isErr) { setErr(msg); setTimeout(() => setErr(""), 4000); }
+    else { setOk(msg); setTimeout(() => setOk(""), 3000); }
+  };
+
+  const set = (key, val) => setForm(p => {
+    const next = { ...p, [key]: val };
+    if (key === "claimNo" || key === "approvedQuotationRef") {
+      const no = key === "claimNo" ? val : next.claimNo;
+      const ref = next.approvedQuotationRef || project.projectNumber;
+      next.claimReference = `PC-${ref}-${String(no || 1).padStart(2, "0")}`;
+    }
+    return next;
+  });
+
+  const setP = (key, val) => setProjForm(p => ({ ...p, [key]: val }));
+
+  const save = async () => {
+    if (!form) return;
+    setSaving(true);
+    try {
+      const [projRes, claimRes] = await Promise.all([
+        axios.put(`${API}/api/boq/projects/${project.id}`, projForm),
+        axios.put(`${API}/api/boq/claims/${form.id}`, form),
+      ]);
+      if (projRes.data?.project) onProjectUpdated?.(projRes.data.project);
+      if (claimRes.data?.claim) {
+        setForm(claimRes.data.claim);
+        onClaimChanged?.(claimRes.data.claim);
+      }
+      notify("Setup saved");
+      loadClaims();
+    } catch (ex) { notify(ex.response?.data?.error || "Save failed", true); }
+    finally { setSaving(false); }
+  };
+
+  const createNew = async () => {
+    setCreating(true);
+    try {
+      const claimNo = claims.length + 1;
+      const ref = `PC-${project.projectNumber}-${String(claimNo).padStart(2, "0")}`;
+      const r = await axios.post(`${API}/api/boq/projects/${project.id}/claims`, {
+        claimDate: today(),
+        claimNo,
+        claimReference: ref,
+        retentionPct: 0,
+        retentionLimitPct: 0,
+        gstRegistered: false,
+        gstPct: 9,
+        durationMonths: 24,
+        paymentTermsDays: 30,
+      });
+      await loadClaims();
+      selectClaim(r.data.claim.id);
+      notify("New claim created");
+    } catch (ex) { notify(ex.response?.data?.error || "Create failed", true); }
+    finally { setCreating(false); }
+  };
+
+  const inp = (key, type = "text") => (
+    <input type={type} style={T.input} value={form?.[key] ?? ""}
+      onChange={e => set(key, e.target.value)} />
+  );
+
+  const pinp = (key, type = "text") => (
+    <input type={type} style={T.input} value={projForm?.[key] ?? ""}
+      onChange={e => setP(key, e.target.value)} />
+  );
+
+  const sel = (key, options, parser = (v) => v) => (
+    <select style={{ ...T.input }} value={String(form?.[key] ?? "")} onChange={e => set(key, parser(e.target.value))}>
+      {options.map(o => <option key={String(o.value)} value={String(o.value)}>{o.label}</option>)}
+    </select>
+  );
+
+  const G = ({ children, cols = 3 }) => (
+    <div style={{ display: "grid", gridTemplateColumns: `repeat(${cols}, 1fr)`, gap: 14 }}>
+      {children}
+    </div>
+  );
+
+  const Section = ({ title, children }) => (
+    <div style={{ marginBottom: 18 }}>
+      <div style={{ background: "#002060", color: "#fff", padding: "6px 14px", borderRadius: "6px 6px 0 0", fontSize: 12, fontWeight: 700, letterSpacing: 0.5 }}>
+        {title}
+      </div>
+      <div style={{ ...T.card, borderRadius: "0 0 8px 8px", padding: 16, borderTop: "none" }}>
+        {children}
+      </div>
+    </div>
+  );
+
+  return (
+    <div>
+      {/* Toolbar */}
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16, flexWrap: "wrap", gap: 8 }}>
+        <div>
+          <div style={{ fontSize: 16, fontWeight: 700, color: "#fff" }}>Page 1 of 5 — Setup</div>
+          <div style={{ fontSize: 12, color: "#94a3b8" }}>{projForm.projectName || project.projectName}</div>
+        </div>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <button style={T.btn("#2563eb")} onClick={createNew} disabled={creating}>
+            <FaPlus /> {creating ? "Creating..." : "New Claim"}
+          </button>
+          {form && (
+            <>
+              <button style={T.btn("#10b981")} onClick={save} disabled={saving}>
+                <FaSave /> {saving ? "Saving..." : "Save Setup"}
+              </button>
+              <button style={T.btn("#dc2626")} onClick={() => onExportPDF?.(form)} disabled={exporting}>
+                <FaFilePdf /> {exporting ? "Generating..." : "Export 5-Page PDF"}
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* Claim selector */}
+      {claims.length > 0 && (
+        <div style={{ marginBottom: 16, display: "flex", gap: 8, flexWrap: "wrap" }}>
+          {claims.map(c => (
+            <button key={c.id} style={T.tab(selId === c.id)} onClick={() => selectClaim(c.id)}>
+              {c.claimReference || c.claimNumber}
+            </button>
+          ))}
+        </div>
+      )}
+
+      <Alert msg={err} type="error" />
+      <Alert msg={ok}  type="success" />
+
+      {!form ? (
+        <div style={{ ...T.card, padding: 40, textAlign: "center", color: "#94a3b8" }}>
+          No claims yet. Click "New Claim" to create the first progress claim.
+        </div>
+      ) : (
+        <>
+          {/* Company banner */}
+          <div style={{ background: "#002060", color: "#fff", textAlign: "center", padding: "12px 16px", borderRadius: 6, marginBottom: 16 }}>
+            <div style={{ fontSize: 15, fontWeight: 800 }}>POWERQ MAX ENGINEERING PTE LTD</div>
+            <div style={{ fontSize: 11, color: "#cbd5e1", marginTop: 2 }}>
+              10 Jalan Besar, #15-02, Sim Lim Tower, Singapore 208787
+            </div>
+            <div style={{ fontSize: 10, color: "#b0c8f0", marginTop: 2 }}>
+              Tel: +65 9860 4001 &nbsp;|&nbsp; Email: powerqmaxengineering@gmail.com
+            </div>
+            <div style={{ fontSize: 10, color: "#b0c8f0", marginTop: 1 }}>
+              UEN: 202649167W &nbsp;|&nbsp; BCA Registered Contractor
+            </div>
+            <div style={{ fontSize: 13, fontWeight: 700, marginTop: 8, letterSpacing: 1 }}>PROGRESS CLAIM — PROJECT SETUP</div>
+          </div>
+
+          {/* CLIENT / MAIN CONTRACTOR */}
+          <Section title="CLIENT / MAIN CONTRACTOR">
+            <G cols={2}>
+              <FIELD label="Company name">{pinp("clientName")}</FIELD>
+              <FIELD label="Address line 1">{pinp("clientAddress")}</FIELD>
+              <FIELD label="Address line 2">{pinp("clientAddress2")}</FIELD>
+              <FIELD label="Tel">{pinp("clientTel")}</FIELD>
+              <FIELD label="Email">{pinp("clientEmail", "email")}</FIELD>
+              <FIELD label="Attention (name)">{pinp("clientAttn")}</FIELD>
+              <FIELD label="Designation">{pinp("clientDesignation")}</FIELD>
+            </G>
+          </Section>
+
+          {/* PROJECT & APPROVED QUOTATION */}
+          <Section title="PROJECT & APPROVED QUOTATION">
+            <G cols={3}>
+              <FIELD label="Project title">{pinp("projectName")}</FIELD>
+              <FIELD label="Approved quotation ref.">{inp("approvedQuotationRef")}</FIELD>
+              <FIELD label="Quotation approved date">{inp("quotationApprovedDate", "date")}</FIELD>
+              <FIELD label="Client PO / LOA no.">{inp("poLoaNo")}</FIELD>
+              <FIELD label="Project start month">{inp("startMonth", "month")}</FIELD>
+              <FIELD label="Project duration (months, 12 or 24)">
+                {sel("durationMonths", [
+                  { value: 12, label: "12" },
+                  { value: 24, label: "24" },
+                ], (v) => parseInt(v, 10))}
+              </FIELD>
+            </G>
+          </Section>
+
+          {/* THIS CLAIM */}
+          <Section title="THIS CLAIM">
+            <G cols={4}>
+              <FIELD label="Claim no.">{inp("claimNo", "number")}</FIELD>
+              <FIELD label="Claim month">{inp("claimMonth", "month")}</FIELD>
+              <FIELD label="Claim date">{inp("claimDate", "date")}</FIELD>
+              <FIELD label="Claim reference (automatic)">
+                <input style={{ ...T.input, background: "#0f172a", color: "#38bdf8", fontWeight: 700 }}
+                  value={form.claimReference || ""} readOnly />
+              </FIELD>
+            </G>
+          </Section>
+
+          {/* COMMERCIAL TERMS */}
+          <Section title="COMMERCIAL TERMS">
+            <G cols={3}>
+              <FIELD label="Retention (% of work done)">{inp("retentionPct", "number")}</FIELD>
+              <FIELD label="Retention limit (% of contract sum)">{inp("retentionLimitPct", "number")}</FIELD>
+              <FIELD label="GST registered? (Yes / No)">
+                {sel("gstRegistered", [
+                  { value: true, label: "Yes" },
+                  { value: false, label: "No" },
+                ], (v) => v === "true")}
+              </FIELD>
+              <FIELD label="GST rate (%)">{inp("gstPct", "number")}</FIELD>
+              <FIELD label="Payment terms (days)">{inp("paymentTermsDays", "number")}</FIELD>
+              <FIELD label="Bank">{inp("bankName")}</FIELD>
+              <FIELD label="Account no.">{inp("accountNo")}</FIELD>
+              <FIELD label="PayNow (UEN)">{inp("paynowUen")}</FIELD>
+              <FIELD label="Signatory name">{inp("signatoryName")}</FIELD>
+              <FIELD label="Signatory designation">{inp("signatoryDesignation")}</FIELD>
+            </G>
+          </Section>
+        </>
+      )}
+    </div>
+  );
+};
+
+export default ClaimSetup;

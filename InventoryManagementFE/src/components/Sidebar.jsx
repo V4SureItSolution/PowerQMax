@@ -1,5 +1,5 @@
-import React from "react";
-import { NavLink } from "react-router-dom";
+import React, { useState } from "react";
+import { NavLink, useLocation } from "react-router-dom";
 import {
   FaTachometerAlt,
   FaBoxOpen,
@@ -37,10 +37,16 @@ import {
   FaChartLine,
   FaBell,
   FaMoneyCheckAlt,
+  FaStar,
+  FaUserTie,
+  FaChevronDown,
+  FaChevronRight,
 } from "react-icons/fa";
 
 const Sidebar = ({ isOpen }) => {
   const HEADER_HEIGHT = "65px";
+  const location = useLocation();
+  const [hrmsOpen, setHrmsOpen] = useState(true);
 
   // Get user and permissions from localStorage
   const user = JSON.parse(localStorage.getItem("user") || "{}");
@@ -261,6 +267,13 @@ const Sidebar = ({ isOpen }) => {
                 </NavLink>
               )}
 
+              {hasPermission("progress_claim") && (
+                <NavLink to="/progress-claim" style={getLinkStyle}>
+                  <FaChartLine style={styles.icon} />
+                  <span style={styles.text}>Progress Claims</span>
+                </NavLink>
+              )}
+
               {hasPermission("quotation_approval") && (
                 <NavLink to="/quotation-approval" style={getLinkStyle}>
                   <FaCheckCircle style={styles.icon} />
@@ -269,9 +282,9 @@ const Sidebar = ({ isOpen }) => {
               )}
 
               {hasPermission("progress_claim") && (
-                <NavLink to="/progress-claim" style={getLinkStyle}>
-                  <FaChartLine style={styles.icon} />
-                  <span style={styles.text}>Progress Claims</span>
+                <NavLink to="/purchase-bills" style={getLinkStyle}>
+                  <FaReceipt style={styles.icon} />
+                  <span style={styles.text}>Purchase Bills</span>
                 </NavLink>
               )}
 
@@ -295,13 +308,18 @@ const Sidebar = ({ isOpen }) => {
                   <span style={styles.text}>Invoices</span>
                 </NavLink>
               )}
+
+              <NavLink to="/gst-return" style={getLinkStyle}>
+                <FaFileInvoice style={styles.icon} />
+                <span style={styles.text}>GST Submission</span>
+              </NavLink>
             </>
           )}
 
-          {/* Supplier & HR Section */}
-          {isSectionVisible(["add_supplier", "supplier_list", "payment_tracking", "employee", "user_type", "attendance", "salary"]) && (
+          {/* Suppliers Section */}
+          {isSectionVisible(["add_supplier", "supplier_list", "payment_tracking", "user_type"]) && (
             <>
-              <div style={styles.sectionTitle}>Suppliers & HR</div>
+              <div style={styles.sectionTitle}>Suppliers</div>
               {hasPermission("add_supplier") && (
                 <NavLink to="/supplier" style={getLinkStyle}>
                   <FaPlusCircle style={styles.icon} />
@@ -323,32 +341,119 @@ const Sidebar = ({ isOpen }) => {
                 </NavLink>
               )}
 
-              {hasPermission("employee") && (
-                <NavLink to="/employee" style={getLinkStyle}>
-                  <FaUserPlus style={styles.icon} />
-                  <span style={styles.text}>Employee</span>
-                </NavLink>
-              )}
-
               {hasPermission("user_type") && (
                 <NavLink to="/usertype" style={getLinkStyle}>
                   <FaUserTag style={styles.icon} />
                   <span style={styles.text}>User Type</span>
                 </NavLink>
               )}
+            </>
+          )}
 
-              {hasPermission("attendance") && (
-                <NavLink to="/attendance" style={getLinkStyle}>
-                  <FaCalendarCheck style={styles.icon} />
-                  <span style={styles.text}>Attendance</span>
+          {/* HRMS Module */}
+          {isSectionVisible(["employee", "attendance", "salary", "expense_claim", "staff_appraisal"]) && (
+            <>
+              <div style={styles.sectionTitle}>HRMS</div>
+              <div
+                onClick={() => setHrmsOpen((prev) => !prev)}
+                style={{
+                  ...styles.link,
+                  ...(location.pathname === "/hrms" ? styles.activeLink : {}),
+                  cursor: "pointer",
+                  justifyContent: isOpen ? "space-between" : "center",
+                }}
+              >
+                <NavLink
+                  to="/hrms"
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "12px",
+                    color: "inherit",
+                    textDecoration: "none",
+                    flex: 1,
+                  }}
+                >
+                  <FaUserTie style={styles.icon} />
+                  <span style={styles.text}>HRMS</span>
                 </NavLink>
-              )}
+                {isOpen && (
+                  hrmsOpen ? <FaChevronDown style={{ fontSize: "12px" }} /> : <FaChevronRight style={{ fontSize: "12px" }} />
+                )}
+              </div>
 
-              {hasPermission("salary") && (
-                <NavLink to="/salary" style={getLinkStyle}>
-                  <FaMoneyCheckAlt style={styles.icon} />
-                  <span style={styles.text}>Salary</span>
-                </NavLink>
+              {hrmsOpen && isOpen && (
+                <div style={{ display: "flex", flexDirection: "column", gap: "2px", paddingLeft: "16px" }}>
+                  {hasPermission("employee") && (
+                    <NavLink
+                      to="/hrms?tab=employee"
+                      style={() =>
+                        location.pathname === "/hrms" && (!location.search || location.search === "?tab=employee")
+                          ? { ...styles.link, ...styles.activeLink, minHeight: "34px", fontSize: "13px" }
+                          : { ...styles.link, minHeight: "34px", fontSize: "13px" }
+                      }
+                    >
+                      <FaUserPlus style={{ ...styles.icon, fontSize: "14px" }} />
+                      <span style={styles.text}>Employee Details</span>
+                    </NavLink>
+                  )}
+
+                  {hasPermission("attendance") && (
+                    <NavLink
+                      to="/hrms?tab=attendance"
+                      style={() =>
+                        location.pathname === "/hrms" && location.search === "?tab=attendance"
+                          ? { ...styles.link, ...styles.activeLink, minHeight: "34px", fontSize: "13px" }
+                          : { ...styles.link, minHeight: "34px", fontSize: "13px" }
+                      }
+                    >
+                      <FaCalendarCheck style={{ ...styles.icon, fontSize: "14px" }} />
+                      <span style={styles.text}>Attendance</span>
+                    </NavLink>
+                  )}
+
+                  {hasPermission("salary") && (
+                    <NavLink
+                      to="/hrms?tab=salary"
+                      style={() =>
+                        location.pathname === "/hrms" && location.search === "?tab=salary"
+                          ? { ...styles.link, ...styles.activeLink, minHeight: "34px", fontSize: "13px" }
+                          : { ...styles.link, minHeight: "34px", fontSize: "13px" }
+                      }
+                    >
+                      <FaMoneyCheckAlt style={{ ...styles.icon, fontSize: "14px" }} />
+                      <span style={styles.text}>Salary</span>
+                    </NavLink>
+                  )}
+
+                  {hasPermission("expense_claim") && (
+                    <NavLink
+                      to="/hrms?tab=claim"
+                      style={() =>
+                        location.pathname === "/hrms" && location.search === "?tab=claim"
+                          ? { ...styles.link, ...styles.activeLink, minHeight: "34px", fontSize: "13px" }
+                          : { ...styles.link, minHeight: "34px", fontSize: "13px" }
+                      }
+                    >
+                      <FaFileAlt style={{ ...styles.icon, fontSize: "14px" }} />
+                      <span style={styles.text}>Staff Claim</span>
+                    </NavLink>
+                  )}
+
+                  {hasPermission("staff_appraisal") && (
+                    <NavLink
+                      to="/hrms?tab=appraisal"
+                      style={() =>
+                        location.pathname === "/hrms" && location.search === "?tab=appraisal"
+                          ? { ...styles.link, ...styles.activeLink, minHeight: "34px", fontSize: "13px" }
+                          : { ...styles.link, minHeight: "34px", fontSize: "13px" }
+                      }
+                    >
+                      <FaStar style={{ ...styles.icon, fontSize: "14px" }} />
+                      <span style={styles.text}>Appraisal</span>
+                    </NavLink>
+                  )}
+                </div>
               )}
             </>
           )}

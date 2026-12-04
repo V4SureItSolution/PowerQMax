@@ -47,15 +47,15 @@ const Dashboard = () => {
         `${API_BASE_URL}/api/billing/statistics`
       );
 
-      // 2. Fetch recent sales bills
+      // 2. Fetch recent invoices
       let recentBills = [];
       try {
-        const billsResponse = await axios.get(
-          `${API_BASE_URL}/api/billing/bills?page=1&per_page=6`
+        const invoicesResponse = await axios.get(
+          `${API_BASE_URL}/api/invoice?page=1&per_page=6`
         );
-        recentBills = billsResponse.data?.bills || [];
+        recentBills = invoicesResponse.data?.invoices || invoicesResponse.data || [];
       } catch (e) {
-        console.warn("Could not fetch recent bills:", e);
+        console.warn("Could not fetch recent invoices:", e);
       }
 
       const billingStats = billingStatsResponse.data || {};
@@ -443,24 +443,24 @@ const Dashboard = () => {
 
       {/* Main Content Grid: Recent Sales & Payment Methods Breakdown */}
       <div style={styles.grid2}>
-        {/* Recent Sales Transactions */}
+        {/* Recent Invoices */}
         <div style={styles.tableContainer}>
           <div style={styles.tableHeader}>
             <h3 style={styles.tableTitle}>
               <FaReceipt color="#3b82f6" />
-              Recent Sales & Service Bills
+              Recent Invoices
             </h3>
             <span
               style={styles.viewAllLink}
-              onClick={() => navigate("/serviceBillView")}
+              onClick={() => navigate("/invoice")}
             >
-              View All Bills <FaArrowRight size={12} />
+              View All Invoices <FaArrowRight size={12} />
             </span>
           </div>
           <table style={styles.table}>
             <thead>
               <tr>
-                <th style={styles.th}>Bill #</th>
+                <th style={styles.th}>Invoice #</th>
                 <th style={styles.th}>Customer</th>
                 <th style={styles.th}>Date</th>
                 <th style={styles.th}>Payment</th>
@@ -470,8 +470,8 @@ const Dashboard = () => {
             </thead>
             <tbody>
               {stats.recentBills.length > 0 ? (
-                stats.recentBills.map((bill) => {
-                  const status = (bill.paymentStatus || "pending").toLowerCase();
+                stats.recentBills.map((inv) => {
+                  const status = (inv.paymentStatus || inv.payment_status || inv.status || "pending").toLowerCase();
                   const badgeStyle =
                     status === "paid"
                       ? styles.paidBadge
@@ -480,40 +480,40 @@ const Dashboard = () => {
                       : styles.pendingBadge;
 
                   return (
-                    <tr key={bill.id}>
+                    <tr key={inv.id}>
                       <td style={styles.td}>
                         <span style={{ fontWeight: "600", color: "#38bdf8" }}>
-                          {bill.billNumber}
+                          {inv.invoiceNumber || inv.invoice_number}
                         </span>
                       </td>
                       <td style={styles.td}>
                         <div style={{ fontWeight: "500" }}>
-                          {bill.customerName || "Walk-in Customer"}
+                          {inv.customerName || inv.customer_name || "Walk-in Customer"}
                         </div>
-                        {bill.customerPhone && (
+                        {(inv.customerPhone || inv.customer_phone) && (
                           <div style={{ fontSize: "11px", color: "#94a3b8" }}>
-                            {bill.customerPhone}
+                            {inv.customerPhone || inv.customer_phone}
                           </div>
                         )}
                       </td>
                       <td style={styles.td}>
                         <span style={{ color: "#94a3b8", fontSize: "13px" }}>
-                          {formatDate(bill.createdAt)}
+                          {formatDate(inv.invoiceDate || inv.invoice_date || inv.createdAt || inv.created_at)}
                         </span>
                       </td>
                       <td style={styles.td}>
                         <span style={{ textTransform: "capitalize", color: "#cbd5e1" }}>
-                          {bill.paymentMethod || "Cash"}
+                          {inv.paymentMethod || inv.payment_method || "Cash"}
                         </span>
                       </td>
                       <td style={styles.td}>
                         <span style={{ ...styles.statusBadge, ...badgeStyle }}>
-                          {bill.paymentStatus || "Pending"}
+                          {inv.paymentStatus || inv.payment_status || inv.status || "Pending"}
                         </span>
                       </td>
                       <td style={{ ...styles.td, textAlign: "right" }}>
                         <span style={{ fontWeight: "700", color: "#ffffff" }}>
-                          {formatCurrency(bill.total)}
+                          {formatCurrency(inv.total)}
                         </span>
                       </td>
                     </tr>
@@ -529,9 +529,9 @@ const Dashboard = () => {
                       size={32}
                       style={{ opacity: 0.4, marginBottom: "12px", color: "#64748b" }}
                     />
-                    <div style={{ color: "#94a3b8" }}>No recent sales bills found</div>
+                    <div style={{ color: "#94a3b8" }}>No recent invoices found</div>
                     <div style={{ fontSize: "12px", color: "#64748b", marginTop: "4px" }}>
-                      Create a new service bill to record sales
+                      Create a new invoice to record sales
                     </div>
                   </td>
                 </tr>
@@ -554,7 +554,6 @@ const Dashboard = () => {
               { key: "cash", label: "Cash", color: "#10b981" },
               { key: "paynow", label: "PayNow", color: "#8b5cf6" },
               { key: "bank_transfer", label: "Bank Transfer", color: "#06b6d4" },
-              { key: "card", label: "Card", color: "#3b82f6" },
             ];
             const dataMap = {};
             stats.paymentMethods.forEach((m) => {

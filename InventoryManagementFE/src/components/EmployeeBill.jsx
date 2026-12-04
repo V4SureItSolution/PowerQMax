@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   Box,
   Container,
@@ -450,7 +450,6 @@ const RecentBills = () => {
                 >
                   <MenuItem value="all">All Methods</MenuItem>
                   <MenuItem value="cash">Cash</MenuItem>
-                  <MenuItem value="card">Card</MenuItem>
                   <MenuItem value="upi">UPI</MenuItem>
                   <MenuItem value="cheque">Cheque</MenuItem>
                 </Select>

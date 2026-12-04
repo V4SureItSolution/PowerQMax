@@ -1948,7 +1948,6 @@ const InvoicePage = () => {
                       <option value="cash">Cash</option>
                       <option value="paynow">PayNow</option>
                       <option value="bank_transfer">Bank Transfer</option>
-                      <option value="card">Card</option>
                       <option value="cheque">Cheque</option>
                       <option value="online">Online</option>
                     </select>
@@ -2509,7 +2508,6 @@ const InvoicePage = () => {
                             <option value="cash">Cash</option>
                             <option value="paynow">PayNow</option>
                             <option value="bank_transfer">Bank Transfer</option>
-                            <option value="card">Card</option>
                             <option value="cheque">Cheque</option>
                             <option value="online">Online</option>
                           </select>

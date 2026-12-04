@@ -12,25 +12,48 @@ import {
   FaEdit,
   FaTimes,
   FaSpinner,
+  FaCalendarPlus,
+  FaTrash,
+  FaCalendarAlt,
 } from "react-icons/fa";
 
 const API_BASE_URL = process.env.REACT_APP_API_URL || "http://localhost:5000";
 
+const getSgDateString = (d = new Date()) =>
+  new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Singapore" }).format(d);
+
+const getSgClockString = (d = new Date()) =>
+  new Intl.DateTimeFormat("en-SG", {
+    timeZone: "Asia/Singapore",
+    weekday: "short",
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: true,
+  }).format(d);
+
 const Attendance = () => {
   const [loading, setLoading] = useState(true);
+  const [sgClock, setSgClock] = useState(getSgClockString());
   const [rosterData, setRosterData] = useState({
-    date: new Date().toISOString().split("T")[0],
+    date: getSgDateString(),
     office_hours: "08:00 AM - 05:00 PM",
+    is_sunday: false,
+    is_holiday: false,
+    holiday_type: null,
+    holiday_name: null,
     total_employees: 0,
     present_count: 0,
     absent_count: 0,
     leave_count: 0,
+    holiday_count: 0,
     roster: [],
   });
 
-  const [selectedDate, setSelectedDate] = useState(
-    new Date().toISOString().split("T")[0]
-  );
+  const [selectedDate, setSelectedDate] = useState(getSgDateString());
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
 
@@ -42,6 +65,17 @@ const Attendance = () => {
   const [modalOvertime, setModalOvertime] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [toast, setToast] = useState(null);
+
+  // Government Holiday Management Modal State
+  const [showHolidayModal, setShowHolidayModal] = useState(false);
+  const [holidays, setHolidays] = useState([]);
+  const [holidayDate, setHolidayDate] = useState(getSgDateString());
+  const [holidayName, setHolidayName] = useState("");
+  const [holidaySubmitting, setHolidaySubmitting] = useState(false);
+
+  // Singapore Holiday & Sunday Calendar Modal State
+  const [showCalendarModal, setShowCalendarModal] = useState(false);
+  const [calendarMonth, setCalendarMonth] = useState(getSgDateString().slice(0, 7));
 
   const token = localStorage.getItem("token");
   const api = axios.create({
@@ -58,8 +92,66 @@ const Attendance = () => {
   };
 
   useEffect(() => {
+    const timer = setInterval(() => setSgClock(getSgClockString()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
     fetchDailyRoster(selectedDate);
   }, [selectedDate]);
+
+  useEffect(() => {
+    fetchHolidays();
+  }, []);
+
+  const fetchHolidays = async () => {
+    try {
+      const res = await api.get("/api/attendance/holidays");
+      if (res.data?.success) {
+        setHolidays(res.data.holidays || []);
+      }
+    } catch (err) {
+      console.error("Error fetching holidays:", err);
+    }
+  };
+
+  const handleAddHoliday = async (e) => {
+    e.preventDefault();
+    if (!holidayDate || !holidayName.trim()) {
+      showNotification("Please enter both holiday date and name", true);
+      return;
+    }
+    setHolidaySubmitting(true);
+    try {
+      const res = await api.post("/api/attendance/holidays", {
+        date: holidayDate,
+        name: holidayName.trim(),
+      });
+      if (res.data?.success) {
+        showNotification(res.data.message || "Government holiday added");
+        setHolidayName("");
+        fetchHolidays();
+        fetchDailyRoster(selectedDate);
+      }
+    } catch (err) {
+      showNotification(err.response?.data?.error || "Failed to add holiday", true);
+    } finally {
+      setHolidaySubmitting(false);
+    }
+  };
+
+  const handleDeleteHoliday = async (id) => {
+    try {
+      const res = await api.delete(`/api/attendance/holidays/${id}`);
+      if (res.data?.success) {
+        showNotification("Government holiday removed");
+        fetchHolidays();
+        fetchDailyRoster(selectedDate);
+      }
+    } catch (err) {
+      showNotification(err.response?.data?.error || "Failed to delete holiday", true);
+    }
+  };
 
   const fetchDailyRoster = async (date) => {
     setLoading(true);
@@ -70,24 +162,31 @@ const Attendance = () => {
       }
     } catch (err) {
       console.error("Error fetching daily roster:", err);
-      showNotification("Failed to load attendance roster", true);
+      showNotification(
+        err.response?.data?.error || "Failed to load attendance roster",
+        true
+      );
     } finally {
       setLoading(false);
     }
   };
 
   const handleDateChange = (days) => {
-    const current = new Date(selectedDate);
+    const current = new Date(`${selectedDate}T00:00:00+08:00`);
     current.setDate(current.getDate() + days);
-    setSelectedDate(current.toISOString().split("T")[0]);
+    setSelectedDate(getSgDateString(current));
   };
 
   const handleSetToday = () => {
-    setSelectedDate(new Date().toISOString().split("T")[0]);
+    setSelectedDate(getSgDateString());
   };
 
   // Open modal to mark absent, leave, or log daily overtime
   const handleOpenMarkModal = (emp, defaultStatus = "absent") => {
+    if (rosterData.is_holiday) {
+      showNotification(`No work allowed on ${rosterData.holiday_name}`, true);
+      return;
+    }
     setModalEmployee(emp);
     setModalStatus(defaultStatus);
     setModalNotes(emp.notes || "");
@@ -159,7 +258,7 @@ const Attendance = () => {
     if (statusFilter === "Present") return emp.status === "present";
     if (statusFilter === "Absent") return emp.status === "absent";
     if (statusFilter === "Leave")
-      return emp.status === "leave" || emp.status === "half-day";
+      return emp.status === "leave" || emp.status === "half-day" || emp.status === "holiday";
 
     return true;
   });
@@ -169,9 +268,10 @@ const Attendance = () => {
     0
   );
 
-  const formattedDisplayDate = new Date(selectedDate).toLocaleDateString(
+  const formattedDisplayDate = new Date(`${selectedDate}T00:00:00+08:00`).toLocaleDateString(
     "en-SG",
     {
+      timeZone: "Asia/Singapore",
       weekday: "long",
       year: "numeric",
       month: "long",
@@ -179,8 +279,7 @@ const Attendance = () => {
     }
   );
 
-  const isToday =
-    selectedDate === new Date().toISOString().split("T")[0];
+  const isToday = selectedDate === getSgDateString();
 
   const styles = {
     container: {
@@ -501,26 +600,70 @@ const Attendance = () => {
             <FaCalendarCheck color="#3b82f6" />
             Staff Attendance
           </h2>
-          <p style={styles.subtitle}>{formattedDisplayDate}</p>
+          <p style={styles.subtitle}>{formattedDisplayDate} · SG Time: {sgClock}</p>
         </div>
 
         <div style={{ display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
-          {rosterData.is_sunday ? (
+          {rosterData.is_holiday ? (
             <div
               style={{
                 ...styles.officeBadge,
-                backgroundColor: "rgba(245, 158, 11, 0.15)",
-                color: "#fbbf24",
-                border: "1px solid rgba(245, 158, 11, 0.4)",
+                backgroundColor:
+                  rosterData.holiday_type === "government_holiday"
+                    ? "rgba(168, 85, 247, 0.18)"
+                    : "rgba(245, 158, 11, 0.15)",
+                color:
+                  rosterData.holiday_type === "government_holiday"
+                    ? "#c084fc"
+                    : "#fbbf24",
+                border:
+                  rosterData.holiday_type === "government_holiday"
+                    ? "1px solid rgba(168, 85, 247, 0.4)"
+                    : "1px solid rgba(245, 158, 11, 0.4)",
               }}
             >
-              ⚡ Sunday (2.0x Pay Multiplier)
+              🏖️ {rosterData.holiday_name} (No Work)
             </div>
           ) : (
             <div style={styles.officeBadge}>
               <FaClock /> Office Time: 8:00 AM – 5:00 PM (1.5x OT)
             </div>
           )}
+
+          <button
+            onClick={() => {
+              setCalendarMonth(selectedDate.slice(0, 7));
+              setShowCalendarModal(true);
+            }}
+            style={{
+              ...styles.actionBtn,
+              backgroundColor: "rgba(59, 130, 246, 0.18)",
+              color: "#60a5fa",
+              border: "1px solid rgba(59, 130, 246, 0.4)",
+              padding: "8px 14px",
+              borderRadius: "8px",
+              fontSize: "13px",
+              fontWeight: "600",
+            }}
+          >
+            <FaCalendarAlt /> Holiday Calendar
+          </button>
+
+          <button
+            onClick={() => setShowHolidayModal(true)}
+            style={{
+              ...styles.actionBtn,
+              backgroundColor: "rgba(168, 85, 247, 0.18)",
+              color: "#c084fc",
+              border: "1px solid rgba(168, 85, 247, 0.4)",
+              padding: "8px 14px",
+              borderRadius: "8px",
+              fontSize: "13px",
+              fontWeight: "600",
+            }}
+          >
+            <FaCalendarPlus /> Govt Holidays ({holidays.length})
+          </button>
 
           {/* Date Selector Toolbar */}
           <div style={styles.dateToolbar}>
@@ -555,6 +698,63 @@ const Attendance = () => {
           </div>
         </div>
       </div>
+
+      {/* Holiday / Sunday Leave Banner */}
+      {rosterData.is_holiday && (
+        <div
+          style={{
+            marginBottom: "20px",
+            padding: "14px 18px",
+            borderRadius: "12px",
+            backgroundColor:
+              rosterData.holiday_type === "government_holiday"
+                ? "rgba(168, 85, 247, 0.12)"
+                : "rgba(245, 158, 11, 0.12)",
+            border:
+              rosterData.holiday_type === "government_holiday"
+                ? "1px solid rgba(168, 85, 247, 0.35)"
+                : "1px solid rgba(245, 158, 11, 0.35)",
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            flexWrap: "wrap",
+            gap: "12px",
+          }}
+        >
+          <div>
+            <div
+              style={{
+                fontSize: "15px",
+                fontWeight: "700",
+                color:
+                  rosterData.holiday_type === "government_holiday"
+                    ? "#d8b4fe"
+                    : "#fde68a",
+              }}
+            >
+              {rosterData.holiday_type === "government_holiday"
+                ? `Government Holiday: ${rosterData.holiday_name}`
+                : "Sunday Leave (Weekly Off)"}
+            </div>
+            <div style={{ fontSize: "13px", color: "#cbd5e1", marginTop: "3px" }}>
+              Non-working day in Singapore Time. No work, attendance marking, or overtime is recorded on this date, and nothing is deducted or added in Salary.
+            </div>
+          </div>
+          <span
+            style={{
+              padding: "5px 12px",
+              borderRadius: "20px",
+              fontSize: "12px",
+              fontWeight: "700",
+              backgroundColor: "rgba(15, 23, 42, 0.7)",
+              color: "#e2e8f0",
+              border: "1px solid #334155",
+            }}
+          >
+            {rosterData.date} ({rosterData.day_name})
+          </span>
+        </div>
+      )}
 
       {/* KPI Summary Cards */}
       <div style={styles.kpiGrid}>
@@ -669,9 +869,25 @@ const Attendance = () => {
                 filteredRoster.map((emp) => {
                   const isPresent = emp.status === "present";
                   const isAbsent = emp.status === "absent";
+                  const isHolidayRow = emp.status === "holiday" || rosterData.is_holiday;
                   const isLeave = emp.status === "leave" || emp.status === "half-day";
 
-                  const badgeStyle = isPresent
+                  const badgeStyle = isHolidayRow
+                    ? {
+                        backgroundColor:
+                          rosterData.holiday_type === "government_holiday"
+                            ? "rgba(168, 85, 247, 0.15)"
+                            : "rgba(245, 158, 11, 0.15)",
+                        color:
+                          rosterData.holiday_type === "government_holiday"
+                            ? "#c084fc"
+                            : "#fbbf24",
+                        border:
+                          rosterData.holiday_type === "government_holiday"
+                            ? "1px solid rgba(168, 85, 247, 0.35)"
+                            : "1px solid rgba(245, 158, 11, 0.35)",
+                      }
+                    : isPresent
                     ? styles.badgePresent
                     : isAbsent
                     ? styles.badgeAbsent
@@ -699,19 +915,21 @@ const Attendance = () => {
                       </td>
                       <td style={styles.td}>
                         <span style={{ color: "#94a3b8", fontSize: "12px" }}>
-                          8:00 AM – 5:00 PM (8h)
+                          {isHolidayRow ? "Leave (Non-Working Day)" : "8:00 AM – 5:00 PM (8h)"}
                         </span>
                       </td>
                       <td style={styles.td}>
                         <span style={{ ...styles.badge, ...badgeStyle }}>
-                          {isPresent && <FaCheckCircle size={11} />}
-                          {isAbsent && <FaUserTimes size={11} />}
-                          {isLeave && <FaClock size={11} />}
-                          {emp.status}
+                          {!isHolidayRow && isPresent && <FaCheckCircle size={11} />}
+                          {!isHolidayRow && isAbsent && <FaUserTimes size={11} />}
+                          {(isLeave || isHolidayRow) && <FaClock size={11} />}
+                          {isHolidayRow
+                            ? `Leave (${emp.holiday_name || rosterData.holiday_name || "Holiday"})`
+                            : emp.status}
                         </span>
                       </td>
                       <td style={styles.td}>
-                        {emp.daily_overtime > 0 ? (
+                        {emp.daily_overtime > 0 && !isHolidayRow ? (
                           <span
                             style={{
                               display: "inline-flex",
@@ -721,19 +939,13 @@ const Attendance = () => {
                               borderRadius: "12px",
                               fontSize: "12px",
                               fontWeight: "600",
-                              backgroundColor: emp.is_sunday
-                                ? "rgba(245, 158, 11, 0.18)"
-                                : "rgba(59, 130, 246, 0.18)",
-                              color: emp.is_sunday ? "#fbbf24" : "#60a5fa",
-                              border: `1px solid ${
-                                emp.is_sunday
-                                  ? "rgba(245, 158, 11, 0.4)"
-                                  : "rgba(59, 130, 246, 0.4)"
-                              }`,
+                              backgroundColor: "rgba(59, 130, 246, 0.18)",
+                              color: "#60a5fa",
+                              border: "1px solid rgba(59, 130, 246, 0.4)",
                             }}
                           >
                             <FaClock size={10} />
-                            +{emp.daily_overtime}h ({emp.is_sunday ? "2.0x Sun" : "1.5x OT"})
+                            +{emp.daily_overtime}h (1.5x OT)
                           </span>
                         ) : (
                           <span style={{ color: "#64748b", fontSize: "12px" }}>0 hrs</span>
@@ -745,6 +957,11 @@ const Attendance = () => {
                         </span>
                       </td>
                       <td style={{ ...styles.td, textAlign: "right" }}>
+                        {isHolidayRow ? (
+                          <span style={{ color: "#fbbf24", fontSize: "12px", fontWeight: "600" }}>
+                            Leave — No Work
+                          </span>
+                        ) : (
                         <div
                           style={{
                             display: "inline-flex",
@@ -806,6 +1023,7 @@ const Attendance = () => {
                             </>
                           )}
                         </div>
+                        )}
                       </td>
                     </tr>
                   );
@@ -984,6 +1202,400 @@ const Attendance = () => {
           </div>
         </div>
       )}
+
+      {/* Modal for Manual Government Holidays */}
+      {showHolidayModal && (
+        <div style={styles.modalOverlay}>
+          <div style={{ ...styles.modalContent, maxWidth: "560px" }}>
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                marginBottom: "18px",
+              }}
+            >
+              <div>
+                <h3 style={{ margin: 0, fontSize: "18px", color: "#ffffff" }}>
+                  Government Holidays (Singapore Time)
+                </h3>
+                <div style={{ fontSize: "12px", color: "#94a3b8", marginTop: "4px" }}>
+                  Sundays are automatically marked as Sunday Leave. Add Government Holidays manually below.
+                </div>
+              </div>
+              <button
+                onClick={() => setShowHolidayModal(false)}
+                style={{
+                  background: "transparent",
+                  border: "none",
+                  color: "#94a3b8",
+                  cursor: "pointer",
+                  fontSize: "18px",
+                }}
+              >
+                <FaTimes />
+              </button>
+            </div>
+
+            <form
+              onSubmit={handleAddHoliday}
+              style={{
+                display: "grid",
+                gridTemplateColumns: "150px 1fr auto",
+                gap: "10px",
+                alignItems: "end",
+                marginBottom: "20px",
+              }}
+            >
+              <div>
+                <label style={styles.label}>Date</label>
+                <input
+                  type="date"
+                  value={holidayDate}
+                  onChange={(e) => setHolidayDate(e.target.value)}
+                  style={styles.input}
+                  required
+                />
+              </div>
+              <div>
+                <label style={styles.label}>Holiday Name</label>
+                <input
+                  type="text"
+                  placeholder="e.g. National Day, Deepavali..."
+                  value={holidayName}
+                  onChange={(e) => setHolidayName(e.target.value)}
+                  style={styles.input}
+                  required
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={holidaySubmitting}
+                style={{
+                  backgroundColor: "#7c3aed",
+                  color: "#ffffff",
+                  border: "none",
+                  padding: "10px 16px",
+                  borderRadius: "8px",
+                  cursor: "pointer",
+                  fontSize: "13px",
+                  fontWeight: "600",
+                  height: "40px",
+                }}
+              >
+                {holidaySubmitting ? "Adding..." : "Add Holiday"}
+              </button>
+            </form>
+
+            <div
+              style={{
+                maxHeight: "280px",
+                overflowY: "auto",
+                border: "1px solid #334155",
+                borderRadius: "10px",
+                backgroundColor: "#0f172a",
+              }}
+            >
+              {holidays.length === 0 ? (
+                <div style={{ padding: "24px", textAlign: "center", color: "#64748b", fontSize: "13px" }}>
+                  No manual Government Holidays added yet.
+                </div>
+              ) : (
+                <table style={{ width: "100%", borderCollapse: "collapse", textAlign: "left" }}>
+                  <thead>
+                    <tr>
+                      <th style={{ ...styles.th, padding: "10px 14px" }}>Date</th>
+                      <th style={{ ...styles.th, padding: "10px 14px" }}>Day</th>
+                      <th style={{ ...styles.th, padding: "10px 14px" }}>Holiday Name</th>
+                      <th style={{ ...styles.th, padding: "10px 14px", textAlign: "right" }}>Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {holidays.map((h) => (
+                      <tr key={h.id}>
+                        <td style={{ ...styles.td, padding: "10px 14px", color: "#c084fc", fontWeight: "600" }}>
+                          {h.date}
+                        </td>
+                        <td style={{ ...styles.td, padding: "10px 14px", color: "#94a3b8" }}>
+                          {h.day_name}
+                        </td>
+                        <td style={{ ...styles.td, padding: "10px 14px", color: "#ffffff" }}>
+                          {h.name}
+                        </td>
+                        <td style={{ ...styles.td, padding: "10px 14px", textAlign: "right" }}>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteHoliday(h.id)}
+                            style={{
+                              backgroundColor: "rgba(239, 68, 68, 0.15)",
+                              color: "#f87171",
+                              border: "1px solid rgba(239, 68, 68, 0.35)",
+                              borderRadius: "6px",
+                              padding: "5px 10px",
+                              cursor: "pointer",
+                              fontSize: "12px",
+                            }}
+                            title="Delete Holiday"
+                          >
+                            <FaTrash />
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Singapore Sunday & Government Holiday Calendar Modal */}
+      {showCalendarModal && (() => {
+        const [calYear, calMon] = calendarMonth.split("-").map(Number);
+        const daysInMonth = new Date(calYear, calMon, 0).getDate();
+        const firstDayOfWeek = new Date(Date.UTC(calYear, calMon - 1, 1)).getUTCDay(); // 0=Sun
+        const holidayMap = {};
+        holidays.forEach((h) => {
+          holidayMap[h.date] = h;
+        });
+        const sgTodayStr = getSgDateString();
+        const monthTitle = new Date(Date.UTC(calYear, calMon - 1, 1)).toLocaleDateString("en-SG", {
+          month: "long",
+          year: "numeric",
+          timeZone: "UTC",
+        });
+
+        const shiftCalMonth = (delta) => {
+          const d = new Date(Date.UTC(calYear, calMon - 1 + delta, 1));
+          const y = d.getUTCFullYear();
+          const m = String(d.getUTCMonth() + 1).padStart(2, "0");
+          setCalendarMonth(`${y}-${m}`);
+        };
+
+        const cells = [];
+        for (let i = 0; i < firstDayOfWeek; i++) cells.push(null);
+        for (let day = 1; day <= daysInMonth; day++) cells.push(day);
+
+        return (
+          <div style={styles.modalOverlay}>
+            <div style={{ ...styles.modalContent, maxWidth: "780px", width: "95%" }}>
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  marginBottom: "16px",
+                  flexWrap: "wrap",
+                  gap: "10px",
+                }}
+              >
+                <div>
+                  <h3 style={{ margin: 0, fontSize: "18px", color: "#ffffff" }}>
+                    Singapore Holiday &amp; Sunday Leave Calendar
+                  </h3>
+                  <div style={{ fontSize: "12px", color: "#94a3b8", marginTop: "3px" }}>
+                    Sundays &amp; Government Holidays are highlighted as Non-Working Days. Click any date to view.
+                  </div>
+                </div>
+                <button
+                  onClick={() => setShowCalendarModal(false)}
+                  style={{
+                    background: "transparent",
+                    border: "none",
+                    color: "#94a3b8",
+                    cursor: "pointer",
+                    fontSize: "18px",
+                  }}
+                >
+                  <FaTimes />
+                </button>
+              </div>
+
+              {/* Month Navigation */}
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  marginBottom: "14px",
+                  backgroundColor: "#0f172a",
+                  padding: "10px 14px",
+                  borderRadius: "10px",
+                  border: "1px solid #334155",
+                }}
+              >
+                <button style={styles.dateButton} onClick={() => shiftCalMonth(-1)}>
+                  <FaChevronLeft size={12} /> Prev
+                </button>
+                <div style={{ fontSize: "16px", fontWeight: "700", color: "#ffffff" }}>
+                  {monthTitle}
+                </div>
+                <div style={{ display: "flex", gap: "8px" }}>
+                  <button
+                    style={{ ...styles.dateButton, backgroundColor: "#2563eb" }}
+                    onClick={() => setCalendarMonth(sgTodayStr.slice(0, 7))}
+                  >
+                    SG Today
+                  </button>
+                  <button style={styles.dateButton} onClick={() => shiftCalMonth(1)}>
+                    Next <FaChevronRight size={12} />
+                  </button>
+                </div>
+              </div>
+
+              {/* Calendar Grid */}
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "repeat(7, 1fr)",
+                  gap: "6px",
+                }}
+              >
+                {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d, idx) => (
+                  <div
+                    key={d}
+                    style={{
+                      textAlign: "center",
+                      fontSize: "11px",
+                      fontWeight: "700",
+                      textTransform: "uppercase",
+                      padding: "6px 0",
+                      color: idx === 0 ? "#fbbf24" : "#94a3b8",
+                    }}
+                  >
+                    {d}
+                  </div>
+                ))}
+
+                {cells.map((day, idx) => {
+                  if (!day) {
+                    return <div key={`empty-${idx}`} style={{ minHeight: "70px" }} />;
+                  }
+                  const dateStr = `${calYear}-${String(calMon).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+                  const dayOfWeek = new Date(Date.UTC(calYear, calMon - 1, day)).getUTCDay();
+                  const isSun = dayOfWeek === 0;
+                  const govtHol = holidayMap[dateStr];
+                  const isTodayCell = dateStr === sgTodayStr;
+                  const isSelectedCell = dateStr === selectedDate;
+
+                  let bg = "#0f172a";
+                  let border = "1px solid #334155";
+                  if (govtHol) {
+                    bg = "rgba(168, 85, 247, 0.2)";
+                    border = "1px solid rgba(168, 85, 247, 0.65)";
+                  } else if (isSun) {
+                    bg = "rgba(245, 158, 11, 0.14)";
+                    border = "1px solid rgba(245, 158, 11, 0.5)";
+                  }
+                  if (isSelectedCell) {
+                    border = "2px solid #38bdf8";
+                  }
+
+                  return (
+                    <button
+                      key={dateStr}
+                      type="button"
+                      onClick={() => {
+                        setSelectedDate(dateStr);
+                        setShowCalendarModal(false);
+                      }}
+                      style={{
+                        minHeight: "72px",
+                        padding: "6px 8px",
+                        borderRadius: "8px",
+                        backgroundColor: bg,
+                        border,
+                        textAlign: "left",
+                        cursor: "pointer",
+                        display: "flex",
+                        flexDirection: "column",
+                        justifyContent: "space-between",
+                        color: "#e2e8f0",
+                      }}
+                    >
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%" }}>
+                        <span
+                          style={{
+                            fontSize: "13px",
+                            fontWeight: "700",
+                            color: govtHol ? "#d8b4fe" : isSun ? "#fbbf24" : "#ffffff",
+                          }}
+                        >
+                          {day}
+                        </span>
+                        {isTodayCell && (
+                          <span
+                            style={{
+                              fontSize: "9px",
+                              fontWeight: "700",
+                              padding: "1px 5px",
+                              borderRadius: "6px",
+                              backgroundColor: "#2563eb",
+                              color: "#ffffff",
+                            }}
+                          >
+                            SG Today
+                          </span>
+                        )}
+                      </div>
+
+                      {govtHol ? (
+                        <div
+                          style={{
+                            fontSize: "10px",
+                            fontWeight: "600",
+                            color: "#e9d5ff",
+                            lineHeight: 1.2,
+                            overflow: "hidden",
+                            textOverflow: "ellipsis",
+                          }}
+                          title={govtHol.name}
+                        >
+                          🏖️ {govtHol.name}
+                        </div>
+                      ) : isSun ? (
+                        <div style={{ fontSize: "10px", fontWeight: "600", color: "#fde68a" }}>
+                          Sunday Leave
+                        </div>
+                      ) : (
+                        <div style={{ fontSize: "10px", color: "#475569" }}>Working</div>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Legend */}
+              <div
+                style={{
+                  display: "flex",
+                  gap: "16px",
+                  flexWrap: "wrap",
+                  marginTop: "14px",
+                  paddingTop: "12px",
+                  borderTop: "1px solid #334155",
+                  fontSize: "12px",
+                  color: "#cbd5e1",
+                }}
+              >
+                <span style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
+                  <span style={{ width: 10, height: 10, borderRadius: 3, backgroundColor: "#f59e0b", display: "inline-block" }} />
+                  Sunday Leave (No Work)
+                </span>
+                <span style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
+                  <span style={{ width: 10, height: 10, borderRadius: 3, backgroundColor: "#a855f7", display: "inline-block" }} />
+                  Government Holiday (No Work)
+                </span>
+                <span style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
+                  <span style={{ width: 10, height: 10, borderRadius: 3, backgroundColor: "#2563eb", display: "inline-block" }} />
+                  SG Today ({sgTodayStr})
+                </span>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 };

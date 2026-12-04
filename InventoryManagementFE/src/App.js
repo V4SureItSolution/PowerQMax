@@ -29,6 +29,11 @@ import EnquiryPage from "./components/Enquiry";
 import CustomerPage from "./components/Customer";
 import PaymentTracking from "./components/PaymentTracking";
 import ProgressClaim from "./components/ProgressClaim";
+import PurchaseBills from "./components/PurchaseBills";
+import GSTReturn from "./components/GSTReturn";
+import ExpenseClaim from "./components/ExpenseClaim";
+import StaffAppraisal from "./components/StaffAppraisal";
+import HRMS from "./components/HRMS";
 
 function Layout() {
   const location = useLocation();
@@ -91,6 +96,11 @@ function Layout() {
           <Route path="/paymentTracking" element={<PaymentTracking />} />
           <Route path="/progress-claim" element={<ProgressClaim />} />
           <Route path="/progressclaim" element={<ProgressClaim />} />
+          <Route path="/purchase-bills" element={<PurchaseBills />} />
+          <Route path="/gst-return" element={<GSTReturn />} />
+          <Route path="/expense-claim" element={<ExpenseClaim />} />
+          <Route path="/staff-appraisal" element={<StaffAppraisal />} />
+          <Route path="/hrms" element={<HRMS />} />
         </Routes>
       </div>
     </>

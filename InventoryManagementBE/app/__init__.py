@@ -113,6 +113,30 @@ def create_app():
         except Exception as e:
             print(f"BOQ schema check skipped/failed: {e}")
 
+        try:
+            from app.models.purchase_bill import ensure_purchase_bill_schema
+            ensure_purchase_bill_schema(db.engine)
+        except Exception as e:
+            print(f"Purchase bill schema check skipped/failed: {e}")
+
+        try:
+            from app.models.gst_return import ensure_gst_setting_schema
+            ensure_gst_setting_schema(db.engine)
+        except Exception as e:
+            print(f"GST setting schema check skipped/failed: {e}")
+
+        try:
+            from app.models.expense_claim import ensure_expense_claim_schema
+            ensure_expense_claim_schema(db.engine)
+        except Exception as e:
+            print(f"Expense claim schema check skipped/failed: {e}")
+
+        try:
+            from app.models.staff_appraisal import ensure_appraisal_schema
+            ensure_appraisal_schema(db.engine)
+        except Exception as e:
+            print(f"Appraisal schema check skipped/failed: {e}")
+
     # Register Blueprints
     from app.routes.login_routes import login_bp
     from app.routes.product_routes import product_bp
@@ -136,6 +160,10 @@ def create_app():
     from app.routes.restore_permissions_routes import restore_permissions_bp
     from app.routes.progress_claim_routes import progress_claim_bp
     from app.routes.boq_routes import boq_bp
+    from app.routes.purchase_bill_routes import purchase_bill_bp
+    from app.routes.gst_return_routes import gst_return_bp
+    from app.routes.expense_claim_routes import expense_claim_bp
+    from app.routes.appraisal_routes import appraisal_bp
 
     app.register_blueprint(login_bp, url_prefix="/api")
     app.register_blueprint(product_bp, url_prefix="/api")
@@ -159,6 +187,10 @@ def create_app():
     app.register_blueprint(restore_permissions_bp)
     app.register_blueprint(progress_claim_bp, url_prefix='/api')
     app.register_blueprint(boq_bp, url_prefix='/api')
+    app.register_blueprint(purchase_bill_bp, url_prefix='/api')
+    app.register_blueprint(gst_return_bp, url_prefix='/api')
+    app.register_blueprint(expense_claim_bp, url_prefix='/api')
+    app.register_blueprint(appraisal_bp, url_prefix='/api')
 
     # Health Check Route
     @app.route('/api/health', methods=['GET'])

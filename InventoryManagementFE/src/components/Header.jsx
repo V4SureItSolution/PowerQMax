@@ -3,8 +3,14 @@ import { useNavigate } from "react-router-dom";
 import {
   FaBars, FaBell, FaSignOutAlt, FaUserCircle,
   FaCalendarAlt, FaPhone, FaTimes, FaExclamationCircle,
-  FaClock, FaCheckCircle, FaCheck,
+  FaClock, FaCheckCircle, FaCheck, FaChevronLeft, FaChevronRight,
 } from "react-icons/fa";
+import {
+  getSingaporeToday,
+  getSingaporeDateParts,
+  formatSingaporeTime,
+  formatSingaporeDate,
+} from "../utils/singaporeTime";
 
 const API = "http://localhost:5000/api";
 
@@ -30,6 +36,18 @@ const Header = ({ toggleSidebar }) => {
   const acceptTimerRef = useRef(null);
 
   const panelRef = useRef(null);
+  const calRef = useRef(null);
+
+  // ── Live Singapore Time & Calendar state ──
+  const [now, setNow] = useState(() => new Date());
+  const [showCal, setShowCal] = useState(false);
+  const initialSg = getSingaporeDateParts();
+  const [calMonth, setCalMonth] = useState({ year: initialSg.year, month: initialSg.month });
+
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 1000);
+    return () => clearInterval(timer);
+  }, []);
 
   // Fetch pending enquiry notifications
   const fetchNotifications = useCallback(async () => {
@@ -75,11 +93,14 @@ const Header = ({ toggleSidebar }) => {
     };
   }, [fetchNotifications]);
 
-  // Close panel when clicking outside
+  // Close panel & calendar when clicking outside
   useEffect(() => {
     const handler = (e) => {
       if (panelRef.current && !panelRef.current.contains(e.target)) {
         setShowPanel(false);
+      }
+      if (calRef.current && !calRef.current.contains(e.target)) {
+        setShowCal(false);
       }
     };
     document.addEventListener("mousedown", handler);
@@ -106,7 +127,36 @@ const Header = ({ toggleSidebar }) => {
   };
 
   const visible = notifications.filter((n) => !dismissed.includes(n.id));
-  const today = new Date().toISOString().split("T")[0];
+  const today = getSingaporeToday(now);
+  const sgParts = getSingaporeDateParts(now);
+
+  const MONTH_NAMES = [
+    "January", "February", "March", "April", "May", "June",
+    "July", "August", "September", "October", "November", "December",
+  ];
+
+  const prevMonth = () => {
+    setCalMonth((prev) =>
+      prev.month === 0 ? { year: prev.year - 1, month: 11 } : { year: prev.year, month: prev.month - 1 }
+    );
+  };
+
+  const nextMonth = () => {
+    setCalMonth((prev) =>
+      prev.month === 11 ? { year: prev.year + 1, month: 0 } : { year: prev.year, month: prev.month + 1 }
+    );
+  };
+
+  const jumpToday = () => {
+    const p = getSingaporeDateParts(new Date());
+    setCalMonth({ year: p.year, month: p.month });
+  };
+
+  const firstDayOfWeek = new Date(calMonth.year, calMonth.month, 1).getDay();
+  const daysInMonth = new Date(calMonth.year, calMonth.month + 1, 0).getDate();
+  const calCells = [];
+  for (let i = 0; i < firstDayOfWeek; i++) calCells.push(null);
+  for (let d = 1; d <= daysInMonth; d++) calCells.push(d);
 
   const getNotifType = (n) => {
     if (n.status === "Visited") return "visited";
@@ -134,6 +184,86 @@ const Header = ({ toggleSidebar }) => {
 
       {/* Right */}
       <div style={styles.right}>
+
+        {/* 🇸🇬 Singapore Time & Calendar */}
+        <div ref={calRef} style={{ position: "relative" }}>
+          <button
+            style={{
+              ...styles.sgClockBtn,
+              background: showCal ? "rgba(77,166,255,0.2)" : "rgba(255,255,255,0.07)",
+            }}
+            onClick={() => {
+              setShowCal((p) => !p);
+              if (!showCal) jumpToday();
+            }}
+            title="Singapore Time (Asia/Singapore) — Click to open Calendar"
+          >
+            <FaCalendarAlt style={{ color: "#4da6ff", fontSize: 14 }} />
+            <span style={{ color: "#e2e8f0", fontSize: 12, fontWeight: 600 }}>
+              {formatSingaporeDate(now)}
+            </span>
+            <span style={{ color: "#475569" }}>|</span>
+            <FaClock style={{ color: "#fbbf24", fontSize: 13 }} />
+            <span style={{ color: "#fbbf24", fontSize: 12, fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>
+              {formatSingaporeTime(now)}
+            </span>
+          </button>
+
+          {showCal && (
+            <div style={styles.calPanel}>
+              <div style={styles.calHeader}>
+                <div>
+                  <div style={{ fontSize: 11, color: "#94a3b8", fontWeight: 600, textTransform: "uppercase" }}>
+                    Singapore Calendar (UTC+8)
+                  </div>
+                  <div style={{ fontSize: 15, fontWeight: 700, color: "#fff", marginTop: 2 }}>
+                    {MONTH_NAMES[calMonth.month]} {calMonth.year}
+                  </div>
+                </div>
+                <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                  <button style={styles.calNavBtn} onClick={prevMonth} title="Previous Month">
+                    <FaChevronLeft />
+                  </button>
+                  <button style={styles.calTodayBtn} onClick={jumpToday}>
+                    Today
+                  </button>
+                  <button style={styles.calNavBtn} onClick={nextMonth} title="Next Month">
+                    <FaChevronRight />
+                  </button>
+                </div>
+              </div>
+
+              <div style={styles.calGrid}>
+                {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => (
+                  <div key={d} style={styles.calDayHead}>{d}</div>
+                ))}
+                {calCells.map((day, idx) => {
+                  if (!day) return <div key={`empty-${idx}`} />;
+                  const isSgToday =
+                    day === sgParts.day &&
+                    calMonth.month === sgParts.month &&
+                    calMonth.year === sgParts.year;
+                  return (
+                    <div
+                      key={day}
+                      style={{
+                        ...styles.calDayCell,
+                        ...(isSgToday ? styles.calDayToday : {}),
+                      }}
+                    >
+                      {day}
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div style={styles.calFooter}>
+                <span>{formatSingaporeDate(now)}</span>
+                <span style={{ color: "#fbbf24", fontWeight: 700 }}>{formatSingaporeTime(now)}</span>
+              </div>
+            </div>
+          )}
+        </div>
 
         {/* 🔔 Notification Bell */}
         <div ref={panelRef} style={{ position: "relative" }}>
@@ -385,6 +515,56 @@ const styles = {
     display: "flex", alignItems: "center", gap: "6px",
     padding: "6px 14px", backgroundColor: "#ef4444", color: "#fff",
     border: "none", borderRadius: "20px", cursor: "pointer", fontWeight: "500",
+  },
+  sgClockBtn: {
+    display: "flex", alignItems: "center", gap: 8,
+    border: "1px solid rgba(255,255,255,0.12)", borderRadius: 10,
+    padding: "7px 12px", cursor: "pointer", transition: "background 0.2s",
+    whiteSpace: "nowrap",
+  },
+  calPanel: {
+    position: "absolute", top: "calc(100% + 10px)", right: 0,
+    width: 310, background: "linear-gradient(135deg, #111827, #1a2235)",
+    border: "1px solid rgba(77,166,255,0.25)", borderRadius: 16,
+    boxShadow: "0 20px 60px rgba(0,0,0,0.7)", zIndex: 3000,
+    overflow: "hidden",
+  },
+  calHeader: {
+    display: "flex", justifyContent: "space-between", alignItems: "center",
+    padding: "12px 14px", borderBottom: "1px solid rgba(255,255,255,0.08)",
+    background: "rgba(0,0,0,0.25)",
+  },
+  calNavBtn: {
+    background: "rgba(255,255,255,0.08)", border: "none", color: "#cbd5e1",
+    borderRadius: 6, cursor: "pointer", padding: "5px 8px", fontSize: 11,
+    display: "flex", alignItems: "center",
+  },
+  calTodayBtn: {
+    background: "rgba(77,166,255,0.18)", border: "1px solid rgba(77,166,255,0.35)",
+    color: "#4da6ff", borderRadius: 6, cursor: "pointer", padding: "3px 8px",
+    fontSize: 11, fontWeight: 700,
+  },
+  calGrid: {
+    display: "grid", gridTemplateColumns: "repeat(7, 1fr)",
+    gap: 4, padding: "12px 14px",
+  },
+  calDayHead: {
+    textAlign: "center", fontSize: 10, fontWeight: 700,
+    color: "#64748b", textTransform: "uppercase", paddingBottom: 4,
+  },
+  calDayCell: {
+    textAlign: "center", padding: "6px 0", borderRadius: 8,
+    fontSize: 12, color: "#cbd5e1", fontWeight: 500,
+  },
+  calDayToday: {
+    background: "linear-gradient(135deg, #2563eb, #4da6ff)",
+    color: "#fff", fontWeight: 800,
+    boxShadow: "0 0 10px rgba(77,166,255,0.45)",
+  },
+  calFooter: {
+    display: "flex", justifyContent: "space-between", alignItems: "center",
+    padding: "9px 14px", borderTop: "1px solid rgba(255,255,255,0.08)",
+    background: "rgba(0,0,0,0.2)", fontSize: 11, color: "#94a3b8",
   },
 };
 

@@ -770,8 +770,6 @@ const ServiceBill = () => {
                     <option value="Cash">Cash</option>
                     <option value="PayNow">PayNow</option>
                     <option value="Bank Transfer">Bank Transfer</option>
-                    <option value="Card">Credit / Debit Card</option>
-                    <option value="Cheque">Cheque</option>
                   </select>
                 </div>
                 <div>
