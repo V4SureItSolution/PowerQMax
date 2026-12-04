@@ -133,15 +133,28 @@ const InvoicePage = ({ paidOnly = false }) => {
   const [approvedQuotationsLoading, setApprovedQuotationsLoading] = useState(false);
   const [showApprovedSection, setShowApprovedSection] = useState(true);
 
-  // Fetch approved quotations
+  // Fetch approved quotations (excluding ones already converted to an invoice)
   const fetchApprovedQuotations = async () => {
     setApprovedQuotationsLoading(true);
     try {
-      const res = await api.get('/quotation?per_page=100');
-      const all = res.data?.items || [];
-      const approved = all.filter(
-        (q) => (q.approvalStatus || q.approval_status || '').toLowerCase() === 'approved'
+      const [quotRes, invRes] = await Promise.all([
+        api.get('/quotation?per_page=1000'),
+        api.get('/invoice?per_page=1000'),
+      ]);
+      const all = quotRes.data?.items || [];
+      const allInvoices = invRes.data?.items || [];
+      const convertedQuoteNumbers = new Set(
+        allInvoices
+          .filter((inv) => (inv.status || '').toLowerCase() !== 'cancelled')
+          .map((inv) => (inv.yourPoNo || inv.your_po_no || '').trim().toLowerCase())
+          .filter(Boolean)
       );
+      const approved = all.filter((q) => {
+        const isApproved =
+          (q.approvalStatus || q.approval_status || '').toLowerCase() === 'approved';
+        const qNum = (q.quotationNumber || q.quotation_number || '').trim().toLowerCase();
+        return isApproved && (!qNum || !convertedQuoteNumbers.has(qNum));
+      });
       setApprovedQuotations(approved);
     } catch (err) {
       console.error('Error fetching approved quotations:', err);
@@ -876,6 +889,7 @@ const InvoicePage = ({ paidOnly = false }) => {
 
           fetchInvoices();
           fetchDashboardStats();
+          fetchApprovedQuotations();
 
           setTimeout(() => {
             const invNum = res.data.invoice?.invoice_number || res.data.invoice?.invoiceNumber || '';
@@ -899,6 +913,7 @@ const InvoicePage = ({ paidOnly = false }) => {
 
           fetchInvoices();
           fetchDashboardStats();
+          fetchApprovedQuotations();
 
           setTimeout(() => {
             if (window.confirm(`Invoice ${res.data.invoiceNumber} saved successfully!\n\nDo you want to print it?`)) {
