@@ -101,6 +101,7 @@ def create_quotation():
         
         # Status
         quotation.status = 'draft'
+        quotation.approval_status = 'pending'
         
         db.session.add(quotation)
         db.session.flush()  # Get quotation ID
@@ -406,13 +407,16 @@ def get_quotation_statistics():
 def approve_quotation(id):
     """Approve a quotation"""
     try:
-        data = request.get_json() or {}
-        quotation = Quotation.query.get_or_404(id)
+        data = request.get_json(silent=True) or {}
+        quotation = Quotation.query.get(id)
+        if not quotation:
+            return jsonify({'error': 'Quotation not found'}), 404
         
         quotation.approval_status = 'approved'
         quotation.status = 'approved'
-        quotation.approved_by = data.get('approvedBy', data.get('approved_by', 'Manager'))
+        quotation.approved_by = str(data.get('approvedBy') or data.get('approved_by') or 'Manager')[:100]
         quotation.approved_at = datetime.utcnow()
+        quotation.rejection_reason = None
         
         db.session.commit()
         
@@ -432,13 +436,15 @@ def approve_quotation(id):
 def reject_quotation(id):
     """Reject a quotation with a reason"""
     try:
-        data = request.get_json() or {}
-        quotation = Quotation.query.get_or_404(id)
+        data = request.get_json(silent=True) or {}
+        quotation = Quotation.query.get(id)
+        if not quotation:
+            return jsonify({'error': 'Quotation not found'}), 404
         
         quotation.approval_status = 'rejected'
         quotation.status = 'rejected'
-        quotation.rejection_reason = data.get('rejectionReason', data.get('rejection_reason', 'Not approved'))
-        quotation.approved_by = data.get('approvedBy', data.get('approved_by', 'Manager'))
+        quotation.rejection_reason = data.get('rejectionReason') or data.get('rejection_reason') or 'Not approved'
+        quotation.approved_by = str(data.get('approvedBy') or data.get('approved_by') or 'Manager')[:100]
         quotation.approved_at = datetime.utcnow()
         
         db.session.commit()
@@ -449,6 +455,51 @@ def reject_quotation(id):
             'quotation': quotation.to_dict()
         }), 200
         
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'error': str(e)}), 500
+
+
+# ------------------ EDIT APPROVAL STATUS ------------------
+@quotation_bp.route('/quotation/<int:id>/approval-status', methods=['PATCH', 'PUT', 'POST'])
+def update_quotation_approval_status(id):
+    """Edit quotation approval status (pending, approved, rejected)"""
+    try:
+        data = request.get_json(silent=True) or {}
+        quotation = Quotation.query.get(id)
+        if not quotation:
+            return jsonify({'error': 'Quotation not found'}), 404
+
+        new_status = (data.get('approvalStatus') or data.get('approval_status') or '').strip().lower()
+        if new_status not in ('pending', 'approved', 'rejected'):
+            return jsonify({'error': 'Invalid approval status. Must be pending, approved, or rejected.'}), 400
+
+        quotation.approval_status = new_status
+
+        if new_status == 'pending':
+            quotation.status = 'draft'
+            quotation.approved_by = None
+            quotation.approved_at = None
+            quotation.rejection_reason = None
+        elif new_status == 'approved':
+            quotation.status = 'approved'
+            quotation.approved_by = data.get('approvedBy', data.get('approved_by', 'Manager'))
+            quotation.approved_at = datetime.utcnow()
+            quotation.rejection_reason = None
+        elif new_status == 'rejected':
+            quotation.status = 'rejected'
+            quotation.approved_by = data.get('approvedBy', data.get('approved_by', 'Manager'))
+            quotation.approved_at = datetime.utcnow()
+            quotation.rejection_reason = data.get('rejectionReason', data.get('rejection_reason', 'Rejected by approver'))
+
+        db.session.commit()
+
+        return jsonify({
+            'success': True,
+            'message': f'Quotation {quotation.quotation_number} status updated to {new_status}',
+            'quotation': quotation.to_dict()
+        }), 200
+
     except Exception as e:
         db.session.rollback()
         return jsonify({'error': str(e)}), 500

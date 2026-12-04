@@ -42,7 +42,7 @@ const UserSetting = () => {
   const [editingId, setEditingId] = useState(null);
   const [editName, setEditName] = useState("");
 
-  const API_BASE = "http://localhost:5000/api";
+  const API_BASE = "http://127.0.0.1:5001/api";
 
   const fetchInitialData = async () => {
     setLoading(true);

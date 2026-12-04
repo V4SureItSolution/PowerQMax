@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback } from "react";
 import axios from "axios";
 import { generateExpenseClaimPDF } from "./generateExpenseClaimPDF";
 
-const API = process.env.REACT_APP_API_URL || "http://localhost:5000";
+const API = process.env.REACT_APP_API_URL || "http://127.0.0.1:5001";
 const CATEGORIES = ['Transport/Taxi','Fuel/Petrol','Parking','ERP/Toll','Meals','Materials/Tools','Phone','Others'];
 const STATUSES   = ['draft','submitted','verified','approved','paid'];
 const STATUS_COLOR = { draft:'#94a3b8', submitted:'#f59e0b', verified:'#38bdf8', approved:'#10b981', paid:'#a78bfa' };

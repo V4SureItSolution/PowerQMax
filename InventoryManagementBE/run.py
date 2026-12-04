@@ -24,4 +24,4 @@ if __name__ == '__main__':
         ensure_quotation_schema(db.engine)
         ensure_expense_claim_schema(db.engine)
         ensure_appraisal_schema(db.engine)
-    app.run(debug=True, port=5000)
+    app.run(debug=True, host="127.0.0.1", port=5001, use_reloader=False)

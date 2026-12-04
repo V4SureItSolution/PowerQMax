@@ -33,7 +33,7 @@ const DEFAULT_DELIVER_TO = `PowerQ Max Engineering Pte Ltd
 
 const PurchaseOrder = () => {
   const api = axios.create({
-    baseURL: "http://localhost:5000/api",
+    baseURL: "http://127.0.0.1:5001/api",
     withCredentials: true,
     headers: {
       "Content-Type": "application/json"
@@ -920,11 +920,12 @@ const PurchaseOrder = () => {
           <!-- Terms & Conditions -->
           <div class="section-heading">TERMS &amp; CONDITIONS</div>
           <ol class="terms-ol">
-            <li>Prices are fixed in SGD, including delivery to site. Supply of goods or start of work constitutes acceptance of this Purchase Order.</li>
-            <li>Goods and services must comply with this PO. Defective or non-conforming items will be rejected and returned at the supplier's cost.</li>
-            <li>Delivery or completion must be on the agreed date. PowerQ Max reserves the right to cancel, without charge, for unnotified delay.</li>
-            <li>Payment within 30 days of a valid invoice quoting this PO number, supported by a signed delivery order or work completion report.</li>
-            <li>Supplier shall comply with all WSH/MOM site safety rules, insure its own workers, and warrant all items for a minimum of 12 months.</li>
+            ${(po.terms || DEFAULT_TERMS)
+              .split('\n')
+              .map(line => line.replace(/^\d+\.\s*/, '').trim())
+              .filter(Boolean)
+              .map(line => `<li>${line}</li>`)
+              .join('')}
           </ol>
 
           <!-- Signatures -->
@@ -1436,12 +1437,59 @@ const PurchaseOrder = () => {
 
               {/* Terms and Conditions */}
               <div style={styles.formSection}>
-                <h4 style={styles.sectionHeading}>Terms &amp; Conditions</h4>
-                <textarea
-                  style={{ ...styles.input, minHeight: "100px", fontFamily: "monospace", fontSize: "12px" }}
-                  value={formData.terms}
-                  onChange={(e) => setFormData({ ...formData, terms: e.target.value })}
-                />
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "14px" }}>
+                  <h4 style={{ ...styles.sectionHeading, margin: 0 }}>Terms &amp; Conditions</h4>
+                  <button
+                    type="button"
+                    style={styles.secondaryButton}
+                    onClick={() => {
+                      const lines = (formData.terms || "").split("\n").filter((l) => l.trim() !== "");
+                      const nextNum = lines.length + 1;
+                      const updated = [...lines, `${nextNum}. `].join("\n");
+                      setFormData({ ...formData, terms: updated });
+                    }}
+                  >
+                    <FaPlus /> Add Line
+                  </button>
+                </div>
+                <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                  {(formData.terms || "").split("\n").map((rawLine, idx, arr) => {
+                    const cleanText = rawLine.replace(/^\d+\.\s*/, "");
+                    return (
+                      <div key={idx} style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                        <span style={{ color: "#38bdf8", fontWeight: "600", fontSize: "13px", minWidth: "24px" }}>
+                          {idx + 1}.
+                        </span>
+                        <input
+                          type="text"
+                          style={{ ...styles.input, flex: 1 }}
+                          value={cleanText}
+                          placeholder={`Enter term ${idx + 1}...`}
+                          onChange={(e) => {
+                            const updatedLines = [...arr];
+                            updatedLines[idx] = `${idx + 1}. ${e.target.value}`;
+                            setFormData({ ...formData, terms: updatedLines.join("\n") });
+                          }}
+                        />
+                        {arr.length > 1 && (
+                          <button
+                            type="button"
+                            style={{ ...styles.actionBtn, background: "#dc2626", padding: "8px 10px" }}
+                            title="Remove line"
+                            onClick={() => {
+                              const remaining = arr
+                                .filter((_, i) => i !== idx)
+                                .map((l, i) => `${i + 1}. ${l.replace(/^\d+\.\s*/, "")}`);
+                              setFormData({ ...formData, terms: remaining.join("\n") });
+                            }}
+                          >
+                            <FaTrash />
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
 
               {/* Modal Footer Actions */}
@@ -1647,8 +1695,12 @@ const styles = {
     background: "transparent",
     border: "none",
     color: "#fff",
+    padding: "10px 12px",
+    color: "#fff",
     outline: "none",
     fontSize: "14px",
+    width: "100%",
+    boxSizing: "border-box",
     width: "100%"
   },
   select: {
@@ -1657,8 +1709,12 @@ const styles = {
     borderRadius: "6px",
     padding: "8px 12px",
     color: "#fff",
+    padding: "10px 12px",
+    color: "#fff",
     outline: "none",
-    fontSize: "14px"
+    fontSize: "14px",
+    width: "100%",
+    boxSizing: "border-box"
   },
   tableWrapper: {
     background: "#1e293b",
@@ -1736,21 +1792,21 @@ const styles = {
     alignItems: "center",
     justifyContent: "center",
     zIndex: 10000,
-    padding: "20px"
+    padding: "28px"
   },
   modalContainer: {
     background: "#0f172a",
     border: "1px solid #334155",
     borderRadius: "10px",
     width: "100%",
-    maxWidth: "950px",
-    maxHeight: "90vh",
+    maxWidth: "1080px",
+    maxHeight: "92vh",
     display: "flex",
     flexDirection: "column",
     boxShadow: "0 20px 25px -5px rgba(0,0,0,0.5)"
   },
   modalHeader: {
-    padding: "16px 20px",
+    padding: "18px 24px",
     borderBottom: "1px solid #334155",
     display: "flex",
     justifyContent: "space-between",
@@ -1770,12 +1826,12 @@ const styles = {
     cursor: "pointer"
   },
   modalBody: {
-    padding: "20px",
+    padding: "26px 28px",
     overflowY: "auto",
     flex: 1
   },
   modalFooter: {
-    padding: "16px 20px",
+    padding: "18px 28px",
     borderTop: "1px solid #334155",
     display: "flex",
     justifyContent: "flex-end",
@@ -1794,14 +1850,14 @@ const styles = {
     background: "#1e293b",
     border: "1px solid #334155",
     borderRadius: "8px",
-    padding: "16px",
-    marginBottom: "16px"
+    padding: "22px 24px",
+    marginBottom: "22px"
   },
   sectionHeading: {
     fontSize: "15px",
     fontWeight: "600",
     color: "#38bdf8",
-    marginBottom: "14px",
+    marginBottom: "18px",
     display: "flex",
     alignItems: "center",
     gap: "8px"
@@ -1809,8 +1865,8 @@ const styles = {
   formGroup: {
     display: "flex",
     flexDirection: "column",
-    gap: "6px",
-    marginBottom: "12px"
+    gap: "8px",
+    marginBottom: "16px"
   },
   label: {
     fontSize: "13px",
@@ -1821,25 +1877,27 @@ const styles = {
     background: "#0f172a",
     border: "1px solid #334155",
     borderRadius: "6px",
-    padding: "8px 12px",
+    padding: "10px 12px",
     color: "#fff",
     fontSize: "14px",
-    outline: "none"
+    outline: "none",
+    width: "100%",
+    boxSizing: "border-box"
   },
   grid2: {
     display: "grid",
     gridTemplateColumns: "1fr 1fr",
-    gap: "14px"
+    gap: "18px"
   },
   grid3: {
     display: "grid",
     gridTemplateColumns: "1fr 1fr 1fr",
-    gap: "14px"
+    gap: "18px"
   },
   grid4: {
     display: "grid",
     gridTemplateColumns: "1fr 1fr 1fr 1fr",
-    gap: "14px"
+    gap: "18px"
   },
   totalBar: {
     display: "flex",

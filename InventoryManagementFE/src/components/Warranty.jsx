@@ -67,7 +67,7 @@ const Warranty = () => {
   const [companies, setCompanies] = useState([]);
   const [showCompanySelector, setShowCompanySelector] = useState(false);
 
-  const API_BASE_URL = 'http://localhost:5000/api';
+  const API_BASE_URL = 'http://127.0.0.1:5001/api';
 
   // Create axios instance with credentials
   const api = axios.create({

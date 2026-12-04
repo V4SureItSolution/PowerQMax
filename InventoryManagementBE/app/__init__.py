@@ -28,6 +28,8 @@ def create_app():
         app,
         supports_credentials=True,
         resources={r"/*": {"origins": "*"}},
+        methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=["Content-Type", "Authorization", "X-Requested-With"],
     )
 
     # Import models so Flask-Migrate detects them

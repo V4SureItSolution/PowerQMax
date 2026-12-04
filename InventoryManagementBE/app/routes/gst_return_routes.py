@@ -14,15 +14,31 @@ def _get_gst_rate():
 
 
 def _parse_period(period):
-    """Convert 'Jan 2025' → (date_from, date_to)."""
-    try:
-        dt = datetime.strptime(period + ' 01', '%b %Y %d')
-        import calendar
-        last_day = calendar.monthrange(dt.year, dt.month)[1]
-        from datetime import date
-        return date(dt.year, dt.month, 1), date(dt.year, dt.month, last_day)
-    except Exception:
+    """Convert 'Jan 2025' (or 'January 2025', '2025-01', etc.) → (date_from, date_to)."""
+    if not period:
         return None, None
+    p = period.strip()
+    import calendar
+    from datetime import date
+    for fmt in ('%b %Y', '%B %Y', '%b-%Y', '%B-%Y', '%Y-%m', '%m/%Y'):
+        try:
+            dt = datetime.strptime(p, fmt)
+            last_day = calendar.monthrange(dt.year, dt.month)[1]
+            return date(dt.year, dt.month, 1), date(dt.year, dt.month, last_day)
+        except Exception:
+            continue
+    return None, None
+
+
+def _period_sort_key(period):
+    """Safe sort key for period strings without raising ValueError."""
+    p = (period or '').strip()
+    for fmt in ('%b %Y', '%B %Y', '%b-%Y', '%B-%Y', '%Y-%m', '%m/%Y'):
+        try:
+            return (1, datetime.strptime(p, fmt))
+        except Exception:
+            continue
+    return (0, datetime.min)
 
 
 # ── GET GST rate ──────────────────────────────────────────────────────────────
@@ -53,10 +69,11 @@ def update_rate():
 @gst_return_bp.route('/gst/periods', methods=['GET'])
 def get_periods():
     try:
-        # Invoice months
+        # Invoice months (paid invoices only)
         inv_dates = db.session.query(Invoice.invoice_date)\
                        .filter(Invoice.invoice_date.isnot(None))\
-                       .filter(Invoice.status != 'cancelled').all()
+                       .filter(Invoice.status != 'cancelled')\
+                       .filter(db.func.lower(Invoice.payment_status) == 'paid').all()
         inv_periods = set()
         for (d,) in inv_dates:
             if d:
@@ -68,9 +85,13 @@ def get_periods():
                         .distinct().all()
         pb_set = {p[0] for p in pb_periods if p[0]}
 
-        all_periods = sorted(inv_periods | pb_set,
-                             key=lambda x: datetime.strptime(x + ' 01', '%b %Y %d'),
-                             reverse=True)
+        # Always include current month so the dropdown is never empty
+        current_period = datetime.now().strftime('%b %Y')
+        all_periods = sorted(
+            inv_periods | pb_set | {current_period},
+            key=_period_sort_key,
+            reverse=True
+        )
         return jsonify(all_periods), 200
     except Exception as e:
         return jsonify({'error': str(e)}), 500
@@ -84,7 +105,10 @@ def sales_register():
         gst_rate = _get_gst_rate()
         date_from, date_to = _parse_period(period)
 
-        q = Invoice.query.filter(Invoice.status != 'cancelled')
+        q = Invoice.query.filter(
+            Invoice.status != 'cancelled',
+            db.func.lower(Invoice.payment_status) == 'paid'
+        )
         if date_from and date_to:
             q = q.filter(Invoice.invoice_date >= date_from,
                          Invoice.invoice_date <= date_to)
@@ -143,7 +167,10 @@ def f5_summary():
         date_from, date_to = _parse_period(period)
 
         # ── OUTPUT TAX (Sales) ──
-        q = Invoice.query.filter(Invoice.status != 'cancelled')
+        q = Invoice.query.filter(
+            Invoice.status != 'cancelled',
+            db.func.lower(Invoice.payment_status) == 'paid'
+        )
         if date_from and date_to:
             q = q.filter(Invoice.invoice_date >= date_from,
                          Invoice.invoice_date <= date_to)

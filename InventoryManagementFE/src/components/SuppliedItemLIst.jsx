@@ -27,7 +27,7 @@ const ItemsListPage = () => {
   const [exportLoading, setExportLoading] = useState(false);
   
   // Base URL for API
-  const BASE_URL = 'http://localhost:5000';
+  const BASE_URL = 'http://127.0.0.1:5001';
 
   // Get current date for defaults
   const currentDate = new Date();

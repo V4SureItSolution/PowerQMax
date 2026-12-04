@@ -2,6 +2,9 @@
 import React, { useState, useEffect } from "react";
 import axios from "axios";
 import { useNavigate } from "react-router-dom";
+import * as XLSX from "xlsx";
+import jsPDF from "jspdf";
+import autoTable from "jspdf-autotable";
 import {
   FaReceipt,
   FaSearch,
@@ -19,9 +22,11 @@ import {
   FaTrashAlt,
   FaEdit,
   FaSave,
+  FaFileExcel,
+  FaFilePdf,
 } from "react-icons/fa";
 
-const API_BASE_URL = process.env.REACT_APP_API_URL || "http://localhost:5000";
+const API_BASE_URL = process.env.REACT_APP_API_URL || "http://127.0.0.1:5001";
 
 const formatSGD = (amount) => {
   const num = parseFloat(amount) || 0;
@@ -455,6 +460,156 @@ const ServiceBillView = () => {
     return true;
   });
 
+  const handleExportExcel = () => {
+    try {
+      if (filteredBills.length === 0) {
+        alert("No service bills to export.");
+        return;
+      }
+      const exportData = filteredBills.map((b, idx) => ({
+        "S.No": idx + 1,
+        "Bill No": b.billNumber || b.bill_number || `PQM-SB-${b.id}`,
+        "Customer / Company": b.customerName || b.customer_name || b.companyName || b.company_name || "-",
+        Phone: b.customerPhone || b.customer_phone || "-",
+        Email: b.customerEmail || b.customer_email || "-",
+        Date: formatDate(b.billDate || b.bill_date || b.createdAt || b.created_at),
+        "Payment Method": b.paymentMethod || b.payment_method || "-",
+        Status: b.paymentStatus || b.payment_status || "Paid",
+        "Subtotal (SGD)": Number(b.subtotal || 0).toFixed(2),
+        "Discount (SGD)": Number(b.discountAmount || b.discount_amount || 0).toFixed(2),
+        "Tax / GST (SGD)": Number(b.taxAmount || b.tax_amount || 0).toFixed(2),
+        "Total (SGD)": Number(b.totalAmount || b.total_amount || 0).toFixed(2),
+      }));
+
+      const worksheet = XLSX.utils.json_to_sheet(exportData);
+      const workbook = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(workbook, worksheet, "Service Bills");
+      const date = new Date().toISOString().split("T")[0];
+      XLSX.writeFile(workbook, `Service_Bills_${date}.xlsx`);
+      setSuccessMsg(`Exported ${filteredBills.length} service bills to Excel.`);
+      setTimeout(() => setSuccessMsg(""), 3000);
+    } catch (err) {
+      console.error("Excel export error:", err);
+      alert("Failed to export service bills to Excel.");
+    }
+  };
+
+  const handlePrintAllBills = () => {
+    if (filteredBills.length === 0) {
+      alert("No service bills to print.");
+      return;
+    }
+    const grandTotal = filteredBills.reduce(
+      (sum, b) => sum + Number(b.totalAmount || b.total_amount || 0),
+      0
+    );
+    const rowsHtml = filteredBills
+      .map(
+        (b, idx) => `
+      <tr>
+        <td style="text-align:center;">${idx + 1}</td>
+        <td>${b.billNumber || b.bill_number || `PQM-SB-${b.id}`}</td>
+        <td>${b.customerName || b.customer_name || b.companyName || b.company_name || "-"}</td>
+        <td>${formatDate(b.billDate || b.bill_date || b.createdAt || b.created_at)}</td>
+        <td>${b.paymentMethod || b.payment_method || "-"}</td>
+        <td>${b.paymentStatus || b.payment_status || "Paid"}</td>
+        <td style="text-align:right;">${formatSGD(b.totalAmount || b.total_amount || 0)}</td>
+      </tr>`
+      )
+      .join("");
+
+    const html = `<!DOCTYPE html><html><head><title>Service Bills Report</title>
+      <style>
+        body { font-family: Arial, sans-serif; padding: 24px; color: #1e293b; }
+        h2 { color: #0b2f6b; margin-bottom: 4px; }
+        .meta { font-size: 12px; color: #64748b; margin-bottom: 16px; }
+        table { width: 100%; border-collapse: collapse; font-size: 12px; }
+        th, td { border: 1px solid #cbd5e1; padding: 7px 9px; text-align: left; }
+        th { background: #0b2f6b; color: #fff; }
+        tr:nth-child(even) { background: #f8fafc; }
+        .total { margin-top: 14px; font-size: 14px; font-weight: bold; text-align: right; }
+      </style></head><body>
+      <h2>POWERQ MAX ENGINEERING PTE LTD — Service Bills Report</h2>
+      <div class="meta">Generated: ${new Date().toLocaleString()} | Total Bills: ${filteredBills.length}</div>
+      <table><thead><tr>
+        <th style="text-align:center;">S.No</th><th>Bill No</th><th>Customer / Company</th>
+        <th>Date</th><th>Payment Method</th><th>Status</th><th style="text-align:right;">Total (SGD)</th>
+      </tr></thead><tbody>${rowsHtml}</tbody></table>
+      <div class="total">Grand Total: ${formatSGD(grandTotal)}</div>
+      </body></html>`;
+
+    const w = window.open("", "_blank");
+    if (!w) { alert("Please allow popups to print."); return; }
+    w.document.open();
+    w.document.write(html);
+    w.document.close();
+    w.focus();
+    setTimeout(() => w.print(), 300);
+  };
+
+  const handleExportPDF = () => {
+    try {
+      if (filteredBills.length === 0) {
+        alert("No service bills to export.");
+        return;
+      }
+      const doc = new jsPDF();
+      doc.setFontSize(18);
+      doc.setTextColor(37, 99, 235);
+      doc.text("Service Bills Report", 14, 20);
+
+      doc.setFontSize(10);
+      doc.setTextColor(100, 100, 100);
+      doc.text(`Generated: ${new Date().toLocaleString()}`, 14, 28);
+
+      const grandTotal = filteredBills.reduce(
+        (sum, b) => sum + Number(b.totalAmount || b.total_amount || 0),
+        0
+      );
+      doc.setFontSize(11);
+      doc.setTextColor(0, 0, 0);
+      doc.text(`Total Service Bills: ${filteredBills.length}`, 14, 36);
+      doc.text(`Total Amount (SGD): ${formatSGD(grandTotal)}`, 14, 43);
+
+      const tableColumn = [
+        "S.No",
+        "Bill No",
+        "Customer / Company",
+        "Date",
+        "Payment Method",
+        "Status",
+        "Total (SGD)",
+      ];
+
+      const tableRows = filteredBills.map((b, idx) => [
+        idx + 1,
+        b.billNumber || b.bill_number || `PQM-SB-${b.id}`,
+        (b.customerName || b.customer_name || b.companyName || b.company_name || "-").substring(0, 24),
+        formatDate(b.billDate || b.bill_date || b.createdAt || b.created_at),
+        b.paymentMethod || b.payment_method || "-",
+        b.paymentStatus || b.payment_status || "Paid",
+        Number(b.totalAmount || b.total_amount || 0).toFixed(2),
+      ]);
+
+      autoTable(doc, {
+        head: [tableColumn],
+        body: tableRows,
+        startY: 50,
+        styles: { fontSize: 8, cellPadding: 3 },
+        headStyles: { fillColor: [37, 99, 235], textColor: [255, 255, 255] },
+        alternateRowStyles: { fillColor: [241, 245, 249] },
+      });
+
+      const date = new Date().toISOString().split("T")[0];
+      doc.save(`Service_Bills_${date}.pdf`);
+      setSuccessMsg(`Exported ${filteredBills.length} service bills to PDF.`);
+      setTimeout(() => setSuccessMsg(""), 3000);
+    } catch (err) {
+      console.error("PDF export error:", err);
+      alert("Failed to export service bills to PDF.");
+    }
+  };
+
   const styles = {
     container: {
       padding: "24px",
@@ -632,7 +787,40 @@ const ServiceBillView = () => {
             Browse, inspect, and reprint all issued service bills and receipts (SGD $)
           </p>
         </div>
-        <div style={{ display: "flex", gap: "10px" }}>
+        <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
+          <button
+            onClick={handleExportExcel}
+            style={{
+              ...styles.btnAction,
+              padding: "8px 14px",
+              backgroundColor: "#059669",
+            }}
+            title="Export service bills to Excel"
+          >
+            <FaFileExcel /> Export Excel
+          </button>
+          <button
+            onClick={handleExportPDF}
+            style={{
+              ...styles.btnAction,
+              padding: "8px 14px",
+              backgroundColor: "#dc2626",
+            }}
+            title="Export service bills to PDF"
+          >
+            <FaFilePdf /> Export PDF
+          </button>
+          <button
+            onClick={handlePrintAllBills}
+            style={{
+              ...styles.btnAction,
+              padding: "8px 14px",
+              backgroundColor: "#7c3aed",
+            }}
+            title="Print service bills report"
+          >
+            <FaPrint /> Print
+          </button>
           <button
             onClick={fetchBills}
             style={{

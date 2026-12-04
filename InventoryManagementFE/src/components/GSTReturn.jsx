@@ -3,7 +3,7 @@ import axios from "axios";
 import Invoice from "./Invoice";
 import PurchaseBills from "./PurchaseBills";
 
-const API = process.env.REACT_APP_API_URL || "http://localhost:5000";
+const API = process.env.REACT_APP_API_URL || "http://127.0.0.1:5001";
 
 const fmt = (n) =>
   (parseFloat(n) || 0).toLocaleString("en-SG", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -46,16 +46,21 @@ const GSTReturn = () => {
   };
 
   // Load GST rate + periods on mount
+  const loadPeriods = useCallback(() => {
+    axios.get(`${API}/api/gst/periods`).then(r => {
+      const list = r.data || [];
+      setPeriods(list);
+      setPeriod(prev => (prev && list.includes(prev) ? prev : (list[0] || "")));
+    }).catch(() => notify("Failed to load periods", true));
+  }, []);
+
   useEffect(() => {
     axios.get(`${API}/api/gst/rate`).then(r => {
       setGstRate(r.data.gstRate);
       setRateInput(String(r.data.gstRate));
     }).catch(() => {});
-    axios.get(`${API}/api/gst/periods`).then(r => {
-      setPeriods(r.data || []);
-      if (r.data?.length) setPeriod(r.data[0]);
-    }).catch(() => {});
-  }, []);
+    loadPeriods();
+  }, [loadPeriods]);
 
   const loadData = useCallback(async () => {
     if (!period) return;
@@ -164,7 +169,7 @@ const GSTReturn = () => {
             <option value="">— Select —</option>
             {periods.map(p => <option key={p} value={p}>{p}</option>)}
           </select>
-          <button style={S.btn("#334155")} onClick={loadData}>↻ Refresh</button>
+          <button style={S.btn("#334155")} onClick={() => { loadPeriods(); loadData(); }}>↻ Refresh</button>
         </div>
       )}
 
@@ -177,7 +182,7 @@ const GSTReturn = () => {
 
       {tab === 3 ? (
         <div style={{ margin: "0 -24px -24px -24px" }}>
-          <Invoice />
+          <Invoice paidOnly={true} />
         </div>
       ) : tab === 4 ? (
         <div style={{ margin: "0 -24px -24px -24px" }}>
@@ -192,7 +197,7 @@ const GSTReturn = () => {
           {/* ── TAB 0: SALES REGISTER ── */}
           {tab === 0 && (
             <div style={S.card}>
-              <CompanyHeader title="SALES INVOICES REGISTER (OUTPUT TAX)" />
+              <CompanyHeader title="SALES INVOICES REGISTER (PAID INVOICES - OUTPUT TAX)" />
               <div style={{ overflowX: "auto" }}>
                 <table style={{ width: "100%", borderCollapse: "collapse" }}>
                   <thead>
@@ -210,7 +215,7 @@ const GSTReturn = () => {
                   </thead>
                   <tbody>
                     {salesRows.length === 0 ? (
-                      <tr><td colSpan={9} style={{ ...S.td, textAlign: "center", color: "#475569", padding: 24 }}>No invoices found for this period.</td></tr>
+                      <tr><td colSpan={9} style={{ ...S.td, textAlign: "center", color: "#475569", padding: 24 }}>No paid invoices found for this period.</td></tr>
                     ) : salesRows.map((r, i) => (
                       <tr key={i} style={{ background: i % 2 === 0 ? "transparent" : "rgba(255,255,255,0.02)" }}>
                         <TD color="#64748b">{i + 1}</TD>

@@ -17,9 +17,10 @@ import {
   FaBan,
   FaFileInvoiceDollar,
   FaTrashAlt,
+  FaEdit,
 } from "react-icons/fa";
 
-const API_BASE_URL = process.env.REACT_APP_API_URL || "http://localhost:5000";
+const API_BASE_URL = process.env.REACT_APP_API_URL || "http://127.0.0.1:5001";
 
 const formatSGD = (amount) => {
   const num = parseFloat(amount) || 0;
@@ -60,8 +61,16 @@ const QuotationApproval = () => {
   const [showRejectModal, setShowRejectModal] = useState(false);
   const [rejectionReason, setRejectionReason] = useState("");
   const [approverName, setApproverName] = useState("Manager");
+  const [showEditStatusModal, setShowEditStatusModal] = useState(false);
+  const [editApprovalStatus, setEditApprovalStatus] = useState("pending");
+  const [editRejectionReason, setEditRejectionReason] = useState("");
 
-  const user = JSON.parse(localStorage.getItem("user") || "{}");
+  let user = {};
+  try {
+    user = JSON.parse(localStorage.getItem("user") || "{}");
+  } catch {
+    user = {};
+  }
   const currentUserName = user.full_name || user.name || "Manager";
 
   useEffect(() => {
@@ -73,7 +82,7 @@ const QuotationApproval = () => {
     setLoading(true);
     setError("");
     try {
-      const res = await axios.get(`${API_BASE_URL}/api/quotation?per_page=100`);
+      const res = await axios.get(`${API_BASE_URL}/api/quotation?per_page=1000`);
       let list = [];
       if (res.data?.items && Array.isArray(res.data.items)) {
         list = res.data.items;
@@ -132,8 +141,14 @@ const QuotationApproval = () => {
         if (showDetailModal) setShowDetailModal(false);
       }
     } catch (err) {
-      setError(err.response?.data?.error || "Failed to approve quotation");
-      setTimeout(() => setError(""), 3500);
+      console.error("Approve quotation error:", err);
+      const msg =
+        err.response?.data?.error ||
+        err.response?.data?.message ||
+        (err.response ? `Request failed (${err.response.status})` : err.message) ||
+        "Failed to approve quotation";
+      setError(msg);
+      setTimeout(() => setError(""), 5000);
     }
   };
 
@@ -163,8 +178,14 @@ const QuotationApproval = () => {
         fetchQuotations();
       }
     } catch (err) {
-      setError(err.response?.data?.error || "Failed to reject quotation");
-      setTimeout(() => setError(""), 3500);
+      console.error("Reject quotation error:", err);
+      const msg =
+        err.response?.data?.error ||
+        err.response?.data?.message ||
+        (err.response ? `Request failed (${err.response.status})` : err.message) ||
+        "Failed to reject quotation";
+      setError(msg);
+      setTimeout(() => setError(""), 5000);
     }
   };
 
@@ -187,6 +208,101 @@ const QuotationApproval = () => {
   const handleViewDetails = (q) => {
     setSelectedQuotation(q);
     setShowDetailModal(true);
+  };
+
+  // Print Quotation
+  const handlePrintQuotation = (q) => {
+    const itemsHtml = (q.items || [])
+      .map(
+        (it, idx) => `
+      <tr>
+        <td style="text-align:center;">${idx + 1}</td>
+        <td>${it.productName || it.name || "Item"}</td>
+        <td style="text-align:center;">${it.quantity || 1} ${it.unit || "nos"}</td>
+        <td style="text-align:right;">${formatSGD(it.price)}</td>
+        <td style="text-align:right;">${formatSGD(it.total || (it.price || 0) * (it.quantity || 1))}</td>
+      </tr>`
+      )
+      .join("");
+
+    const html = `<!DOCTYPE html><html><head><title>Quotation ${q.quotationNumber}</title>
+      <style>
+        body { font-family: Arial, sans-serif; padding: 24px; color: #1e293b; }
+        h2 { color: #0b2f6b; margin-bottom: 4px; }
+        .meta { font-size: 12px; color: #475569; margin-bottom: 14px; }
+        table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 10px; }
+        th, td { border: 1px solid #cbd5e1; padding: 7px 9px; text-align: left; }
+        th { background: #0b2f6b; color: #fff; }
+        .summary { margin-top: 16px; text-align: right; font-size: 13px; }
+      </style></head><body>
+      <h2>POWERQ MAX ENGINEERING PTE LTD — Quotation ${q.quotationNumber}</h2>
+      <div class="meta">
+        <div><strong>Customer:</strong> ${q.customerName || "-"} &nbsp;|&nbsp; <strong>Phone:</strong> ${q.customerPhone || "-"}</div>
+        <div><strong>Date:</strong> ${formatDate(q.quotationDate)} &nbsp;|&nbsp; <strong>Valid Until:</strong> ${formatDate(q.validUntil)} &nbsp;|&nbsp; <strong>Status:</strong> ${(q.approvalStatus || "Pending").toUpperCase()}</div>
+      </div>
+      <table><thead><tr>
+        <th style="text-align:center;">No.</th><th>Description</th>
+        <th style="text-align:center;">Qty</th><th style="text-align:right;">Unit Price</th><th style="text-align:right;">Total</th>
+      </tr></thead><tbody>${itemsHtml}</tbody></table>
+      <div class="summary">
+        <div>Subtotal: ${formatSGD(q.subtotal)}</div>
+        ${Number(q.discount || 0) > 0 ? `<div>Discount: -${formatSGD(q.discount)}</div>` : ""}
+        <div style="font-size:15px;font-weight:bold;margin-top:4px;">Total: ${formatSGD(q.total)}</div>
+      </div>
+      </body></html>`;
+
+    const w = window.open("", "_blank");
+    if (!w) { alert("Please allow popups to print."); return; }
+    w.document.open();
+    w.document.write(html);
+    w.document.close();
+    w.focus();
+    setTimeout(() => w.print(), 300);
+  };
+
+  // Open Edit Status Modal
+  const openEditStatusModal = (q) => {
+    setSelectedQuotation(q);
+    setEditApprovalStatus((q.approvalStatus || "pending").toLowerCase());
+    setEditRejectionReason(q.rejectionReason || "");
+    setShowEditStatusModal(true);
+  };
+
+  // Save Edited Approval Status
+  const handleSaveEditStatus = async (e) => {
+    e.preventDefault();
+    if (!selectedQuotation) return;
+    try {
+      const res = await axios.put(
+        `${API_BASE_URL}/api/quotation/${selectedQuotation.id}/approval-status`,
+        {
+          approvalStatus: editApprovalStatus,
+          approvedBy: approverName,
+          rejectionReason:
+            editApprovalStatus === "rejected"
+              ? editRejectionReason.trim() || "Rejected by approver"
+              : "",
+        }
+      );
+      if (res.data?.success) {
+        setSuccess(
+          `✅ Quotation ${selectedQuotation.quotationNumber} status updated to ${editApprovalStatus}.`
+        );
+        setTimeout(() => setSuccess(""), 3500);
+        setShowEditStatusModal(false);
+        if (showDetailModal) setShowDetailModal(false);
+        fetchQuotations();
+      }
+    } catch (err) {
+      console.error("Edit approval status error:", err);
+      const msg =
+        err.response?.data?.error ||
+        err.response?.data?.message ||
+        (err.response ? `Request failed (${err.response.status})` : err.message) ||
+        "Failed to update quotation status";
+      setError(msg);
+      setTimeout(() => setError(""), 5000);
+    }
   };
 
   // Filtered quotations
@@ -635,6 +751,13 @@ const QuotationApproval = () => {
                         >
                           <FaEye />
                         </button>
+                        <button
+                          style={{ ...styles.btnAction, backgroundColor: "#0284c7", color: "#ffffff" }}
+                          onClick={() => handlePrintQuotation(q)}
+                          title="Print Quotation"
+                        >
+                          <FaPrint />
+                        </button>
 
                         {isPending && (
                           <>
@@ -665,6 +788,13 @@ const QuotationApproval = () => {
                           </button>
                         )}
                         <button
+                          style={{ ...styles.btnAction, backgroundColor: "#2563eb", color: "#ffffff" }}
+                          onClick={() => openEditStatusModal(q)}
+                          title="Edit Approval Status"
+                        >
+                          <FaEdit /> Edit
+                        </button>
+                        <button
                           style={{ ...styles.btnAction, backgroundColor: "#dc2626", color: "#ffffff" }}
                           onClick={() => handleDeleteQuotation(q)}
                           title="Delete Quotation"
@@ -684,6 +814,133 @@ const QuotationApproval = () => {
           </div>
         )}
       </div>
+
+      {/* Edit Status Modal */}
+      {showEditStatusModal && selectedQuotation && (
+        <div style={styles.modalOverlay}>
+          <div style={{ ...styles.modalCard, maxWidth: "460px" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
+              <h3 style={{ margin: 0, fontSize: "16px", color: "#60a5fa", display: "flex", alignItems: "center", gap: "8px" }}>
+                <FaEdit /> Edit Status: {selectedQuotation.quotationNumber}
+              </h3>
+              <button
+                onClick={() => setShowEditStatusModal(false)}
+                style={{ background: "none", border: "none", color: "#94a3b8", cursor: "pointer", fontSize: "18px" }}
+              >
+                <FaTimes />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveEditStatus}>
+              <div style={{ marginBottom: "14px" }}>
+                <label style={{ display: "block", fontSize: "12px", color: "#cbd5e1", marginBottom: "6px" }}>
+                  Approval Status
+                </label>
+                <select
+                  value={editApprovalStatus}
+                  onChange={(e) => setEditApprovalStatus(e.target.value)}
+                  style={{
+                    width: "100%",
+                    backgroundColor: "#0f172a",
+                    border: "1px solid #334155",
+                    borderRadius: "8px",
+                    padding: "8px 12px",
+                    color: "#ffffff",
+                    fontSize: "13px",
+                    boxSizing: "border-box",
+                  }}
+                >
+                  <option value="pending">Pending</option>
+                  <option value="approved">Approved</option>
+                  <option value="rejected">Rejected</option>
+                </select>
+              </div>
+
+              {editApprovalStatus !== "pending" && (
+                <div style={{ marginBottom: "14px" }}>
+                  <label style={{ display: "block", fontSize: "12px", color: "#cbd5e1", marginBottom: "6px" }}>
+                    Approver Name
+                  </label>
+                  <input
+                    type="text"
+                    value={approverName}
+                    onChange={(e) => setApproverName(e.target.value)}
+                    style={{
+                      width: "100%",
+                      backgroundColor: "#0f172a",
+                      border: "1px solid #334155",
+                      borderRadius: "8px",
+                      padding: "8px 12px",
+                      color: "#ffffff",
+                      fontSize: "13px",
+                      boxSizing: "border-box",
+                    }}
+                  />
+                </div>
+              )}
+
+              {editApprovalStatus === "rejected" && (
+                <div style={{ marginBottom: "16px" }}>
+                  <label style={{ display: "block", fontSize: "12px", color: "#cbd5e1", marginBottom: "6px" }}>
+                    Reason for Rejection *
+                  </label>
+                  <textarea
+                    required
+                    placeholder="Enter rejection reason..."
+                    value={editRejectionReason}
+                    onChange={(e) => setEditRejectionReason(e.target.value)}
+                    style={{
+                      width: "100%",
+                      minHeight: "80px",
+                      backgroundColor: "#0f172a",
+                      border: "1px solid #334155",
+                      borderRadius: "8px",
+                      padding: "8px 12px",
+                      color: "#ffffff",
+                      fontSize: "13px",
+                      boxSizing: "border-box",
+                      resize: "vertical",
+                    }}
+                  />
+                </div>
+              )}
+
+              <div style={{ display: "flex", justifyContent: "flex-end", gap: "10px", marginTop: "16px" }}>
+                <button
+                  type="button"
+                  onClick={() => setShowEditStatusModal(false)}
+                  style={{
+                    backgroundColor: "#334155",
+                    color: "#e2e8f0",
+                    border: "none",
+                    borderRadius: "8px",
+                    padding: "8px 16px",
+                    cursor: "pointer",
+                    fontSize: "13px",
+                  }}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  style={{
+                    backgroundColor: "#2563eb",
+                    color: "#ffffff",
+                    border: "none",
+                    borderRadius: "8px",
+                    padding: "8px 16px",
+                    cursor: "pointer",
+                    fontSize: "13px",
+                    fontWeight: "600",
+                  }}
+                >
+                  Save Status
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Reject Modal */}
       {showRejectModal && selectedQuotation && (
@@ -910,6 +1167,18 @@ const QuotationApproval = () => {
                     <FaFileInvoiceDollar /> Create Invoice
                   </button>
                 )}
+                <button
+                  style={{ ...styles.btnAction, backgroundColor: "#0284c7", color: "#fff", padding: "8px 16px" }}
+                  onClick={() => handlePrintQuotation(selectedQuotation)}
+                >
+                  <FaPrint /> Print
+                </button>
+                <button
+                  style={{ ...styles.btnAction, backgroundColor: "#2563eb", color: "#fff", padding: "8px 16px" }}
+                  onClick={() => openEditStatusModal(selectedQuotation)}
+                >
+                  <FaEdit /> Edit Status
+                </button>
                 <button
                   style={{ ...styles.btnAction, backgroundColor: "#dc2626", color: "#fff", padding: "8px 16px" }}
                   onClick={() => handleDeleteQuotation(selectedQuotation)}

@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback } from "react";
 import axios from "axios";
 import { generateAppraisalPDF } from "./generateStaffAppraisalPDF";
 
-const API = process.env.REACT_APP_API_URL || "http://localhost:5000";
+const API = process.env.REACT_APP_API_URL || "http://127.0.0.1:5001";
 
 const APPRAISAL_TYPES = ["Annual", "Mid-year", "Probation", "Ad-hoc"];
 

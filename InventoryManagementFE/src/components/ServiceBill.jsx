@@ -18,7 +18,7 @@ import {
   FaSpinner,
 } from "react-icons/fa";
 
-const API_BASE_URL = process.env.REACT_APP_API_URL || "http://localhost:5000";
+const API_BASE_URL = process.env.REACT_APP_API_URL || "http://127.0.0.1:5001";
 
 const formatSGD = (amount) => {
   const num = parseFloat(amount) || 0;
@@ -276,6 +276,59 @@ const ServiceBill = () => {
     } finally {
       setLoading(false);
     }
+  };
+
+  const handlePrintCurrentBill = () => {
+    if (serviceItems.length === 0) {
+      alert("Please add at least one service item to print.");
+      return;
+    }
+    const itemsHtml = serviceItems
+      .map(
+        (it, i) => `
+      <tr>
+        <td style="text-align:center;">${i + 1}</td>
+        <td>${it.serviceName}</td>
+        <td style="text-align:center;">${it.quantity}</td>
+        <td style="text-align:right;">$${(parseFloat(it.price) || 0).toFixed(2)}</td>
+        <td style="text-align:right;">$${(parseFloat(it.total) || 0).toFixed(2)}</td>
+      </tr>`
+      )
+      .join("");
+
+    const html = `<!DOCTYPE html><html><head><title>Service Bill</title>
+      <style>
+        body { font-family: Arial, sans-serif; padding: 24px; color: #1e293b; }
+        h2 { color: #0b2f6b; margin-bottom: 4px; }
+        .meta { font-size: 12px; color: #475569; margin-bottom: 14px; }
+        table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 10px; }
+        th, td { border: 1px solid #cbd5e1; padding: 7px 9px; text-align: left; }
+        th { background: #0b2f6b; color: #fff; }
+        .summary { margin-top: 16px; text-align: right; font-size: 13px; }
+      </style></head><body>
+      <h2>POWERQ MAX ENGINEERING PTE LTD — Service Bill</h2>
+      <div class="meta">
+        <div><strong>Customer:</strong> ${customerName || "-"} &nbsp;|&nbsp; <strong>Phone:</strong> ${customerPhone || "-"}</div>
+        <div><strong>Payment:</strong> ${paymentMethod} (${paymentStatus}) &nbsp;|&nbsp; <strong>Date:</strong> ${new Date().toLocaleDateString()}</div>
+      </div>
+      <table><thead><tr>
+        <th style="text-align:center;">No.</th><th>Service Description</th>
+        <th style="text-align:center;">Qty</th><th style="text-align:right;">Price</th><th style="text-align:right;">Total</th>
+      </tr></thead><tbody>${itemsHtml}</tbody></table>
+      <div class="summary">
+        <div>Subtotal: ${formatSGD(subtotal)}</div>
+        ${totalGST > 0 ? `<div>GST: ${formatSGD(totalGST)}</div>` : ""}
+        <div style="font-size:15px;font-weight:bold;margin-top:4px;">Total Payable: ${formatSGD(grandTotal)}</div>
+      </div>
+      </body></html>`;
+
+    const w = window.open("", "_blank");
+    if (!w) { alert("Please allow popups to print."); return; }
+    w.document.open();
+    w.document.write(html);
+    w.document.close();
+    w.focus();
+    setTimeout(() => w.print(), 300);
   };
 
   const styles = {
@@ -788,13 +841,20 @@ const ServiceBill = () => {
             </div>
 
             {/* Actions */}
-            <div style={{ marginTop: "20px" }}>
+            <div style={{ marginTop: "20px", display: "flex", gap: "10px" }}>
               <button
-                style={{ ...styles.btnPrimary, width: "100%", justifyContent: "center" }}
+                style={{ ...styles.btnPrimary, flex: 1, justifyContent: "center" }}
                 onClick={saveBillToDatabase}
                 disabled={loading}
               >
                 {loading ? <FaSpinner className="animate-spin" /> : <FaSave />} Save Service Bill
+              </button>
+              <button
+                type="button"
+                style={{ ...styles.btnPrimary, backgroundColor: "#7c3aed", justifyContent: "center" }}
+                onClick={handlePrintCurrentBill}
+              >
+                <FaPrint /> Print
               </button>
             </div>
           </div>

@@ -1,5 +1,5 @@
 // boqUtils.js - shared helpers
-export const API = process.env.REACT_APP_API_URL || "http://localhost:5000";
+export const API = process.env.REACT_APP_API_URL || "http://127.0.0.1:5001";
 
 export const fmt = (n) =>
   `$${(parseFloat(n) || 0).toLocaleString("en-SG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;

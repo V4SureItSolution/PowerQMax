@@ -1,7 +1,7 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import axios from "axios";
 
-const API = process.env.REACT_APP_API_URL || "http://localhost:5000";
+const API = process.env.REACT_APP_API_URL || "http://127.0.0.1:5001";
 const TAX_CODES = ["TX", "ZP", "IM", "BL", "NR", "EP"];
 const GST_CLAIMABLE = new Set(["TX", "IM"]);
 
@@ -27,6 +27,19 @@ const PurchaseBills = () => {
   const [ok, setOk]               = useState("");
   const [newPeriod, setNewPeriod] = useState("");
   const [showNew, setShowNew]     = useState(false);
+  const dirtyIdsRef               = useRef(new Set());
+
+  const hasBillData = (r) =>
+    Boolean(
+      r?.billDate ||
+      (r?.supplier && r.supplier.trim()) ||
+      (r?.supplierGstNo && r.supplierGstNo.trim()) ||
+      (r?.billNo && r.billNo.trim()) ||
+      (r?.description && r.description.trim()) ||
+      (r?.taxCode && r.taxCode.trim()) ||
+      parseFloat(r?.amountExclGst) > 0 ||
+      parseFloat(r?.gstPaid) > 0
+    );
 
   const notify = (msg, isErr = false) => {
     if (isErr) { setErr(msg); setTimeout(() => setErr(""), 4000); }
@@ -45,6 +58,7 @@ const PurchaseBills = () => {
     setLoading(true);
     try {
       const r = await axios.get(`${API}/api/purchase-bills?period=${encodeURIComponent(period)}`);
+      dirtyIdsRef.current.clear();
       setRows(r.data || []);
     } catch { notify("Failed to load rows", true); }
     finally { setLoading(false); }
@@ -85,18 +99,60 @@ const PurchaseBills = () => {
       const gst  = parseFloat(r.gstPaid)       || 0;
       r.total        = (excl + gst).toFixed(2);
       r.gstClaimable = GST_CLAIMABLE.has(r.taxCode) ? gst.toFixed(2) : "0.00";
+      if (r.id) dirtyIdsRef.current.add(r.id);
       next[idx] = r;
       return next;
     });
   };
 
-  const saveRow = async (row) => {
+  const addNextRowIfNeeded = async (savedRow) => {
+    if (!selPeriod || !hasBillData(savedRow)) return;
+    setRows(prev => {
+      const last = prev[prev.length - 1];
+      if (last && last.id === savedRow.id) {
+        // Trigger adding next blank row asynchronously
+        axios.post(`${API}/api/purchase-bills/row`, { period: selPeriod })
+          .then(res => {
+            const newRow = res.data?.row;
+            if (newRow) {
+              setRows(curr => (curr.some(r => r.id === newRow.id) ? curr : [...curr, newRow]));
+            }
+          })
+          .catch(() => {});
+      }
+      return prev;
+    });
+  };
+
+  const handleAddRow = async () => {
+    if (!selPeriod) return;
+    try {
+      const res = await axios.post(`${API}/api/purchase-bills/row`, { period: selPeriod });
+      const newRow = res.data?.row;
+      if (newRow) {
+        setRows(prev => (prev.some(r => r.id === newRow.id) ? prev : [...prev, newRow]));
+      }
+    } catch (ex) {
+      notify(ex.response?.data?.error || "Failed to add row", true);
+    }
+  };
+
+  const saveRow = async (row, { silent = false } = {}) => {
+    if (!row) return;
     setSaving(row.id);
     try {
       await axios.put(`${API}/api/purchase-bills/${row.id}`, row);
-      notify("Saved");
+      dirtyIdsRef.current.delete(row.id);
+      if (!silent) notify("Saved");
+      await addNextRowIfNeeded(row);
     } catch (ex) { notify(ex.response?.data?.error || "Save failed", true); }
     finally { setSaving(null); }
+  };
+
+  const handleCellBlur = (row) => {
+    if (row && dirtyIdsRef.current.has(row.id)) {
+      saveRow(row, { silent: true });
+    }
   };
 
   // Totals
@@ -112,7 +168,7 @@ const PurchaseBills = () => {
       type={type}
       value={row[field] ?? ""}
       onChange={e => updateRow(idx, field, e.target.value)}
-      onBlur={() => saveRow(rows[idx])}
+      onBlur={() => handleCellBlur(rows[idx])}
       style={{ ...T.input, width, textAlign: align }}
     />
   );
@@ -142,6 +198,7 @@ const PurchaseBills = () => {
           {periods.map(p => <option key={p} value={p}>{p}</option>)}
         </select>
         <button style={T.btn("#2563eb")} onClick={() => setShowNew(true)}>+ New Period</button>
+        {selPeriod && <button style={T.btn("#10b981")} onClick={handleAddRow}>+ Add Bill Row</button>}
         {selPeriod && <button style={T.btn("#dc2626")} onClick={deletePeriod}>Delete Period</button>}
       </div>
 
@@ -221,7 +278,7 @@ const PurchaseBills = () => {
                       <select
                         value={row.taxCode || ""}
                         onChange={e => updateRow(idx, "taxCode", e.target.value)}
-                        onBlur={() => saveRow(rows[idx])}
+                        onBlur={() => handleCellBlur(rows[idx])}
                         style={{ ...T.input, width: 70, textAlign: "center" }}
                       >
                         <option value="">—</option>

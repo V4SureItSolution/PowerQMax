@@ -17,7 +17,7 @@ import {
   FaCalendarAlt,
 } from "react-icons/fa";
 
-const API_BASE_URL = process.env.REACT_APP_API_URL || "http://localhost:5000";
+const API_BASE_URL = process.env.REACT_APP_API_URL || "http://127.0.0.1:5001";
 
 const getSgDateString = (d = new Date()) =>
   new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Singapore" }).format(d);

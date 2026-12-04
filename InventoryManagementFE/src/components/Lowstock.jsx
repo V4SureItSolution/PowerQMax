@@ -8,7 +8,7 @@ import * as XLSX from "xlsx";
 import { saveAs } from "file-saver";
 import { useNavigate } from "react-router-dom";
 
-const API_URL = "http://localhost:5000/api/products";
+const API_URL = "http://127.0.0.1:5001/api/products";
 
 export default function LowStockPage() {
   const navigate = useNavigate();

@@ -3,10 +3,10 @@ import axios from "axios";
 import { POWERQ_LOGO_BASE64, BCA_LOGO_BASE64 } from "../assets/invoiceLogos";
 import { COMPANY_STAMP_CSS, renderCompanyStampHeading, renderCompanyStamp, renderDocumentFooterHtml, DOC_PRINT_SCRIPT, printDocumentHtml } from "../assets/companyStampHelper";
 
-const InvoicePage = () => {
+const InvoicePage = ({ paidOnly = false }) => {
   // Create axios instance with credentials
   const api = axios.create({
-    baseURL: 'http://localhost:5000/api',
+    baseURL: 'http://127.0.0.1:5001/api',
     withCredentials: true,
     headers: {
       'Content-Type': 'application/json',
@@ -306,7 +306,7 @@ const InvoicePage = () => {
     setError('');
 
     try {
-      const url = `/invoice?page=${pagination.page}&per_page=${pagination.per_page}`;
+      const url = `/invoice?page=${pagination.page}&per_page=${pagination.per_page}${paidOnly ? '&payment_status=paid' : ''}`;
       const response = await api.get(url);
 
       if (response.data && response.data.success) {
@@ -358,7 +358,11 @@ const InvoicePage = () => {
     }
 
     // Status filter
-    if (filterStatus !== 'all') {
+    if (paidOnly) {
+      filtered = filtered.filter(inv =>
+        (inv.payment_status || inv.paymentStatus || '').toLowerCase() === 'paid'
+      );
+    } else if (filterStatus !== 'all') {
       filtered = filtered.filter(inv =>
         (inv.payment_status || inv.paymentStatus) === filterStatus
       );

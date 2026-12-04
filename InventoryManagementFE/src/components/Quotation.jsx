@@ -3,14 +3,14 @@ import axios from "axios";
 import * as XLSX from 'xlsx';
 import { saveAs } from 'file-saver';
 import jsPDF from 'jspdf';
-import 'jspdf-autotable';
+import autoTable from 'jspdf-autotable';
 import { POWERQ_LOGO_BASE64, BCA_LOGO_BASE64 } from "../assets/invoiceLogos";
 import { COMPANY_STAMP_CSS, renderCompanyStampHeading, renderCompanyStamp, renderDocumentFooterHtml, DOC_PRINT_SCRIPT, printDocumentHtml } from "../assets/companyStampHelper";
 
 const QuotationPage = () => {
   // Create axios instance with credentials
   const api = axios.create({
-    baseURL: 'http://localhost:5000/api',
+    baseURL: 'http://127.0.0.1:5001/api',
     withCredentials: true,
     headers: {
       'Content-Type': 'application/json'
@@ -320,6 +320,48 @@ const QuotationPage = () => {
     }
   };
 
+  const handlePrintQuotationsList = () => {
+    if (filteredQuotations.length === 0) {
+      setError("No quotations to print");
+      setTimeout(() => setError(''), 3000);
+      return;
+    }
+    const totalAmount = filteredQuotations.reduce((sum, q) => sum + Number(q.total || 0), 0);
+    const rowsHtml = filteredQuotations.map((q, idx) => `
+      <tr>
+        <td style="text-align:center;">${idx + 1}</td>
+        <td>${q.quotationNumber || ''}</td>
+        <td>${q.quotationDate ? new Date(q.quotationDate).toLocaleDateString() : ''}</td>
+        <td>${q.customerName || ''}</td>
+        <td>${q.customerPhone || ''}</td>
+        <td>${q.validUntil ? new Date(q.validUntil).toLocaleDateString() : ''}</td>
+        <td>${q.approvalStatus || 'pending'}</td>
+        <td style="text-align:right;">$${Number(q.total || 0).toFixed(2)}</td>
+      </tr>
+    `).join('');
+
+    const html = `<!DOCTYPE html><html><head><title>Quotations Report</title>
+      <style>
+        body { font-family: Arial, sans-serif; padding: 24px; color: #1e293b; }
+        h2 { color: #0b2f6b; margin-bottom: 4px; }
+        .meta { font-size: 12px; color: #64748b; margin-bottom: 16px; }
+        table { width: 100%; border-collapse: collapse; font-size: 12px; }
+        th, td { border: 1px solid #cbd5e1; padding: 7px 9px; text-align: left; }
+        th { background: #0b2f6b; color: #fff; }
+        tr:nth-child(even) { background: #f8fafc; }
+        .total { margin-top: 14px; font-size: 14px; font-weight: bold; text-align: right; }
+      </style></head><body>
+      <h2>POWERQ MAX ENGINEERING PTE LTD — Quotations Report</h2>
+      <div class="meta">Generated: ${new Date().toLocaleString()} | Total Quotations: ${filteredQuotations.length}</div>
+      <table><thead><tr>
+        <th style="text-align:center;">S.No</th><th>Quotation #</th><th>Date</th><th>Customer</th>
+        <th>Phone</th><th>Valid Until</th><th>Status</th><th style="text-align:right;">Total (SGD)</th>
+      </tr></thead><tbody>${rowsHtml}</tbody></table>
+      <div class="total">Total Amount: $${totalAmount.toFixed(2)}</div>
+      </body></html>`;
+    printDocumentHtml(html, "PowerQmax_Quotations_Report");
+  };
+
   // Export to PDF
   const handleExportPDF = () => {
     try {
@@ -343,7 +385,7 @@ const QuotationPage = () => {
         filterY += 5;
       }
 
-      const totalAmount = filteredQuotations.reduce((sum, q) => sum + (q.total || 0), 0);
+      const totalAmount = filteredQuotations.reduce((sum, q) => sum + Number(q.total || 0), 0);
 
       doc.setFontSize(11);
       doc.setTextColor(0, 0, 0);
@@ -356,16 +398,16 @@ const QuotationPage = () => {
 
       const tableRows = filteredQuotations.map(q => [
         q.quotationNumber || '',
-        new Date(q.quotationDate).toLocaleDateString(),
+        q.quotationDate ? new Date(q.quotationDate).toLocaleDateString() : '',
         (q.customerName || '').substring(0, 20),
         q.customerPhone || '',
-        new Date(q.validUntil).toLocaleDateString(),
-        (q.total || 0).toFixed(2)
+        q.validUntil ? new Date(q.validUntil).toLocaleDateString() : '',
+        Number(q.total || 0).toFixed(2)
       ]);
 
       const startY = filterY + 22;
 
-      doc.autoTable({
+      autoTable(doc, {
         head: [tableColumn],
         body: tableRows,
         startY: startY,
@@ -1342,6 +1384,13 @@ const QuotationPage = () => {
             title="Export to PDF"
           >
             📄 PDF
+          </button>
+          <button
+            style={styles.exportButton}
+            onClick={handlePrintQuotationsList}
+            title="Print Quotations Report"
+          >
+            🖨️ Print
           </button>
           <button
             style={styles.createButton}

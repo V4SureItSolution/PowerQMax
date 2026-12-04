@@ -6,17 +6,29 @@ from datetime import datetime
 purchase_bill_bp = Blueprint('purchase_bill_bp', __name__)
 
 
-def _ensure_40_rows(period_label):
-    """Auto-create 40 empty rows for a period if not present."""
-    existing = {r.row_no for r in PurchaseBill.query.filter_by(period_label=period_label).all()}
-    if len(existing) < 40:
-        for i in range(1, 41):
-            if i not in existing:
-                db.session.add(PurchaseBill(row_no=i, period_label=period_label))
+def _has_bill_data(r):
+    """Return True if the purchase bill row has any user-entered data."""
+    return bool(
+        r.bill_date
+        or (r.supplier and r.supplier.strip())
+        or (r.supplier_gst_no and r.supplier_gst_no.strip())
+        or (r.bill_no and r.bill_no.strip())
+        or (r.description and r.description.strip())
+        or (r.tax_code and r.tax_code.strip())
+        or (r.amount_excl_gst and float(r.amount_excl_gst) != 0)
+        or (r.gst_paid and float(r.gst_paid) != 0)
+    )
+
+
+def _ensure_initial_row(period_label):
+    """Auto-create row 1 for a period if no rows exist yet."""
+    exists = PurchaseBill.query.filter_by(period_label=period_label).first()
+    if not exists:
+        db.session.add(PurchaseBill(row_no=1, period_label=period_label))
         db.session.commit()
 
 
-# GET all rows for a period (auto-create 40 if missing)
+# GET rows for a period (filled rows + 1 blank entry row)
 @purchase_bill_bp.route('/purchase-bills', methods=['GET'])
 def get_bills():
     try:
@@ -27,15 +39,23 @@ def get_bills():
                           .distinct().order_by(PurchaseBill.period_label.desc()).all()
             return jsonify([p[0] for p in periods if p[0]]), 200
 
-        _ensure_40_rows(period)
-        rows = PurchaseBill.query.filter_by(period_label=period)\
-                   .order_by(PurchaseBill.row_no).all()
-        return jsonify([r.to_dict() for r in rows]), 200
+        _ensure_initial_row(period)
+        all_rows = PurchaseBill.query.filter_by(period_label=period)\
+                       .order_by(PurchaseBill.row_no).all()
+
+        # Find the last row that has data, and include at most one blank row after it
+        last_filled_idx = -1
+        for idx, r in enumerate(all_rows):
+            if _has_bill_data(r):
+                last_filled_idx = idx
+
+        visible_rows = all_rows[:last_filled_idx + 2] if last_filled_idx >= 0 else all_rows[:1]
+        return jsonify([r.to_dict() for r in visible_rows]), 200
     except Exception as e:
         return jsonify({'error': str(e)}), 500
 
 
-# CREATE a new period (just initialises 40 rows)
+# CREATE a new period (starts with 1 row)
 @purchase_bill_bp.route('/purchase-bills/period', methods=['POST'])
 def create_period():
     try:
@@ -46,8 +66,40 @@ def create_period():
         exists = PurchaseBill.query.filter_by(period_label=period).first()
         if exists:
             return jsonify({'error': 'Period already exists'}), 400
-        _ensure_40_rows(period)
+        _ensure_initial_row(period)
         return jsonify({'success': True, 'period': period}), 201
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'error': str(e)}), 500
+
+
+# ADD a new row to a period
+@purchase_bill_bp.route('/purchase-bills/row', methods=['POST'])
+def add_bill_row():
+    try:
+        d = request.get_json() or {}
+        period = (d.get('period') or '').strip()
+        if not period:
+            return jsonify({'error': 'period is required'}), 400
+
+        rows = PurchaseBill.query.filter_by(period_label=period)\
+                   .order_by(PurchaseBill.row_no).all()
+
+        # If there is already a trailing empty row beyond the last filled row, reuse it
+        last_filled_idx = -1
+        for idx, r in enumerate(rows):
+            if _has_bill_data(r):
+                last_filled_idx = idx
+
+        if last_filled_idx + 1 < len(rows):
+            next_row = rows[last_filled_idx + 1]
+            return jsonify({'success': True, 'row': next_row.to_dict()}), 200
+
+        next_row_no = (rows[-1].row_no + 1) if rows else 1
+        new_row = PurchaseBill(row_no=next_row_no, period_label=period)
+        db.session.add(new_row)
+        db.session.commit()
+        return jsonify({'success': True, 'row': new_row.to_dict()}), 201
     except Exception as e:
         db.session.rollback()
         return jsonify({'error': str(e)}), 500

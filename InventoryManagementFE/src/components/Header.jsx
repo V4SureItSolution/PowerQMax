@@ -12,7 +12,7 @@ import {
   formatSingaporeDate,
 } from "../utils/singaporeTime";
 
-const API = "http://localhost:5000/api";
+const API = "http://127.0.0.1:5001/api";
 
 const formatDate = (d) => {
   if (!d) return "—";
