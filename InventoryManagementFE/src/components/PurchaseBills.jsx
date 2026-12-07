@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import axios from "axios";
+import { POWERQ_LOGO_BASE64, BCA_LOGO_BASE64 } from "../assets/invoiceLogos";
+import { COMPANY_STAMP_CSS, DOC_PRINT_SCRIPT, renderCompanyStamp, printDocumentHtml } from "../assets/companyStampHelper";
 
 const API = process.env.REACT_APP_API_URL || "http://127.0.0.1:5001";
 const TAX_CODES = ["TX", "ZP", "IM", "BL", "NR", "EP"];
@@ -144,9 +146,123 @@ const PurchaseBills = () => {
       await axios.put(`${API}/api/purchase-bills/${row.id}`, row);
       dirtyIdsRef.current.delete(row.id);
       if (!silent) notify("Saved");
-      await addNextRowIfNeeded(row);
     } catch (ex) { notify(ex.response?.data?.error || "Save failed", true); }
     finally { setSaving(null); }
+  };
+
+  const handlePrintPurchaseBills = () => {
+    const filled = rows.filter(hasBillData);
+    const list = filled.length > 0 ? filled : rows;
+    if (list.length === 0) {
+      notify("No purchase bills to print", true);
+      return;
+    }
+    const rowsHtml = list.map((r, i) => `
+      <tr>
+        <td style="text-align:center;">${r.rowNo || i + 1}</td>
+        <td>${r.billDate || "-"}</td>
+        <td>${r.supplier || "-"}</td>
+        <td>${r.supplierGstNo || "-"}</td>
+        <td>${r.billNo || "-"}</td>
+        <td>${r.description || "-"}</td>
+        <td style="text-align:center;">${r.taxCode || "-"}</td>
+        <td style="text-align:right;">$${fmt(r.amountExclGst)}</td>
+        <td style="text-align:right;">$${fmt(r.gstPaid)}</td>
+        <td style="text-align:right;">$${fmt(r.gstClaimable)}</td>
+        <td style="text-align:right;font-weight:bold;">$${fmt(r.total)}</td>
+      </tr>
+    `).join("");
+
+    const html = `<!DOCTYPE html><html><head><title>Purchase Bills - ${selPeriod}</title>
+      <style>
+        body { font-family: Arial, sans-serif; padding: 24px; color: #1e293b; }
+        .hdr { display: flex; justify-content: space-between; align-items: center; border-bottom: 3px solid #0b2f6b; padding-bottom: 12px; margin-bottom: 14px; }
+        .hdr img { height: 54px; object-fit: contain; }
+        .hdr-mid { text-align: center; flex: 1; padding: 0 12px; }
+        .hdr-mid h2 { margin: 0; color: #0b2f6b; font-size: 18px; }
+        .hdr-mid p { margin: 2px 0; font-size: 11px; color: #475569; }
+        .title-bar { background: #0b2f6b; color: #fff; text-align: center; padding: 6px; font-weight: bold; font-size: 13px; margin-bottom: 12px; }
+        table { width: 100%; border-collapse: collapse; font-size: 11px; }
+        th, td { border: 1px solid #cbd5e1; padding: 6px 8px; text-align: left; }
+        th { background: #1e3a8a; color: #fff; }
+        tfoot td { background: #0b2f6b; color: #fff; font-weight: bold; }
+        .stamp-wrap { margin-top: 24px; display: flex; justify-content: flex-end; }
+        ${COMPANY_STAMP_CSS}
+      </style></head><body>
+      <div class="hdr">
+        <img src="${POWERQ_LOGO_BASE64}" alt="PowerQ Max" />
+        <div class="hdr-mid">
+          <h2>POWERQ MAX ENGINEERING PTE LTD</h2>
+          <p>10 Jalan Besar, #15-02, Sim Lim Tower, Singapore 208787 | Tel: +65 9860 4001</p>
+          <p>Email: powerqmaxengineering@gmail.com | UEN: 202649167W | BCA Registered Contractor</p>
+        </div>
+        <img src="${BCA_LOGO_BASE64}" alt="BCA" />
+      </div>
+      <div class="title-bar">PURCHASE BILLS REGISTER (INPUT TAX) — ${selPeriod}</div>
+      <table>
+        <thead><tr>
+          <th style="text-align:center;">No.</th><th>Bill Date</th><th>Supplier</th><th>GST Reg No</th>
+          <th>Bill No</th><th>Description</th><th style="text-align:center;">Tax Code</th>
+          <th style="text-align:right;">Excl GST</th><th style="text-align:right;">GST Paid</th>
+          <th style="text-align:right;">Claimable</th><th style="text-align:right;">Total</th>
+        </tr></thead>
+        <tbody>${rowsHtml}</tbody>
+        <tfoot><tr>
+          <td colspan="7">TOTAL</td>
+          <td style="text-align:right;">$${fmt(totals.amountExclGst)}</td>
+          <td style="text-align:right;">$${fmt(totals.gstPaid)}</td>
+          <td style="text-align:right;">$${fmt(totals.gstClaimable)}</td>
+          <td style="text-align:right;">$${fmt(totals.total)}</td>
+        </tr></tfoot>
+      </table>
+      <div class="stamp-wrap">${renderCompanyStamp()}</div>
+      ${DOC_PRINT_SCRIPT}
+      </body></html>`;
+    printDocumentHtml(html, `PowerQmax_PurchaseBills_${selPeriod}`);
+  };
+
+  const handlePrintSingleBill = (row) => {
+    const html = `<!DOCTYPE html><html><head><title>Purchase Bill ${row.billNo || row.rowNo}</title>
+      <style>
+        body { font-family: Arial, sans-serif; padding: 28px; color: #1e293b; }
+        .hdr { display: flex; justify-content: space-between; align-items: center; border-bottom: 3px solid #0b2f6b; padding-bottom: 12px; margin-bottom: 16px; }
+        .hdr img { height: 56px; object-fit: contain; }
+        .hdr-mid { text-align: center; flex: 1; padding: 0 12px; }
+        .hdr-mid h2 { margin: 0; color: #0b2f6b; font-size: 18px; }
+        .hdr-mid p { margin: 2px 0; font-size: 11px; color: #475569; }
+        .title-bar { background: #0b2f6b; color: #fff; text-align: center; padding: 7px; font-weight: bold; font-size: 14px; margin-bottom: 16px; }
+        .grid { width: 100%; border-collapse: collapse; font-size: 13px; margin-bottom: 18px; }
+        .grid td { border: 1px solid #cbd5e1; padding: 8px 12px; }
+        .lbl { background: #f1f5f9; font-weight: bold; width: 32%; color: #334155; }
+        .stamp-wrap { margin-top: 28px; display: flex; justify-content: flex-end; }
+        ${COMPANY_STAMP_CSS}
+      </style></head><body>
+      <div class="hdr">
+        <img src="${POWERQ_LOGO_BASE64}" alt="PowerQ Max" />
+        <div class="hdr-mid">
+          <h2>POWERQ MAX ENGINEERING PTE LTD</h2>
+          <p>10 Jalan Besar, #15-02, Sim Lim Tower, Singapore 208787 | Tel: +65 9860 4001</p>
+          <p>Email: powerqmaxengineering@gmail.com | UEN: 202649167W</p>
+        </div>
+        <img src="${BCA_LOGO_BASE64}" alt="BCA" />
+      </div>
+      <div class="title-bar">PURCHASE BILL VOUCHER — ${selPeriod}</div>
+      <table class="grid">
+        <tr><td class="lbl">Bill No</td><td>${row.billNo || "-"}</td></tr>
+        <tr><td class="lbl">Bill Date</td><td>${row.billDate || "-"}</td></tr>
+        <tr><td class="lbl">Supplier</td><td>${row.supplier || "-"}</td></tr>
+        <tr><td class="lbl">Supplier GST Reg No</td><td>${row.supplierGstNo || "-"}</td></tr>
+        <tr><td class="lbl">Description</td><td>${row.description || "-"}</td></tr>
+        <tr><td class="lbl">Tax Code</td><td>${row.taxCode || "-"}</td></tr>
+        <tr><td class="lbl">Amount Excl GST (SGD)</td><td>$${fmt(row.amountExclGst)}</td></tr>
+        <tr><td class="lbl">GST Paid (SGD)</td><td>$${fmt(row.gstPaid)}</td></tr>
+        <tr><td class="lbl">GST Claimable (SGD)</td><td>$${fmt(row.gstClaimable)}</td></tr>
+        <tr><td class="lbl">Total Amount (SGD)</td><td style="font-weight:bold;font-size:15px;">$${fmt(row.total)}</td></tr>
+      </table>
+      <div class="stamp-wrap">${renderCompanyStamp()}</div>
+      ${DOC_PRINT_SCRIPT}
+      </body></html>`;
+    printDocumentHtml(html, `PowerQmax_PurchaseBill_${row.billNo || row.rowNo}`);
   };
 
   const handleCellBlur = (row) => {
@@ -199,6 +315,7 @@ const PurchaseBills = () => {
         </select>
         <button style={T.btn("#2563eb")} onClick={() => setShowNew(true)}>+ New Period</button>
         {selPeriod && <button style={T.btn("#10b981")} onClick={handleAddRow}>+ Add Bill Row</button>}
+        {selPeriod && <button style={T.btn("#7c3aed")} onClick={handlePrintPurchaseBills}>🖨️ Print</button>}
         {selPeriod && <button style={T.btn("#dc2626")} onClick={deletePeriod}>Delete Period</button>}
       </div>
 
@@ -259,7 +376,7 @@ const PurchaseBills = () => {
                     ["GST Paid (S$)", "100px", "right"],
                     ["GST Claimable (S$)", "110px", "right"],
                     ["Total (S$)", "100px", "right"],
-                    ["Save", "50px", "center"],
+                    ["Actions", "90px", "center"],
                   ].map(([h, w, align]) => (
                     <th key={h} style={{ ...T.th, width: w, textAlign: align }}>{h}</th>
                   ))}
@@ -294,13 +411,21 @@ const PurchaseBills = () => {
                     <td style={{ ...T.td, textAlign: "right", fontWeight: 700, color: parseFloat(row.total) > 0 ? "#38bdf8" : "#475569" }}>
                       {fmt(row.total)}
                     </td>
-                    <td style={{ ...T.td, textAlign: "center" }}>
+                    <td style={{ ...T.td, textAlign: "center", whiteSpace: "nowrap" }}>
                       <button
-                        style={{ ...T.btn("#2563eb"), padding: "3px 8px", fontSize: 10 }}
+                        style={{ ...T.btn("#2563eb"), padding: "3px 8px", fontSize: 10, marginRight: 4 }}
                         onClick={() => saveRow(row)}
                         disabled={saving === row.id}
+                        title="Save row"
                       >
                         {saving === row.id ? "..." : "💾"}
+                      </button>
+                      <button
+                        style={{ ...T.btn("#7c3aed"), padding: "3px 8px", fontSize: 10 }}
+                        onClick={() => handlePrintSingleBill(row)}
+                        title="Print this purchase bill"
+                      >
+                        🖨️
                       </button>
                     </td>
                   </tr>

@@ -261,6 +261,15 @@ export const printDocumentHtml = (printContent, documentTitle) => {
         frameDoc.title = docTitle;
       } catch (e) {}
     }
+
+    if (!/window\.print\s*\(/i.test(printContent)) {
+      setTimeout(() => {
+        try {
+          printFrame.contentWindow.focus();
+          printFrame.contentWindow.print();
+        } catch (e) {}
+      }, 350);
+    }
   } catch (err) {
     try {
       const blob = new Blob([printContent], { type: 'text/html;charset=utf-8' });

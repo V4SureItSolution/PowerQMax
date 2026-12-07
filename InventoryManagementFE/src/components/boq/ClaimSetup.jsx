@@ -9,7 +9,7 @@ import {
   fetchQuotationByNumber,
   mapQuotationToProgressClaim,
 } from "./boqUtils";
-import { FaSave, FaPlus, FaFilePdf, FaMagic } from "react-icons/fa";
+import { FaSave, FaPlus, FaFilePdf, FaMagic, FaEye, FaPrint } from "react-icons/fa";
 
 const FIELD = ({ label, children }) => (
   <div>
@@ -35,7 +35,7 @@ const Section = ({ title, children }) => (
   </div>
 );
 
-const ClaimSetup = ({ project, onProjectUpdated, onClaimChanged, onExportPDF, exporting }) => {
+const ClaimSetup = ({ project, onProjectUpdated, onClaimChanged, onExportPDF, onPrintClaim, onViewClaim, exporting }) => {
   const [claims, setClaims]     = useState([]);
   const [selId, setSelId]       = useState(null);
   const [form, setForm]         = useState(null);
@@ -285,6 +285,12 @@ const ClaimSetup = ({ project, onProjectUpdated, onClaimChanged, onExportPDF, ex
             <>
               <button type="button" style={T.btn("#10b981")} onClick={save} disabled={saving}>
                 <FaSave /> {saving ? "Saving..." : "Save Setup"}
+              </button>
+              <button type="button" style={T.btn("#334155")} onClick={() => onViewClaim?.(form)}>
+                <FaEye /> View
+              </button>
+              <button type="button" style={T.btn("#7c3aed")} onClick={() => onPrintClaim?.(form)}>
+                <FaPrint /> Print
               </button>
               <button type="button" style={T.btn("#dc2626")} onClick={() => onExportPDF?.(form)} disabled={exporting}>
                 <FaFilePdf /> {exporting ? "Generating..." : "Export 5-Page PDF"}

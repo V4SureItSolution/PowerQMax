@@ -142,7 +142,6 @@ def update_appraisal(aid):
 def delete_appraisal(aid):
     try:
         a = StaffAppraisal.query.get_or_404(aid)
-        if a.status != 'draft': return jsonify({'error': 'Only draft can be deleted'}), 400
         db.session.delete(a)
         db.session.commit()
         return jsonify({'success': True}), 200

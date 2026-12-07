@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useCallback } from "react";
 import axios from "axios";
 import { generateExpenseClaimPDF } from "./generateExpenseClaimPDF";
-import { Eye } from "lucide-react";
-import { ActionGroup, ActionBtn } from "./ActionMenu";
+import { POWERQ_LOGO_BASE64, BCA_LOGO_BASE64 } from "../assets/invoiceLogos";
+import { COMPANY_STAMP_CSS, DOC_PRINT_SCRIPT, renderCompanyStamp, printDocumentHtml } from "../assets/companyStampHelper";
 
 const API = process.env.REACT_APP_API_URL || "http://127.0.0.1:5001";
 const CATEGORIES = ['Transport/Taxi','Fuel/Petrol','Parking','ERP/Toll','Meals','Materials/Tools','Phone','Others'];
@@ -29,6 +29,7 @@ const ExpenseClaim = () => {
   const [claims,setClaims]     = useState([]);
   const [loading,setLoading]   = useState(true);
   const [editClaim,setEditClaim] = useState(null);
+  const [viewOnly,setViewOnly] = useState(false);
   const [employees,setEmployees] = useState([]);
   const [saving,setSaving]     = useState(false);
   const [err,setErr]           = useState('');
@@ -59,11 +60,24 @@ const ExpenseClaim = () => {
 
   useEffect(()=>{load();},[load]);
 
-  const openEdit = async id => {
+  const openEdit = async (id, isViewOnly = false) => {
     try{
       const r = await axios.get(`${API}/api/expense-claims/${id}`);
+      setViewOnly(isViewOnly);
       setEditClaim(r.data);
     }catch{notify('Failed to load claim',true);}
+  };
+
+  const deleteClaim = async (c) => {
+    if (!window.confirm(`Delete Expense Claim ${c.claimRef}?`)) return;
+    try {
+      await axios.delete(`${API}/api/expense-claims/${c.id}`);
+      notify(`Deleted ${c.claimRef}`);
+      if (editClaim?.id === c.id) { setEditClaim(null); setViewOnly(false); }
+      load();
+    } catch (ex) {
+      notify(ex.response?.data?.error || 'Delete failed', true);
+    }
   };
 
   const createNew = async () => {
@@ -128,9 +142,82 @@ const ExpenseClaim = () => {
 
   const setH = (field,val) => setEditClaim(p=>({...p,[field]:val}));
 
+  const handlePrintClaim = (claim) => {
+    if (!claim) return;
+    const lines = (claim.lines || []).filter(l => l.date || l.description || parseFloat(l.amount) > 0);
+    const linesHtml = lines.map((l, i) => `
+      <tr>
+        <td style="text-align:center;">${i + 1}</td>
+        <td>${l.date || "-"}</td>
+        <td>${l.description || "-"}</td>
+        <td>${l.category || "-"}</td>
+        <td>${l.receiptNo || "-"}</td>
+        <td style="text-align:right;">$${fmt(l.amount)}</td>
+      </tr>
+    `).join("") || `<tr><td colspan="6" style="text-align:center;color:#64748b;">No expense lines</td></tr>`;
+
+    const html = `<!DOCTYPE html><html><head><title>Expense Claim - ${claim.claimRef}</title>
+      <style>
+        body { font-family: Arial, sans-serif; padding: 24px; color: #1e293b; }
+        .hdr { display: flex; justify-content: space-between; align-items: center; border-bottom: 3px solid #0b2f6b; padding-bottom: 10px; margin-bottom: 14px; }
+        .hdr img { height: 52px; object-fit: contain; }
+        .hdr-mid { text-align: center; flex: 1; padding: 0 12px; }
+        .hdr-mid h2 { margin: 0; color: #0b2f6b; font-size: 17px; }
+        .hdr-mid p { margin: 2px 0; font-size: 11px; color: #475569; }
+        .title-bar { background: #0b2f6b; color: #fff; text-align: center; padding: 6px; font-weight: bold; font-size: 13px; margin-bottom: 12px; }
+        .meta { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: 12px; margin-bottom: 14px; background: #f8fafc; padding: 10px; border: 1px solid #cbd5e1; }
+        table { width: 100%; border-collapse: collapse; font-size: 12px; }
+        th, td { border: 1px solid #cbd5e1; padding: 6px 8px; text-align: left; }
+        th { background: #1e3a8a; color: #fff; }
+        .summary { margin-top: 14px; text-align: right; font-size: 13px; }
+        .stamp-wrap { margin-top: 24px; display: flex; justify-content: flex-end; }
+        ${COMPANY_STAMP_CSS}
+      </style></head><body>
+      <div class="hdr">
+        <img src="${POWERQ_LOGO_BASE64}" alt="PowerQ Max" />
+        <div class="hdr-mid">
+          <h2>POWERQ MAX ENGINEERING PTE LTD</h2>
+          <p>10 Jalan Besar, #15-02, Sim Lim Tower, Singapore 208787 | Tel: +65 9860 4001 | UEN: 202649167W</p>
+        </div>
+        <img src="${BCA_LOGO_BASE64}" alt="BCA" />
+      </div>
+      <div class="title-bar">WORKER / DRIVER EXPENSE CLAIM — ${claim.claimRef}</div>
+      <div class="meta">
+        <div><strong>Employee:</strong> ${claim.employeeName || "-"}</div>
+        <div><strong>Claim Month:</strong> ${claim.claimMonth || "-"}</div>
+        <div><strong>Status:</strong> ${(claim.status || "draft").toUpperCase()}</div>
+        <div><strong>Payment Mode:</strong> ${claim.paymentMode || "-"}</div>
+      </div>
+      <table>
+        <thead><tr>
+          <th style="text-align:center;">No.</th><th>Date</th><th>Description</th><th>Category</th><th>Receipt No</th><th style="text-align:right;">Amount (SGD)</th>
+        </tr></thead>
+        <tbody>${linesHtml}</tbody>
+      </table>
+      <div class="summary">
+        <div>Total Expenses: <strong>$${fmt(claim.totalExpenses)}</strong></div>
+        <div>Less Cash Advance: <strong>$${fmt(claim.cashAdvance)}</strong></div>
+        <div style="font-size:15px;margin-top:4px;">Net Payable: <strong>$${fmt(claim.netPayable)}</strong></div>
+      </div>
+      <div class="stamp-wrap">${renderCompanyStamp()}</div>
+      ${DOC_PRINT_SCRIPT}
+      </body></html>`;
+    printDocumentHtml(html, `PowerQmax_ExpenseClaim_${claim.claimRef}`);
+  };
+
+  const handlePrintFromList = async (id) => {
+    try {
+      const r = await axios.get(`${API}/api/expense-claims/${id}`);
+      handlePrintClaim(r.data);
+    } catch {
+      notify("Failed to load claim for printing", true);
+    }
+  };
+
   // ── EDIT VIEW ──
   if(editClaim){
-    const canEdit = editClaim.status==='draft'||editClaim.status==='submitted';
+    const isEditableStatus = editClaim.status==='draft'||editClaim.status==='submitted';
+    const canEdit = !viewOnly && isEditableStatus;
     const inp = (field,type='text',style={}) => (
       <input type={type} style={{...T.input,...style}} value={editClaim[field]??''}
         onChange={e=>setH(field,e.target.value)} readOnly={!canEdit} />
@@ -145,9 +232,12 @@ const ExpenseClaim = () => {
             <div style={{fontSize:12,color:'#94a3b8'}}>{editClaim.employeeName} · <span style={T.badge(editClaim.status)}>{editClaim.status}</span></div>
           </div>
           <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
-            <button style={T.btn('#334155')} onClick={()=>setEditClaim(null)}>← Back</button>
+            <button style={T.btn('#334155')} onClick={()=>{setEditClaim(null);setViewOnly(false);}}>← Back</button>
+            {viewOnly&&isEditableStatus&&<button style={T.btn('#0f766e')} onClick={()=>setViewOnly(false)}>✏️ Edit</button>}
             {canEdit&&<button style={T.btn('#2563eb')} onClick={save} disabled={saving}>{saving?'Saving...':'💾 Save'}</button>}
             <button style={T.btn('#dc2626')} onClick={()=>generateExpenseClaimPDF(editClaim)}>📄 Export PDF</button>
+            <button style={T.btn('#7c3aed')} onClick={()=>handlePrintClaim(editClaim)}>🖨️ Print</button>
+            <button style={T.btn('#991b1b')} onClick={()=>deleteClaim(editClaim)}>🗑️ Delete</button>
             {editClaim.status==='draft'&&<button style={T.btn('#0891b2')} onClick={()=>workflow('submit')}>Submit</button>}
             {editClaim.status==='submitted'&&<button style={T.btn('#10b981')} onClick={()=>workflow('verify')}>✓ Verify</button>}
             {['submitted','verified'].includes(editClaim.status)&&<button style={T.btn('#7c3aed')} onClick={()=>workflow('approve')}>✓ Approve</button>}
@@ -369,10 +459,11 @@ const ExpenseClaim = () => {
                   <td style={{...T.td,color:'#f59e0b'}}>${fmt(c.cashAdvance)}</td>
                   <td style={{...T.td,fontWeight:700,color:'#10b981'}}>${fmt(c.netPayable)}</td>
                   <td style={T.td}><span style={T.badge(c.status)}>{c.status}</span></td>
-                  <td style={T.td}>
-                    <ActionGroup>
-                      <ActionBtn variant="view" onClick={() => openEdit(c.id)} title="Open Claim"><Eye size={15} /></ActionBtn>
-                    </ActionGroup>
+                  <td style={{...T.td, display:'flex', gap:6, flexWrap:'wrap'}}>
+                    <button style={T.btn('#334155')} onClick={()=>openEdit(c.id, true)}>👁️ View</button>
+                    <button style={T.btn('#0f766e')} onClick={()=>openEdit(c.id, false)}>✏️ Edit</button>
+                    <button style={T.btn('#7c3aed')} onClick={()=>handlePrintFromList(c.id)}>🖨️ Print</button>
+                    <button style={T.btn('#dc2626')} onClick={()=>deleteClaim(c)}>🗑️ Delete</button>
                   </td>
                 </tr>
               ))}

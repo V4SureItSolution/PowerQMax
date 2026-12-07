@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from "react";
 import axios from "axios";
 import { API, fmt, T, Alert, normalizeContractWorks } from "./boqUtils";
 import { COMPANY_STAMP_BASE64 } from "../../assets/invoiceLogos";
-import { FaSave, FaPlus, FaTrash, FaFilePdf } from "react-icons/fa";
+import { FaSave, FaPlus, FaTrash, FaFilePdf, FaEye, FaPrint } from "react-icons/fa";
 
 const EMPTY_ROW = () => ({
   item: "",
@@ -51,7 +51,7 @@ const sumRows = (rows) =>
     { contract: 0, prevAmt: 0, toDateAmt: 0, thisClaim: 0 }
   );
 
-const MonthlyClaimSheet = ({ project, claim: initialClaim, onClaimUpdated, onExportPDF, exporting }) => {
+const MonthlyClaimSheet = ({ project, claim: initialClaim, onClaimUpdated, onExportPDF, onPrintClaim, onViewClaim, exporting }) => {
   const [claim, setClaim]     = useState(initialClaim);
   const [partA, setPartA]     = useState([EMPTY_ROW()]);
   const [partB, setPartB]     = useState([EMPTY_ROW()]);
@@ -290,6 +290,20 @@ const MonthlyClaimSheet = ({ project, claim: initialClaim, onClaimUpdated, onExp
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <button type="button" style={T.btn("#10b981")} onClick={save} disabled={saving}>
             <FaSave /> {saving ? "Saving..." : "Save Monthly Claim"}
+          </button>
+          <button
+            type="button"
+            style={T.btn("#334155")}
+            onClick={() => onViewClaim?.({ ...claim, contractWorks: JSON.stringify(partA), variationOrders: JSON.stringify(partB) })}
+          >
+            <FaEye /> View
+          </button>
+          <button
+            type="button"
+            style={T.btn("#7c3aed")}
+            onClick={() => onPrintClaim?.({ ...claim, contractWorks: JSON.stringify(partA), variationOrders: JSON.stringify(partB) })}
+          >
+            <FaPrint /> Print
           </button>
           <button
             type="button"

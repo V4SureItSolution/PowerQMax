@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useCallback } from "react";
 import axios from "axios";
 import { generateAppraisalPDF } from "./generateStaffAppraisalPDF";
-import { Eye } from "lucide-react";
-import { ActionGroup, ActionBtn } from "./ActionMenu";
+import { POWERQ_LOGO_BASE64, BCA_LOGO_BASE64 } from "../assets/invoiceLogos";
+import { COMPANY_STAMP_CSS, DOC_PRINT_SCRIPT, renderCompanyStamp, printDocumentHtml } from "../assets/companyStampHelper";
 
 const API = process.env.REACT_APP_API_URL || "http://127.0.0.1:5001";
 
@@ -55,6 +55,7 @@ const StaffAppraisal = () => {
   const [list, setList]           = useState([]);
   const [loading, setLoading]     = useState(true);
   const [editForm, setEditForm]   = useState(null);
+  const [viewOnly, setViewOnly]   = useState(false);
   const [employees, setEmployees] = useState([]);
   const [saving, setSaving]       = useState(false);
   const [err, setErr]             = useState("");
@@ -83,11 +84,24 @@ const StaffAppraisal = () => {
   useEffect(() => { load(); }, [load]);
 
   /* ── Open / fetch full record ── */
-  const openEdit = async (id) => {
+  const openEdit = async (id, isViewOnly = false) => {
     try {
       const r = await axios.get(`${API}/api/appraisals/${id}`);
+      setViewOnly(isViewOnly);
       setEditForm(r.data);
     } catch { notify("Failed to load appraisal", true); }
+  };
+
+  const deleteAppraisal = async (a) => {
+    if (!window.confirm(`Delete Staff Appraisal ${a.appraisalRef}?`)) return;
+    try {
+      await axios.delete(`${API}/api/appraisals/${a.id}`);
+      notify(`Deleted ${a.appraisalRef}`);
+      if (editForm?.id === a.id) { setEditForm(null); setViewOnly(false); }
+      load();
+    } catch (ex) {
+      notify(ex.response?.data?.error || "Delete failed", true);
+    }
   };
 
   /* ── Create new ── */
@@ -164,9 +178,86 @@ const StaffAppraisal = () => {
     });
   };
 
+  const handlePrintAppraisal = (appr) => {
+    if (!appr) return;
+    const score = parseFloat(appr.overallScore) || 0;
+    const band = getRatingBand(score);
+    const itemsA = appr.partAItems || appr.partA || [];
+    const partARows = itemsA.map((r, i) => `
+      <tr>
+        <td style="text-align:center;">${i + 1}</td>
+        <td>${r.criterion || r.kpi || r.description || "-"}</td>
+        <td style="text-align:center;">${r.weight || 0}%</td>
+        <td style="text-align:center;">${r.rating || r.selfRating || "-"}</td>
+        <td>${r.remarks || r.comments || "-"}</td>
+      </tr>
+    `).join("") || `<tr><td colspan="5" style="text-align:center;color:#64748b;">No Part A items</td></tr>`;
+
+    const html = `<!DOCTYPE html><html><head><title>Staff Appraisal - ${appr.appraisalRef}</title>
+      <style>
+        body { font-family: Arial, sans-serif; padding: 24px; color: #1e293b; }
+        .hdr { display: flex; justify-content: space-between; align-items: center; border-bottom: 3px solid #0b2f6b; padding-bottom: 10px; margin-bottom: 14px; }
+        .hdr img { height: 52px; object-fit: contain; }
+        .hdr-mid { text-align: center; flex: 1; padding: 0 12px; }
+        .hdr-mid h2 { margin: 0; color: #0b2f6b; font-size: 17px; }
+        .hdr-mid p { margin: 2px 0; font-size: 11px; color: #475569; }
+        .title-bar { background: #0b2f6b; color: #fff; text-align: center; padding: 6px; font-weight: bold; font-size: 13px; margin-bottom: 12px; }
+        .meta { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: 12px; margin-bottom: 14px; background: #f8fafc; padding: 10px; border: 1px solid #cbd5e1; }
+        table { width: 100%; border-collapse: collapse; font-size: 12px; margin-bottom: 14px; }
+        th, td { border: 1px solid #cbd5e1; padding: 6px 8px; text-align: left; }
+        th { background: #1e3a8a; color: #fff; }
+        .score-box { background: #f1f5f9; border: 1px solid #cbd5e1; padding: 10px 14px; font-size: 13px; display: flex; justify-content: space-between; }
+        .stamp-wrap { margin-top: 24px; display: flex; justify-content: flex-end; }
+        ${COMPANY_STAMP_CSS}
+      </style></head><body>
+      <div class="hdr">
+        <img src="${POWERQ_LOGO_BASE64}" alt="PowerQ Max" />
+        <div class="hdr-mid">
+          <h2>POWERQ MAX ENGINEERING PTE LTD</h2>
+          <p>10 Jalan Besar, #15-02, Sim Lim Tower, Singapore 208787 | UEN: 202649167W</p>
+        </div>
+        <img src="${BCA_LOGO_BASE64}" alt="BCA" />
+      </div>
+      <div class="title-bar">STAFF PERFORMANCE APPRAISAL — ${appr.appraisalRef}</div>
+      <div class="meta">
+        <div><strong>Employee Name:</strong> ${appr.employeeName || "-"}</div>
+        <div><strong>Employee ID:</strong> ${appr.employeeCode || "-"}</div>
+        <div><strong>Designation:</strong> ${appr.designation || "-"}</div>
+        <div><strong>Department:</strong> ${appr.department || "-"}</div>
+        <div><strong>Appraisal Type:</strong> ${appr.appraisalType || "-"}</div>
+        <div><strong>Period:</strong> ${appr.periodFrom || "-"} to ${appr.periodTo || "-"}</div>
+      </div>
+      <table>
+        <thead><tr>
+          <th style="text-align:center;">No.</th><th>KPI / Criterion</th><th style="text-align:center;">Weight</th>
+          <th style="text-align:center;">Rating</th><th>Remarks</th>
+        </tr></thead>
+        <tbody>${partARows}</tbody>
+      </table>
+      <div class="score-box">
+        <div><strong>Overall Score:</strong> ${fmt2(score)}</div>
+        <div><strong>Rating:</strong> ${appr.overallRating || band.label || "-"}</div>
+        <div><strong>Status:</strong> ${(appr.status || "draft").toUpperCase()}</div>
+      </div>
+      <div class="stamp-wrap">${renderCompanyStamp()}</div>
+      ${DOC_PRINT_SCRIPT}
+      </body></html>`;
+    printDocumentHtml(html, `PowerQmax_Appraisal_${appr.appraisalRef}`);
+  };
+
+  const handlePrintFromList = async (id) => {
+    try {
+      const r = await axios.get(`${API}/api/appraisals/${id}`);
+      handlePrintAppraisal(r.data);
+    } catch {
+      notify("Failed to load appraisal for printing", true);
+    }
+  };
+
   /* ══════════════ EDIT VIEW ══════════════ */
   if (editForm) {
-    const canEdit = editForm.status === "draft" || editForm.status === "submitted";
+    const isEditableStatus = editForm.status === "draft" || editForm.status === "submitted";
+    const canEdit = !viewOnly && isEditableStatus;
     const inp = (field, type = "text") => (
       <input type={type} style={T.input} value={editForm[field] ?? ""}
         onChange={(e) => setH(field, e.target.value)} readOnly={!canEdit} />
@@ -190,9 +281,12 @@ const StaffAppraisal = () => {
             </div>
           </div>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <button style={T.btn("#334155")} onClick={() => setEditForm(null)}>← Back</button>
+            <button style={T.btn("#334155")} onClick={() => { setEditForm(null); setViewOnly(false); }}>← Back</button>
+            {viewOnly && isEditableStatus && <button style={T.btn("#0f766e")} onClick={() => setViewOnly(false)}>✏️ Edit</button>}
             {canEdit && <button style={T.btn("#2563eb")} onClick={save} disabled={saving}>{saving ? "Saving..." : "💾 Save"}</button>}
             <button style={T.btn("#dc2626")} onClick={() => generateAppraisalPDF(editForm)}>📄 Export PDF</button>
+            <button style={T.btn("#7c3aed")} onClick={() => handlePrintAppraisal(editForm)}>🖨️ Print</button>
+            <button style={T.btn("#991b1b")} onClick={() => deleteAppraisal(editForm)}>🗑️ Delete</button>
             {editForm.status === "draft" && <button style={T.btn("#0891b2")} onClick={() => workflow("submit")}>Submit</button>}
             {editForm.status === "submitted" && <button style={T.btn("#7c3aed")} onClick={() => workflow("approve")}>✓ Approve</button>}
           </div>
@@ -447,10 +541,11 @@ const StaffAppraisal = () => {
                     <td style={{ ...T.td, fontWeight: 800, color: band.color, textAlign: "center" }}>{fmt2(a.overallScore)}</td>
                     <td style={{ ...T.td, color: band.color, fontWeight: 600 }}>{a.overallRating || "—"}</td>
                     <td style={T.td}><span style={T.badge(a.status)}>{a.status}</span></td>
-                    <td style={T.td}>
-                      <ActionGroup>
-                        <ActionBtn variant="view" onClick={() => openEdit(a.id)} title="Open Appraisal"><Eye size={15} /></ActionBtn>
-                      </ActionGroup>
+                    <td style={{ ...T.td, display: "flex", gap: 6, flexWrap: "wrap" }}>
+                      <button style={T.btn("#334155")} onClick={() => openEdit(a.id, true)}>👁️ View</button>
+                      <button style={T.btn("#0f766e")} onClick={() => openEdit(a.id, false)}>✏️ Edit</button>
+                      <button style={T.btn("#7c3aed")} onClick={() => handlePrintFromList(a.id)}>🖨️ Print</button>
+                      <button style={T.btn("#dc2626")} onClick={() => deleteAppraisal(a)}>🗑️ Delete</button>
                     </td>
                   </tr>
                 );

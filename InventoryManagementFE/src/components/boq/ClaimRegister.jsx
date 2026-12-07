@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import axios from "axios";
 import { API, fmt, T, Alert, calcContractWorksSum } from "./boqUtils";
-import { FaSave, FaSyncAlt, FaFilePdf } from "react-icons/fa";
+import { FaSave, FaSyncAlt, FaFilePdf, FaEye, FaPrint } from "react-icons/fa";
 
 const TH = ({ children, w }) => (
   <th style={{ ...T.th, fontSize: 10, padding: "8px 6px", whiteSpace: "nowrap", width: w }}>{children}</th>
@@ -12,7 +12,7 @@ const TD = ({ children, right, bold, color }) => (
     fontWeight: bold ? 700 : 400, color: color || "inherit" }}>{children}</td>
 );
 
-const ClaimRegister = ({ project, claim, onExportPDF, exporting }) => {
+const ClaimRegister = ({ project, claim, onExportPDF, onPrintClaim, onViewClaim, exporting }) => {
   const [rows, setRows]     = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving]   = useState(null);
@@ -82,9 +82,17 @@ const ClaimRegister = ({ project, claim, onExportPDF, exporting }) => {
         <div style={{ display: "flex", gap: 8 }}>
           <button type="button" style={T.btn("#334155")} onClick={load}><FaSyncAlt /></button>
           {claim && (
-            <button type="button" style={T.btn("#dc2626")} onClick={() => onExportPDF?.(claim, rows)} disabled={exporting}>
-              <FaFilePdf /> {exporting ? "Generating..." : "Export 5-Page PDF"}
-            </button>
+            <>
+              <button type="button" style={T.btn("#334155")} onClick={() => onViewClaim?.(claim, rows)}>
+                <FaEye /> View
+              </button>
+              <button type="button" style={T.btn("#7c3aed")} onClick={() => onPrintClaim?.(claim, rows)}>
+                <FaPrint /> Print
+              </button>
+              <button type="button" style={T.btn("#dc2626")} onClick={() => onExportPDF?.(claim, rows)} disabled={exporting}>
+                <FaFilePdf /> {exporting ? "Generating..." : "Export 5-Page PDF"}
+              </button>
+            </>
           )}
         </div>
       </div>

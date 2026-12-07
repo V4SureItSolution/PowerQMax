@@ -558,7 +558,7 @@ def update_employee(id):
 
 @employee_bp.route('/employees/<int:id>', methods=['DELETE'])
 def delete_employee(id):
-    """Delete an employee"""
+    """Delete an employee and clean up dependent records"""
     try:
         employee = Employee.query.get(id)
         if not employee:
@@ -567,7 +567,8 @@ def delete_employee(id):
         # Delete attached files
         upload_dir = current_app.config.get('UPLOAD_FOLDER', UPLOAD_FOLDER)
         
-        for file_attr in [employee.photo, employee.work_pass_attachment, employee.aadhar_attachment, employee.pan_attachment]:
+        for attr in ['photo', 'work_pass_attachment', 'aadhar_attachment', 'pan_attachment']:
+            file_attr = getattr(employee, attr, None)
             if file_attr:
                 file_path = os.path.join(upload_dir, file_attr)
                 if os.path.exists(file_path):
@@ -576,7 +577,31 @@ def delete_employee(id):
                     except Exception:
                         pass
 
-        
+        # Clean up or unlink foreign-key references before deleting employee
+        try:
+            from app.models.attendance import Attendance
+            Attendance.query.filter_by(employee_id=id).delete(synchronize_session=False)
+        except Exception:
+            pass
+
+        try:
+            from app.models.salary import Salary
+            Salary.query.filter_by(employee_id=id).delete(synchronize_session=False)
+        except Exception:
+            pass
+
+        try:
+            from app.models.expense_claim import ExpenseClaim
+            ExpenseClaim.query.filter_by(employee_id=id).update({'employee_id': None}, synchronize_session=False)
+        except Exception:
+            pass
+
+        try:
+            from app.models.staff_appraisal import StaffAppraisal
+            StaffAppraisal.query.filter_by(employee_id=id).update({'employee_id': None}, synchronize_session=False)
+        except Exception:
+            pass
+
         db.session.delete(employee)
         db.session.commit()
         
@@ -585,7 +610,7 @@ def delete_employee(id):
     except Exception as e:
         db.session.rollback()
         print(f"Error in delete_employee: {str(e)}")
-        return jsonify({'error': 'Failed to delete employee'}), 500
+        return jsonify({'error': f'Failed to delete employee: {str(e)}'}), 500
 
 @employee_bp.route('/employees/by-type/<user_type>', methods=['GET'])
 def get_employees_by_type(user_type):

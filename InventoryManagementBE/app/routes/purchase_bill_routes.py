@@ -73,7 +73,7 @@ def create_period():
         return jsonify({'error': str(e)}), 500
 
 
-# ADD a new row to a period
+# ADD a new row to a period (only when user clicks Add Bill Row)
 @purchase_bill_bp.route('/purchase-bills/row', methods=['POST'])
 def add_bill_row():
     try:
@@ -84,16 +84,6 @@ def add_bill_row():
 
         rows = PurchaseBill.query.filter_by(period_label=period)\
                    .order_by(PurchaseBill.row_no).all()
-
-        # If there is already a trailing empty row beyond the last filled row, reuse it
-        last_filled_idx = -1
-        for idx, r in enumerate(rows):
-            if _has_bill_data(r):
-                last_filled_idx = idx
-
-        if last_filled_idx + 1 < len(rows):
-            next_row = rows[last_filled_idx + 1]
-            return jsonify({'success': True, 'row': next_row.to_dict()}), 200
 
         next_row_no = (rows[-1].row_no + 1) if rows else 1
         new_row = PurchaseBill(row_no=next_row_no, period_label=period)

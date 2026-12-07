@@ -118,8 +118,6 @@ def update_claim(cid):
 def delete_claim(cid):
     try:
         claim = ExpenseClaim.query.get_or_404(cid)
-        if claim.status != 'draft':
-            return jsonify({'error': 'Only draft claims can be deleted'}), 400
         db.session.delete(claim)
         db.session.commit()
         return jsonify({'success': True}), 200

@@ -360,6 +360,7 @@ const QuotationPage = () => {
         <th>Phone</th><th>Valid Until</th><th>Status</th><th style="text-align:right;">Total (SGD)</th>
       </tr></thead><tbody>${rowsHtml}</tbody></table>
       <div class="total">Total Amount: $${totalAmount.toFixed(2)}</div>
+      ${DOC_PRINT_SCRIPT}
       </body></html>`;
     printDocumentHtml(html, "PowerQmax_Quotations_Report");
   };
