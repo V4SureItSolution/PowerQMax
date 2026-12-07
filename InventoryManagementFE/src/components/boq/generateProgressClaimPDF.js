@@ -1,20 +1,23 @@
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
-import { COMPANY_STAMP_BASE64 } from "../../assets/invoiceLogos";
-import { normalizeContractWorks } from "./boqUtils";
+import { COMPANY_STAMP_BASE64, POWERQ_LOGO_BASE64 } from "../../assets/invoiceLogos";
+import { normalizeContractWorks, calcClaimRow, sumClaimRows, DEFAULT_INVOICE_PAYMENT, filterRegisterRowsForClaim } from "./boqUtils";
 
-const NAVY = [0, 32, 96];
+const NAVY = [27, 54, 93];
 const BLUE = [26, 58, 110];
 const WHITE = [255, 255, 255];
 const DARK = [30, 41, 59];
 const MUTED = [100, 116, 139];
-const LIGHT = [240, 244, 252];
+const LIGHT = [235, 241, 250];
 
 const fmt = (n) => {
   const v = parseFloat(n) || 0;
-  return v === 0
-    ? "-"
-    : v.toLocaleString("en-SG", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  if (v === 0) return "-";
+  const formatted = Math.abs(v).toLocaleString("en-SG", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+  return v < 0 ? `-$${formatted}` : `$${formatted}`;
 };
 
 const fmtD = (d) => {
@@ -41,54 +44,33 @@ const parseRows = (raw) => {
   return [];
 };
 
-const calcRow = (r) => {
-  const qty = parseFloat(r.qty) || 0;
-  const rate = parseFloat(r.rate) || 0;
-  const contract = qty * rate;
-  const prevPct = parseFloat(r.prevPct) || 0;
-  const toDatePct = parseFloat(r.toDatePct) || 0;
-  const prevAmt = contract * (prevPct / 100);
-  const toDateAmt = contract * (toDatePct / 100);
-  const thisClaim = toDateAmt - prevAmt;
-  return { contract, prevPct, prevAmt, toDatePct, toDateAmt, thisClaim };
-};
-
-const sumRows = (rows) =>
-  rows.reduce(
-    (acc, r) => {
-      const c = calcRow(r);
-      return {
-        contract: acc.contract + c.contract,
-        prevAmt: acc.prevAmt + c.prevAmt,
-        toDateAmt: acc.toDateAmt + c.toDateAmt,
-        thisClaim: acc.thisClaim + c.thisClaim,
-      };
-    },
-    { contract: 0, prevAmt: 0, toDateAmt: 0, thisClaim: 0 }
-  );
+const sumRows = sumClaimRows;
 
 function drawCompanyHeader(doc, subtitle, pw, margin) {
-  doc.setFillColor(...NAVY);
-  doc.rect(0, 0, pw, 25, "F");
+  if (POWERQ_LOGO_BASE64) {
+    try {
+      doc.addImage(POWERQ_LOGO_BASE64, "PNG", margin, 6, 22, 16);
+    } catch (_) {}
+  }
 
   doc.setFont("helvetica", "bold");
   doc.setFontSize(13);
-  doc.setTextColor(...WHITE);
-  doc.text("POWERQ MAX ENGINEERING PTE LTD", pw / 2, 7.5, { align: "center" });
+  doc.setTextColor(...NAVY);
+  doc.text("POWERQ MAX ENGINEERING PTE LTD", pw / 2, 10, { align: "center" });
 
   doc.setFont("helvetica", "normal");
   doc.setFontSize(7.5);
-  doc.setTextColor(210, 225, 250);
-  doc.text("10 Jalan Besar, #15-02, Sim Lim Tower, Singapore 208787", pw / 2, 12, { align: "center" });
-  doc.text("Tel: +65 9860 4001   |   Email: powerqmaxengineering@gmail.com", pw / 2, 16, { align: "center" });
-  doc.text("UEN: 202649167W   |   BCA Registered Contractor", pw / 2, 20, { align: "center" });
+  doc.setTextColor(...MUTED);
+  doc.text("10 Jalan Besar, #15-02, Sim Lim Tower, Singapore 208787", pw / 2, 14.5, { align: "center" });
+  doc.text("Tel: +65 9860 4001   |   Email: powerqmaxengineering@gmail.com", pw / 2, 18.5, { align: "center" });
+  doc.text("UEN: 202649167W   |   BCA Registered Contractor", pw / 2, 22.5, { align: "center" });
 
-  doc.setFillColor(...BLUE);
-  doc.rect(margin, 27, pw - margin * 2, 7, "F");
+  doc.setFillColor(...NAVY);
+  doc.rect(margin, 26, pw - margin * 2, 7, "F");
   doc.setFont("helvetica", "bold");
   doc.setFontSize(10);
   doc.setTextColor(...WHITE);
-  doc.text(subtitle, pw / 2, 31.8, { align: "center" });
+  doc.text(subtitle, pw / 2, 30.8, { align: "center" });
 }
 
 function drawPageFooter(doc, pageNum, totalPages, pageLabel) {
@@ -97,16 +79,15 @@ function drawPageFooter(doc, pageNum, totalPages, pageLabel) {
   doc.setFont("helvetica", "normal");
   doc.setFontSize(7.5);
   doc.setTextColor(...MUTED);
-  doc.text(`Page ${pageNum} of ${totalPages}  ${pageLabel}`, pw - 12, ph - 6, { align: "right" });
-  doc.text("POWERQ MAX ENGINEERING PTE LTD", 12, ph - 6);
+  doc.text(`Page ${pageNum} of ${totalPages}`, pw / 2, ph - 6, { align: "center" });
+  doc.text(pageLabel || "", pw - 12, ph - 6, { align: "right" });
 }
 
 export async function generateProgressClaimPDF(project, claim, registerRows = []) {
-  const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
-  const PW = doc.internal.pageSize.getWidth();
-  const PH = doc.internal.pageSize.getHeight();
+  const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+  const P1_W = doc.internal.pageSize.getWidth();
   const M = 12;
-  const CW = PW - M * 2;
+  const P1_CW = P1_W - M * 2;
   const pageLabels = { 1: "Setup" };
 
   const partA = normalizeContractWorks(parseRows(claim.contractWorks));
@@ -135,29 +116,28 @@ export async function generateProgressClaimPDF(project, claim, registerRows = []
   const amountDue = netThisClaim + gstThisClaim;
 
   // ═══════════════════════════════════════════════════════════════════════════
-  // PAGE 1 OF 5 — SETUP
+  // PAGE 1 — SETUP (Portrait A4, stacked full-width matching PDF template)
   // ═══════════════════════════════════════════════════════════════════════════
-  drawCompanyHeader(doc, "PROGRESS CLAIM — PROJECT SETUP", PW, M);
+  drawCompanyHeader(doc, "PROGRESS CLAIM — PROJECT SETUP", P1_W, M);
 
-  const drawSetupTable = (title, rows, startY, x, w) => {
+  const drawSetupTable = (title, rows, startY) => {
     autoTable(doc, {
       startY,
-      margin: { left: x, right: PW - (x + w) },
-      tableWidth: w,
-      head: [[{ content: title, colSpan: 2, styles: { fillColor: NAVY, textColor: WHITE, fontStyle: "bold" } }]],
+      margin: { left: M, right: M },
+      tableWidth: P1_CW,
+      head: [[{ content: title, colSpan: 2, styles: { fillColor: NAVY, textColor: WHITE, fontStyle: "bold", fontSize: 8.5, cellPadding: 1.8 } }]],
       body: rows.map(([k, v]) => [k, v || "—"]),
       theme: "grid",
-      styles: { fontSize: 8, cellPadding: 2.2, textColor: DARK },
+      styles: { fontSize: 8, cellPadding: 1.7, textColor: DARK, lineColor: [185, 200, 224], lineWidth: 0.2 },
       columnStyles: {
-        0: { cellWidth: w * 0.44, fontStyle: "bold", fillColor: LIGHT },
-        1: { cellWidth: w * 0.56 },
+        0: { cellWidth: P1_CW * 0.36, fontStyle: "bold", fillColor: [248, 250, 254] },
+        1: { cellWidth: P1_CW * 0.64 },
       },
     });
     return doc.lastAutoTable.finalY;
   };
 
-  const halfW = (CW - 8) / 2;
-  const y1Left = drawSetupTable(
+  let yP1 = drawSetupTable(
     "CLIENT / MAIN CONTRACTOR",
     [
       ["Company name", project.clientName],
@@ -168,12 +148,10 @@ export async function generateProgressClaimPDF(project, claim, registerRows = []
       ["Attention (name)", project.clientAttn],
       ["Designation", project.clientDesignation],
     ],
-    38,
-    M,
-    halfW
+    36
   );
 
-  const y1Right = drawSetupTable(
+  yP1 = drawSetupTable(
     "PROJECT & APPROVED QUOTATION",
     [
       ["Project title", project.projectName],
@@ -181,17 +159,12 @@ export async function generateProgressClaimPDF(project, claim, registerRows = []
       ["Quotation approved date", fmtD(claim.quotationApprovedDate)],
       ["Client PO / LOA no.", claim.poLoaNo],
       ["Project start month", claim.startMonth],
-      ["Project duration (months, 12 or 24)", String(claim.durationMonths || 12)],
-      ...(project.projectDescription ? [["Project description", project.projectDescription]] : []),
-      ...(claim.notes || project.notes ? [["Notes / Remarks", claim.notes || project.notes]] : []),
+      ["Project duration (months)", String(claim.durationMonths || 12)],
     ],
-    38,
-    M + halfW + 8,
-    halfW
+    yP1 + 4.5
   );
 
-  const row2Y = Math.max(y1Left, y1Right) + 6;
-  drawSetupTable(
+  yP1 = drawSetupTable(
     "THIS CLAIM",
     [
       ["Claim no.", String(claim.claimNo || 1)],
@@ -199,9 +172,7 @@ export async function generateProgressClaimPDF(project, claim, registerRows = []
       ["Claim date", fmtD(claim.claimDate)],
       ["Claim reference (automatic)", claim.claimReference || claim.claimNumber],
     ],
-    row2Y,
-    M,
-    halfW
+    yP1 + 4.5
   );
 
   drawSetupTable(
@@ -212,21 +183,22 @@ export async function generateProgressClaimPDF(project, claim, registerRows = []
       ["GST registered? (Yes / No)", claim.gstRegistered ? "Yes" : "No"],
       ["GST rate", claim.gstRegistered ? `${gstRate}%` : "N/A"],
       ["Payment terms (days)", `${claim.paymentTermsDays || 30} days`],
-      ["Bank", claim.bankName],
-      ["Account no.", claim.accountNo],
-      ["PayNow (UEN)", claim.paynowUen],
+      ["Bank", claim.bankName || DEFAULT_INVOICE_PAYMENT.bankName],
+      ["Account no.", claim.accountNo || DEFAULT_INVOICE_PAYMENT.accountNo],
+      ["PayNow (UEN)", claim.paynowUen || DEFAULT_INVOICE_PAYMENT.paynowUen],
       ["Signatory name", claim.signatoryName],
       ["Signatory designation", claim.signatoryDesignation],
     ],
-    row2Y,
-    M + halfW + 8,
-    halfW
+    yP1 + 4.5
   );
 
   // ═══════════════════════════════════════════════════════════════════════════
-  // MONTHLY CLAIM (Continuous flow: Contract Works + Variation Orders + Summary)
+  // MONTHLY CLAIM (Landscape A4: Contract Works + Variation Orders + Summary)
   // ═══════════════════════════════════════════════════════════════════════════
-  doc.addPage();
+  doc.addPage("a4", "landscape");
+  const PW = doc.internal.pageSize.getWidth();
+  const PH = doc.internal.pageSize.getHeight();
+  const CW = PW - M * 2;
   const monthlyStartPage = doc.getNumberOfPages();
   drawCompanyHeader(doc, "PROGRESS CLAIM", PW, M);
 
@@ -258,7 +230,7 @@ export async function generateProgressClaimPDF(project, claim, registerRows = []
 
   const mapClaimRows = (rows) =>
     rows.map((r) => {
-      const c = calcRow(r);
+      const c = calcClaimRow(r);
       return [
         r.item || "",
         r.description || "",
@@ -266,11 +238,15 @@ export async function generateProgressClaimPDF(project, claim, registerRows = []
         r.qty || "",
         fmt(r.rate),
         fmt(c.contract),
+        c.prevQty || 0,
         c.prevPct ? `${c.prevPct}%` : "0%",
         fmt(c.prevAmt),
+        c.thisClaimQty || 0,
+        c.thisClaimPct ? `${c.thisClaimPct}%` : "0%",
+        fmt(c.thisClaim),
+        c.toDateQty || 0,
         c.toDatePct ? `${c.toDatePct}%` : "0%",
         fmt(c.toDateAmt),
-        fmt(c.thisClaim),
       ];
     });
 
@@ -282,27 +258,35 @@ export async function generateProgressClaimPDF(project, claim, registerRows = []
   );
 
   const claimTableBody = [
-    [{ content: "A  CONTRACT WORKS (as per approved quotation)", colSpan: 11, styles: { fillColor: BLUE, textColor: WHITE, fontStyle: "bold" } }],
-    ...(partA.length ? mapClaimRows(partA) : [["", "No items entered", "", "", "-", "-", "-", "-", "-", "-", "-"]]),
+    [{ content: "A  CONTRACT WORKS (as per approved quotation)", colSpan: 15, styles: { fillColor: BLUE, textColor: WHITE, fontStyle: "bold" } }],
+    ...(partA.length ? mapClaimRows(partA) : [["", "No items entered", "", "", "-", "-", "-", "-", "-", "-", "-", "-", "-", "-", "-"]]),
     [
       { content: "SUBTOTAL A — CONTRACT WORKS", colSpan: 5, styles: { fillColor: LIGHT, fontStyle: "bold", textColor: NAVY } },
       { content: fmt(subA.contract), styles: { fillColor: LIGHT, fontStyle: "bold", halign: "right" } },
       { content: "", styles: { fillColor: LIGHT } },
+      { content: "", styles: { fillColor: LIGHT } },
       { content: fmt(subA.prevAmt), styles: { fillColor: LIGHT, fontStyle: "bold", halign: "right" } },
       { content: "", styles: { fillColor: LIGHT } },
-      { content: fmt(subA.toDateAmt), styles: { fillColor: LIGHT, fontStyle: "bold", halign: "right" } },
+      { content: "", styles: { fillColor: LIGHT } },
       { content: fmt(subA.thisClaim), styles: { fillColor: LIGHT, fontStyle: "bold", halign: "right", textColor: NAVY } },
+      { content: "", styles: { fillColor: LIGHT } },
+      { content: "", styles: { fillColor: LIGHT } },
+      { content: fmt(subA.toDateAmt), styles: { fillColor: LIGHT, fontStyle: "bold", halign: "right" } },
     ],
-    [{ content: "B  APPROVED VARIATION ORDERS (enter VO ref. in Item column)", colSpan: 11, styles: { fillColor: BLUE, textColor: WHITE, fontStyle: "bold" } }],
-    ...(partBNonEmpty.length ? mapClaimRows(partBNonEmpty) : [["", "No variation orders", "", "", "-", "-", "-", "-", "-", "-", "-"]]),
+    [{ content: "B  APPROVED VARIATION ORDERS (enter VO ref. in Item column)", colSpan: 15, styles: { fillColor: BLUE, textColor: WHITE, fontStyle: "bold" } }],
+    ...(partBNonEmpty.length ? mapClaimRows(partBNonEmpty) : [["", "No variation orders", "", "", "-", "-", "-", "-", "-", "-", "-", "-", "-", "-", "-"]]),
     [
       { content: "SUBTOTAL B — VARIATION ORDERS", colSpan: 5, styles: { fillColor: LIGHT, fontStyle: "bold", textColor: NAVY } },
       { content: fmt(subB.contract), styles: { fillColor: LIGHT, fontStyle: "bold", halign: "right" } },
       { content: "", styles: { fillColor: LIGHT } },
+      { content: "", styles: { fillColor: LIGHT } },
       { content: fmt(subB.prevAmt), styles: { fillColor: LIGHT, fontStyle: "bold", halign: "right" } },
       { content: "", styles: { fillColor: LIGHT } },
-      { content: fmt(subB.toDateAmt), styles: { fillColor: LIGHT, fontStyle: "bold", halign: "right" } },
+      { content: "", styles: { fillColor: LIGHT } },
       { content: fmt(subB.thisClaim), styles: { fillColor: LIGHT, fontStyle: "bold", halign: "right", textColor: NAVY } },
+      { content: "", styles: { fillColor: LIGHT } },
+      { content: "", styles: { fillColor: LIGHT } },
+      { content: fmt(subB.toDateAmt), styles: { fillColor: LIGHT, fontStyle: "bold", halign: "right" } },
     ],
   ];
 
@@ -316,35 +300,44 @@ export async function generateProgressClaimPDF(project, claim, registerRows = []
         { content: "Description", rowSpan: 2, styles: { valign: "middle" } },
         { content: "Unit", rowSpan: 2, styles: { valign: "middle", halign: "center" } },
         { content: "Qty", rowSpan: 2, styles: { valign: "middle", halign: "right" } },
-        { content: "Rate (S$)", rowSpan: 2, styles: { valign: "middle", halign: "right" } },
-        { content: "Contract Amount\n(S$)", rowSpan: 2, styles: { valign: "middle", halign: "right" } },
-        { content: "Previous Cumulative", colSpan: 2, styles: { halign: "center" } },
-        { content: "Cumulative To Date", colSpan: 2, styles: { halign: "center" } },
-        { content: "This Claim (S$)", rowSpan: 2, styles: { valign: "middle", halign: "right" } },
+        { content: "Rate\n(S$)", rowSpan: 2, styles: { valign: "middle", halign: "right" } },
+        { content: "Contract\nAmt (S$)", rowSpan: 2, styles: { valign: "middle", halign: "right" } },
+        { content: "Previous Cumulative", colSpan: 3, styles: { halign: "center" } },
+        { content: "This Claim (Present)", colSpan: 3, styles: { halign: "center" } },
+        { content: "Cumulative To Date", colSpan: 3, styles: { halign: "center" } },
       ],
       [
+        { content: "Qty", styles: { halign: "right" } },
         { content: "%", styles: { halign: "right" } },
-        { content: "Amount (S$)", styles: { halign: "right" } },
+        { content: "Amt (S$)", styles: { halign: "right" } },
+        { content: "Qty", styles: { halign: "right" } },
         { content: "%", styles: { halign: "right" } },
-        { content: "Amount (S$)", styles: { halign: "right" } },
+        { content: "Amt (S$)", styles: { halign: "right" } },
+        { content: "Qty", styles: { halign: "right" } },
+        { content: "%", styles: { halign: "right" } },
+        { content: "Amt (S$)", styles: { halign: "right" } },
       ],
     ],
     body: claimTableBody,
     theme: "grid",
-    headStyles: { fillColor: NAVY, textColor: WHITE, fontSize: 7.5, fontStyle: "bold", cellPadding: 1.5 },
-    styles: { fontSize: 7.5, cellPadding: 1.8, textColor: DARK },
+    headStyles: { fillColor: NAVY, textColor: WHITE, fontSize: 6.8, fontStyle: "bold", cellPadding: 1.2 },
+    styles: { fontSize: 6.8, cellPadding: 1.4, textColor: DARK },
     columnStyles: {
-      0: { cellWidth: 16 },
-      1: { cellWidth: CW - 178 },
-      2: { cellWidth: 14, halign: "center" },
-      3: { cellWidth: 14, halign: "right" },
-      4: { cellWidth: 20, halign: "right" },
-      5: { cellWidth: 24, halign: "right" },
-      6: { cellWidth: 14, halign: "right" },
-      7: { cellWidth: 22, halign: "right" },
-      8: { cellWidth: 14, halign: "right" },
-      9: { cellWidth: 22, halign: "right" },
-      10: { cellWidth: 24, halign: "right", fontStyle: "bold" },
+      0: { cellWidth: 11 },
+      1: { cellWidth: CW - 203 },
+      2: { cellWidth: 10, halign: "center" },
+      3: { cellWidth: 11, halign: "right" },
+      4: { cellWidth: 15, halign: "right" },
+      5: { cellWidth: 20, halign: "right" },
+      6: { cellWidth: 11, halign: "right" },
+      7: { cellWidth: 11, halign: "right" },
+      8: { cellWidth: 20, halign: "right" },
+      9: { cellWidth: 11, halign: "right" },
+      10: { cellWidth: 11, halign: "right" },
+      11: { cellWidth: 20, halign: "right", fontStyle: "bold" },
+      12: { cellWidth: 11, halign: "right" },
+      13: { cellWidth: 11, halign: "right" },
+      14: { cellWidth: 20, halign: "right", fontStyle: "bold" },
     },
   });
 
@@ -410,27 +403,27 @@ export async function generateProgressClaimPDF(project, claim, registerRows = []
     },
   });
 
-  yClaim = doc.lastAutoTable.finalY + 6;
-  if (yClaim + 52 > PH - 14) {
-    doc.addPage();
+  yClaim = doc.lastAutoTable.finalY + 5;
+  if (yClaim + 56 > PH - 14) {
+    doc.addPage("a4", "landscape");
     yClaim = 14;
   }
 
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(8.5);
-  doc.setTextColor(...NAVY);
-  doc.text("Payment", M, yClaim);
-  yClaim += 4.5;
+  autoTable(doc, {
+    startY: yClaim,
+    margin: { left: M, right: M },
+    body: [[
+      { content: "Payment", styles: { fontStyle: "bold", fillColor: LIGHT, textColor: NAVY, cellWidth: 28 } },
+      {
+        content: `Payment Terms: ${claim.paymentTermsDays || 30} days   |   Bank: ${claim.bankName || DEFAULT_INVOICE_PAYMENT.bankName}   |   Account No.: ${claim.accountNo || DEFAULT_INVOICE_PAYMENT.accountNo}   |   PayNow (UEN): ${claim.paynowUen || DEFAULT_INVOICE_PAYMENT.paynowUen}`,
+        styles: { textColor: DARK },
+      },
+    ]],
+    theme: "grid",
+    styles: { fontSize: 8, cellPadding: 2 },
+  });
 
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(8);
-  doc.setTextColor(...DARK);
-  doc.text(
-    `Terms: ${claim.paymentTermsDays || 30} days   |   Bank: ${claim.bankName || "—"}   |   Account No.: ${claim.accountNo || "—"}   |   PayNow (UEN): ${claim.paynowUen || "202649167W"}`,
-    M,
-    yClaim
-  );
-  yClaim += 5;
+  yClaim = doc.lastAutoTable.finalY + 4.5;
 
   doc.setFont("helvetica", "italic");
   doc.setFontSize(8);
@@ -440,33 +433,49 @@ export async function generateProgressClaimPDF(project, claim, registerRows = []
     M,
     yClaim
   );
-  yClaim += 8;
+  yClaim += 7;
 
-  // Signatures
-  const sigW = (CW - 12) / 2;
-  [
-    ["Submitted by: POWERQ MAX ENGINEERING PTE LTD", `Name: ${claim.signatoryName || "_________________________"}`, `Date: ${fmtD(claim.claimDate)}`, true],
-    ["Agreed & Confirmed by:", `Name: _______________________   Company: ${project.clientName || "_____________"}`, "Date: _____________", false],
-  ].forEach(([hdr, line1, line2, hasCompanyStamp], i) => {
-    const sx = M + i * (sigW + 12);
-    doc.setDrawColor(180, 190, 210);
-    doc.rect(sx, yClaim, sigW, 33, "S");
+  // Signatures matching Page 4 template
+  const sigW = (CW - 18) / 2;
+  const sigBlocks = [
+    {
+      hdr: "Submitted by: POWERQ MAX ENGINEERING PTE LTD",
+      hasCompanyStamp: true,
+      lines: [
+        `Name: ${claim.signatoryName || ""}${claim.signatoryDesignation ? ` (${claim.signatoryDesignation})` : ""}`,
+        `Date: ${claim.claimDate ? fmtD(claim.claimDate) : ""}`,
+      ],
+    },
+    {
+      hdr: "Agreed & Confirmed by:",
+      hasCompanyStamp: false,
+      lines: [
+        `Company: ${project.clientName || ""}${claim.confirmedByName ? `   |   Name: ${claim.confirmedByName}` : ""}`,
+        `Date: ${claim.confirmedDate ? fmtD(claim.confirmedDate) : ""}`,
+      ],
+    },
+  ];
+  sigBlocks.forEach((blk, i) => {
+    const sx = M + i * (sigW + 18);
     doc.setFont("helvetica", "bold");
-    doc.setFontSize(8);
-    doc.setTextColor(...NAVY);
-    doc.text(hdr, sx + 3, yClaim + 5);
-    if (hasCompanyStamp && COMPANY_STAMP_BASE64) {
+    doc.setFontSize(8.5);
+    doc.setTextColor(...DARK);
+    doc.text(blk.hdr, sx, yClaim);
+    if (blk.hasCompanyStamp && COMPANY_STAMP_BASE64) {
       try {
-        doc.addImage(COMPANY_STAMP_BASE64, "PNG", sx + sigW / 2 - 7.5, yClaim + 6, 15, 15);
+        doc.addImage(COMPANY_STAMP_BASE64, "PNG", sx + sigW / 2 - 7.5, yClaim + 2.5, 15, 15);
       } catch (_) {}
     }
-    doc.line(sx + 3, yClaim + 22, sx + sigW - 3, yClaim + 22);
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(7);
+    doc.setDrawColor(140, 155, 175);
+    doc.line(sx, yClaim + 20, sx + sigW, yClaim + 20);
+    doc.setFont("helvetica", "italic");
+    doc.setFontSize(7.5);
     doc.setTextColor(...MUTED);
-    doc.text("Signature / Company Stamp", sx + 3, yClaim + 25.5);
+    doc.text("Signature / Company Stamp", sx, yClaim + 24);
+    doc.setFont("helvetica", "normal");
     doc.setTextColor(...DARK);
-    doc.text(`${line1}     ${line2}`, sx + 3, yClaim + 30.5);
+    doc.text(blk.lines[0], sx, yClaim + 28.5);
+    doc.text(blk.lines[1], sx, yClaim + 33);
   });
 
   for (let p = monthlyStartPage; p <= doc.getNumberOfPages(); p++) {
@@ -476,26 +485,34 @@ export async function generateProgressClaimPDF(project, claim, registerRows = []
   // ═══════════════════════════════════════════════════════════════════════════
   // CLAIM REGISTER (Arrived & Claimed Months)
   // ═══════════════════════════════════════════════════════════════════════════
-  doc.addPage();
+  doc.addPage("a4", "landscape");
   const regStartPage = doc.getNumberOfPages();
   drawCompanyHeader(doc, "MONTHLY CLAIM REGISTER — CLAIMED, CERTIFIED & PAID", PW, M);
 
   autoTable(doc, {
     startY: 36,
     margin: { left: M, right: M },
-    body: [[
-      `Project: ${project.projectName || "—"}`,
-      `Client: ${project.clientName || "—"}`,
-      `Contract Sum (S$): ${fmt(grossContract || project.originalContractSum || claim.originalContractSum || 0)}`,
-    ]],
+    body: [
+      [
+        { content: "Project", styles: { fontStyle: "bold", fillColor: LIGHT, textColor: NAVY, cellWidth: 28 } },
+        { content: project.projectName || "—", colSpan: 3, styles: { textColor: DARK } },
+      ],
+      [
+        { content: "Client", styles: { fontStyle: "bold", fillColor: LIGHT, textColor: NAVY, cellWidth: 28 } },
+        { content: project.clientName || "—", styles: { cellWidth: CW - 108, textColor: DARK } },
+        { content: "Contract Sum (S$)", styles: { fontStyle: "bold", fillColor: LIGHT, textColor: NAVY, cellWidth: 38, halign: "right" } },
+        { content: fmt(grossContract || project.originalContractSum || claim.originalContractSum || 0), styles: { cellWidth: 42, fontStyle: "bold", halign: "right", textColor: DARK } },
+      ],
+    ],
     theme: "grid",
-    styles: { fontSize: 8, fontStyle: "bold", fillColor: LIGHT, textColor: DARK, cellPadding: 2 },
+    styles: { fontSize: 8, cellPadding: 1.8 },
   });
 
   const regBody = [];
   const regTotals = { excl: 0, gst: 0, total: 0, cert: 0, paid: 0, out: 0 };
-  const rowsToPrint = (registerRows && registerRows.length > 0)
-    ? registerRows
+  const filteredRegisterRows = filterRegisterRowsForClaim(registerRows, claim);
+  const rowsToPrint = (filteredRegisterRows && filteredRegisterRows.length > 0)
+    ? filteredRegisterRows
     : [{
         rowNo: 1,
         monthLabel: periodLabel,

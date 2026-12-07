@@ -95,6 +95,12 @@ function Layout() {
           <Route path="/payment-tracking" element={<PaymentTracking />} />
           <Route path="/paymentTracking" element={<PaymentTracking />} />
           <Route path="/progress-claim" element={<ProgressClaim />} />
+          <Route path="/progress-claim/setup" element={<ProgressClaim defaultTab="setup" />} />
+          <Route path="/progress-claim/monthly-claim" element={<ProgressClaim defaultTab="monthly" />} />
+          <Route path="/progress-claim/claim-register" element={<ProgressClaim defaultTab="register" />} />
+          <Route path="/progress-claim/:projectId/setup" element={<ProgressClaim defaultTab="setup" />} />
+          <Route path="/progress-claim/:projectId/monthly-claim" element={<ProgressClaim defaultTab="monthly" />} />
+          <Route path="/progress-claim/:projectId/claim-register" element={<ProgressClaim defaultTab="register" />} />
           <Route path="/progressclaim" element={<ProgressClaim />} />
           <Route path="/purchase-bills" element={<PurchaseBills />} />
           <Route path="/gst-return" element={<GSTReturn />} />

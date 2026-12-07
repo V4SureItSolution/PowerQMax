@@ -5,11 +5,15 @@ import {
   T,
   Alert,
   today,
+  DEFAULT_INVOICE_PAYMENT,
+  fetchInvoiceBankDetails,
   fetchQuotationSuggestions,
   fetchQuotationByNumber,
   mapQuotationToProgressClaim,
+  rollForwardClaimRows,
 } from "./boqUtils";
-import { FaSave, FaPlus, FaFilePdf, FaMagic, FaEye, FaPrint } from "react-icons/fa";
+import { FaSave, FaPlus, FaFilePdf, FaMagic, FaEye, FaPrint, FaTrash } from "react-icons/fa";
+import { SgPhoneInput, isValidSgPhone } from "../../utils/sgPhone";
 
 const FIELD = ({ label, children }) => (
   <div>
@@ -24,18 +28,22 @@ const G = ({ children, cols = 3 }) => (
   </div>
 );
 
-const Section = ({ title, children }) => (
-  <div style={{ marginBottom: 18 }}>
-    <div style={{ background: "#002060", color: "#fff", padding: "6px 14px", borderRadius: "6px 6px 0 0", fontSize: 12, fontWeight: 700, letterSpacing: 0.5 }}>
-      {title}
+const Section = ({ title, action, children }) => (
+  <div style={{ ...T.card, marginBottom: 18 }}>
+    <div style={{ background: "#111827", color: "#f8fafc", padding: "12px 16px", borderBottom: "1px solid #334155", fontSize: 12.5, fontWeight: 700, letterSpacing: 0.4, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+      <span>{title}</span>
+      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+        {action}
+        <span style={{ fontSize: 10.5, color: "#64748b", fontWeight: 600 }}>PROGRESS CLAIM SETUP</span>
+      </div>
     </div>
-    <div style={{ ...T.card, borderRadius: "0 0 8px 8px", padding: 16, borderTop: "none" }}>
+    <div style={{ padding: 16 }}>
       {children}
     </div>
   </div>
 );
 
-const ClaimSetup = ({ project, onProjectUpdated, onClaimChanged, onExportPDF, onPrintClaim, onViewClaim, exporting }) => {
+const ClaimSetup = ({ project, selectedClaimId, onProjectUpdated, onClaimChanged, onExportPDF, onPrintClaim, onViewClaim, exporting }) => {
   const [claims, setClaims]     = useState([]);
   const [selId, setSelId]       = useState(null);
   const [form, setForm]         = useState(null);
@@ -51,7 +59,9 @@ const ClaimSetup = ({ project, onProjectUpdated, onClaimChanged, onExportPDF, on
   });
   const [saving, setSaving]     = useState(false);
   const [creating, setCreating] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [lookingUp, setLookingUp] = useState(false);
+  const [invoiceBankDefaults, setInvoiceBankDefaults] = useState(DEFAULT_INVOICE_PAYMENT);
   const [quotations, setQuotations] = useState([]);
   const [err, setErr]           = useState("");
   const [ok, setOk]             = useState("");
@@ -60,6 +70,21 @@ const ClaimSetup = ({ project, onProjectUpdated, onClaimChanged, onExportPDF, on
   useEffect(() => {
     fetchQuotationSuggestions()
       .then(setQuotations)
+      .catch(() => {});
+    fetchInvoiceBankDetails()
+      .then((bank) => {
+        setInvoiceBankDefaults(bank);
+        setForm((prev) => {
+          if (!prev) return prev;
+          const patched = {
+            ...prev,
+            bankName: prev.bankName || bank.bankName,
+            accountNo: prev.accountNo || bank.accountNo,
+            paynowUen: prev.paynowUen || bank.paynowUen,
+          };
+          return patched;
+        });
+      })
       .catch(() => {});
   }, []);
 
@@ -76,16 +101,25 @@ const ClaimSetup = ({ project, onProjectUpdated, onClaimChanged, onExportPDF, on
     });
   }, [project]);
 
-  useEffect(() => { loadClaims(); }, [project.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    setSelId(selectedClaimId || null);
+    setForm(null);
+    loadClaims(selectedClaimId || null, true);
+  }, [project.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const loadClaims = async () => {
+  const loadClaims = async (preferredId = selId, forceSelect = false) => {
     try {
       const r = await axios.get(`${API}/api/boq/projects/${project.id}/claims`);
       const list = r.data || [];
       setClaims(list);
-      if (list.length > 0 && !selId) {
-        selectClaim(list[0].id);
-      } else if (list.length === 0) {
+      if (list.length > 0) {
+        const target = list.find(c => c.id === preferredId) || list[0];
+        if (forceSelect || !preferredId || target.id !== preferredId || !form) {
+          selectClaim(target.id);
+        }
+      } else {
+        setSelId(null);
+        setForm(null);
         onClaimChanged?.(null);
       }
     } catch { setErr("Failed to load claims"); }
@@ -94,9 +128,16 @@ const ClaimSetup = ({ project, onProjectUpdated, onClaimChanged, onExportPDF, on
   const selectClaim = async (id) => {
     try {
       const r = await axios.get(`${API}/api/boq/claims/${id}`);
+      const loaded = {
+        ...r.data,
+        bankName: r.data?.bankName || invoiceBankDefaults.bankName,
+        accountNo: r.data?.accountNo || invoiceBankDefaults.accountNo,
+        paynowUen: r.data?.paynowUen || invoiceBankDefaults.paynowUen,
+      };
       setSelId(id);
-      setForm(r.data);
-      onClaimChanged?.(r.data);
+      setForm(loaded);
+      lastAppliedRef.current = (loaded.approvedQuotationRef || "").toLowerCase();
+      onClaimChanged?.(loaded);
     } catch { setErr("Failed to load claim"); }
   };
 
@@ -146,6 +187,7 @@ const ClaimSetup = ({ project, onProjectUpdated, onClaimChanged, onExportPDF, on
         clientTel: mapped.projectPatch.clientTel || projForm.clientTel,
         clientEmail: mapped.projectPatch.clientEmail || projForm.clientEmail,
         clientAttn: mapped.projectPatch.clientAttn || projForm.clientAttn,
+        clientDesignation: mapped.projectPatch.clientDesignation || projForm.clientDesignation,
       };
 
       const nextClaimForm = {
@@ -213,6 +255,10 @@ const ClaimSetup = ({ project, onProjectUpdated, onClaimChanged, onExportPDF, on
 
   const save = async () => {
     if (!form) return;
+    if (projForm.clientTel && !isValidSgPhone(projForm.clientTel)) {
+      notify("Client Tel must be an 8-digit Singapore number (+65)", true);
+      return;
+    }
     setSaving(true);
     try {
       const [projRes, claimRes] = await Promise.all([
@@ -220,12 +266,14 @@ const ClaimSetup = ({ project, onProjectUpdated, onClaimChanged, onExportPDF, on
         axios.put(`${API}/api/boq/claims/${form.id}`, form),
       ]);
       if (projRes.data?.project) onProjectUpdated?.(projRes.data.project);
+      const savedClaim = claimRes.data?.claim || form;
       if (claimRes.data?.claim) {
-        setForm(claimRes.data.claim);
-        onClaimChanged?.(claimRes.data.claim);
+        setSelId(savedClaim.id);
+        setForm(savedClaim);
+        onClaimChanged?.(savedClaim);
       }
       notify("Setup saved");
-      loadClaims();
+      await loadClaims(savedClaim?.id || form.id, false);
     } catch (ex) { notify(ex.response?.data?.error || "Save failed", true); }
     finally { setSaving(false); }
   };
@@ -233,24 +281,80 @@ const ClaimSetup = ({ project, onProjectUpdated, onClaimChanged, onExportPDF, on
   const createNew = async () => {
     setCreating(true);
     try {
-      const claimNo = claims.length + 1;
-      const ref = `PC-${project.projectNumber}-${String(claimNo).padStart(2, "0")}`;
-      const r = await axios.post(`${API}/api/boq/projects/${project.id}/claims`, {
-        claimDate: today(),
-        claimNo,
-        claimReference: ref,
-        retentionPct: 0,
-        retentionLimitPct: 0,
-        gstRegistered: false,
-        gstPct: 9,
-        durationMonths: 24,
-        paymentTermsDays: 30,
-      });
-      await loadClaims();
+      const prevClaim = form || (claims.length > 0 ? claims[claims.length - 1] : null);
+      const claimNo = Math.max(...claims.map((c) => Number(c.claimNo) || 0), 0) + 1;
+      const refBase = prevClaim?.approvedQuotationRef || project.projectNumber;
+      const ref = `PC-${refBase}-${String(claimNo).padStart(2, "0")}`;
+
+      const payload = prevClaim
+        ? {
+            claimNo,
+            claimMonth: "",
+            claimDate: today(),
+            claimReference: ref,
+            approvedQuotationRef: prevClaim.approvedQuotationRef || "",
+            quotationApprovedDate: prevClaim.quotationApprovedDate || "",
+            poLoaNo: prevClaim.poLoaNo || "",
+            startMonth: prevClaim.startMonth || "",
+            durationMonths: parseInt(prevClaim.durationMonths, 10) || 12,
+            retentionPct: parseFloat(prevClaim.retentionPct) || 0,
+            retentionLimitPct: parseFloat(prevClaim.retentionLimitPct) || 0,
+            gstRegistered: Boolean(prevClaim.gstRegistered),
+            gstPct: parseFloat(prevClaim.gstPct) || 9,
+            paymentTermsDays: parseInt(prevClaim.paymentTermsDays, 10) || 30,
+            bankName: prevClaim.bankName || invoiceBankDefaults.bankName,
+            accountNo: prevClaim.accountNo || invoiceBankDefaults.accountNo,
+            paynowUen: prevClaim.paynowUen || invoiceBankDefaults.paynowUen,
+            signatoryName: prevClaim.signatoryName || "",
+            signatoryDesignation: prevClaim.signatoryDesignation || "",
+            notes: prevClaim.notes || "",
+            contractWorks: rollForwardClaimRows(prevClaim.contractWorks),
+            variationOrders: rollForwardClaimRows(prevClaim.variationOrders),
+          }
+        : {
+            claimDate: today(),
+            claimNo,
+            claimMonth: "",
+            claimReference: ref,
+            retentionPct: 0,
+            retentionLimitPct: 0,
+            gstRegistered: false,
+            gstPct: 9,
+            durationMonths: 24,
+            paymentTermsDays: 30,
+            bankName: invoiceBankDefaults.bankName,
+            accountNo: invoiceBankDefaults.accountNo,
+            paynowUen: invoiceBankDefaults.paynowUen,
+          };
+
+      const r = await axios.post(`${API}/api/boq/projects/${project.id}/claims`, payload);
+      await loadClaims(r.data.claim.id);
       selectClaim(r.data.claim.id);
-      notify("New claim created");
+      notify(
+        prevClaim
+          ? `Claim #${claimNo} created with setup & previous cumulative carried forward — enter Claim No., Claim Month & Claim Date.`
+          : "New claim created"
+      );
     } catch (ex) { notify(ex.response?.data?.error || "Create failed", true); }
     finally { setCreating(false); }
+  };
+
+  const deleteSelectedClaim = async () => {
+    if (!form?.id) return;
+    const label = form.claimReference || form.claimNumber || `Claim #${form.claimNo || ""}`;
+    if (!window.confirm(`Delete progress claim "${label}"? This cannot be undone.`)) return;
+    setDeleting(true);
+    try {
+      await axios.delete(`${API}/api/boq/claims/${form.id}`);
+      notify(`Deleted claim "${label}"`);
+      setForm(null);
+      setSelId(null);
+      await loadClaims(null);
+    } catch (ex) {
+      notify(ex.response?.data?.error || "Delete failed", true);
+    } finally {
+      setDeleting(false);
+    }
   };
 
   const inp = (key, type = "text") => (
@@ -295,6 +399,9 @@ const ClaimSetup = ({ project, onProjectUpdated, onClaimChanged, onExportPDF, on
               <button type="button" style={T.btn("#dc2626")} onClick={() => onExportPDF?.(form)} disabled={exporting}>
                 <FaFilePdf /> {exporting ? "Generating..." : "Export 5-Page PDF"}
               </button>
+              <button type="button" style={T.btn("#991b1b")} onClick={deleteSelectedClaim} disabled={deleting} title="Delete current claim">
+                <FaTrash /> {deleting ? "Deleting..." : "Delete Claim"}
+              </button>
             </>
           )}
         </div>
@@ -320,19 +427,24 @@ const ClaimSetup = ({ project, onProjectUpdated, onClaimChanged, onExportPDF, on
         </div>
       ) : (
         <>
-          {/* Company banner */}
-          <div style={{ background: "#002060", color: "#fff", textAlign: "center", padding: "12px 16px", borderRadius: 6, marginBottom: 16 }}>
-            <div style={{ fontSize: 15, fontWeight: 800 }}>POWERQ MAX ENGINEERING PTE LTD</div>
-            <div style={{ fontSize: 11, color: "#cbd5e1", marginTop: 2 }}>
-              10 Jalan Besar, #15-02, Sim Lim Tower, Singapore 208787
+          {/* Setup Summary Strip */}
+          <div style={{ ...T.card, padding: "14px 18px", marginBottom: 18, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
+            <div>
+              <div style={{ fontSize: 14, fontWeight: 800, color: "#f8fafc" }}>POWERQ MAX ENGINEERING PTE LTD</div>
+              <div style={{ fontSize: 12, color: "#94a3b8", marginTop: 2 }}>
+                Progress Claim Setup · {projForm.projectName || project.projectName}
+              </div>
             </div>
-            <div style={{ fontSize: 10, color: "#b0c8f0", marginTop: 2 }}>
-              Tel: +65 9860 4001 &nbsp;|&nbsp; Email: powerqmaxengineering@gmail.com
+            <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+              <span style={{ padding: "4px 12px", borderRadius: 999, fontSize: 11.5, fontWeight: 700, background: "rgba(56,189,248,0.14)", color: "#38bdf8", border: "1px solid rgba(56,189,248,0.3)" }}>
+                Ref: {form.claimReference || "Auto"}
+              </span>
+              {form.approvedQuotationRef && (
+                <span style={{ padding: "4px 12px", borderRadius: 999, fontSize: 11.5, fontWeight: 700, background: "rgba(16,185,129,0.14)", color: "#34d399", border: "1px solid rgba(16,185,129,0.3)" }}>
+                  Quote: {form.approvedQuotationRef}
+                </span>
+              )}
             </div>
-            <div style={{ fontSize: 10, color: "#b0c8f0", marginTop: 1 }}>
-              UEN: 202649167W &nbsp;|&nbsp; BCA Registered Contractor
-            </div>
-            <div style={{ fontSize: 13, fontWeight: 700, marginTop: 8, letterSpacing: 1 }}>PROGRESS CLAIM — PROJECT SETUP</div>
           </div>
 
           {/* CLIENT / MAIN CONTRACTOR */}
@@ -341,7 +453,13 @@ const ClaimSetup = ({ project, onProjectUpdated, onClaimChanged, onExportPDF, on
               <FIELD label="Company name">{pinp("clientName")}</FIELD>
               <FIELD label="Address line 1">{pinp("clientAddress")}</FIELD>
               <FIELD label="Address line 2">{pinp("clientAddress2")}</FIELD>
-              <FIELD label="Tel">{pinp("clientTel")}</FIELD>
+              <FIELD label="Tel (+65)">
+                <SgPhoneInput
+                  value={projForm?.clientTel ?? ""}
+                  onChange={(val) => setP("clientTel", val)}
+                  placeholder="8-digit Tel"
+                />
+              </FIELD>
               <FIELD label="Email">{pinp("clientEmail", "email")}</FIELD>
               <FIELD label="Attention (name)">{pinp("clientAttn")}</FIELD>
               <FIELD label="Designation">{pinp("clientDesignation")}</FIELD>
@@ -395,11 +513,16 @@ const ClaimSetup = ({ project, onProjectUpdated, onClaimChanged, onExportPDF, on
               <FIELD label="Quotation approved date">{inp("quotationApprovedDate", "date")}</FIELD>
               <FIELD label="Client PO / LOA no.">{inp("poLoaNo")}</FIELD>
               <FIELD label="Project start month">{inp("startMonth", "month")}</FIELD>
-              <FIELD label="Project duration (months, 12 or 24)">
-                {sel("durationMonths", [
-                  { value: 12, label: "12" },
-                  { value: 24, label: "24" },
-                ], (v) => parseInt(v, 10))}
+              <FIELD label="Project duration (months)">
+                <input
+                  type="number"
+                  min="1"
+                  max="120"
+                  placeholder="Enter months (e.g. 6, 12, 24)"
+                  style={T.input}
+                  value={form?.durationMonths ?? ""}
+                  onChange={e => set("durationMonths", e.target.value)}
+                />
               </FIELD>
             </G>
           </Section>

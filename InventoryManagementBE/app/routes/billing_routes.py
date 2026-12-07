@@ -1,4 +1,5 @@
 from flask import Blueprint, request, jsonify, make_response
+from flask_cors import CORS
 from app.models.billing import Bill, BillItem, Payment
 from app.models.product import Product
 from app.models.current_company import Company
@@ -11,6 +12,7 @@ import string
 from dateutil.relativedelta import relativedelta  # Add this import for warranty calculation
 
 billing_bp = Blueprint("billing_bp", __name__)
+CORS(billing_bp, supports_credentials=True)
 
 def generate_unique_bill_number():
     """Generate a unique random bill number"""
@@ -110,8 +112,11 @@ def get_customer_by_phone(phone_number):
         if not phone_number:
             return jsonify({"error": "Phone number is required"}), 400
         
-        # Find existing bills with this phone number (get the most recent)
-        existing_customer = Bill.query.filter_by(customer_phone=phone_number).order_by(Bill.created_at.desc()).first()
+        # Find existing bills matching exact phone or Singapore +65 / local 8-digit form
+        digits = ''.join(ch for ch in phone_number if ch.isdigit())
+        local_digits = digits[-8:] if len(digits) >= 8 else digits
+        candidates = list({p for p in [phone_number, local_digits, f"+65 {local_digits}", f"+65{local_digits}"] if p})
+        existing_customer = Bill.query.filter(Bill.customer_phone.in_(candidates)).order_by(Bill.created_at.desc()).first()
         
         if existing_customer:
             return jsonify({
@@ -536,6 +541,98 @@ def complete_all_bill_items(bill_id):
         db.session.rollback()
         print(f"Complete all items error: {str(e)}")
         return jsonify({"error": str(e)}), 400
+
+
+# ------------------ FAST CUSTOMER LIST & BILLS ------------------
+@billing_bp.route("/billing/customers/summary", methods=["GET"])
+def get_unique_customers():
+    """Return deduplicated customer list aggregated in a single lightweight SQL query (no N+1 BillItem loads)."""
+    try:
+        rows = (
+            db.session.query(
+                Bill.id,
+                Bill.customer_name,
+                Bill.customer_phone,
+                Bill.customer_email,
+                Bill.customer_address,
+                Bill.customer_type,
+                Bill.total,
+            )
+            .order_by(Bill.created_at.desc())
+            .all()
+        )
+
+        customer_map = {}
+        for r in rows:
+            key = (r.customer_phone or "").strip() or (r.customer_name or "").strip() or f"bill-{r.id}"
+            if key not in customer_map:
+                customer_map[key] = {
+                    'id': r.id,
+                    'customerName': r.customer_name or 'Unknown',
+                    'customerPhone': r.customer_phone or '',
+                    'customerEmail': r.customer_email or '',
+                    'customerAddress': r.customer_address or '',
+                    'customerCategory': r.customer_type or 'regular',
+                    'billCount': 1,
+                    'totalSpent': round(float(r.total or 0), 2),
+                }
+            else:
+                entry = customer_map[key]
+                entry['billCount'] += 1
+                entry['totalSpent'] = round(entry['totalSpent'] + float(r.total or 0), 2)
+                if not entry['customerEmail'] and r.customer_email:
+                    entry['customerEmail'] = r.customer_email
+                if not entry['customerAddress'] and r.customer_address:
+                    entry['customerAddress'] = r.customer_address
+
+        return jsonify({
+            'success': True,
+            'customers': list(customer_map.values()),
+            'total': len(customer_map),
+        }), 200
+    except Exception as e:
+        print(f"Get unique customers error: {str(e)}")
+        return jsonify({"success": False, "error": str(e)}), 500
+
+
+@billing_bp.route("/billing/customers/bills", methods=["GET"])
+def get_single_customer_bills():
+    """Return bills for a specific customer without scanning all bills."""
+    try:
+        phone = (request.args.get('phone') or '').strip()
+        name = (request.args.get('name') or '').strip()
+        query = Bill.query
+        if phone and name:
+            query = query.filter(or_(Bill.customer_phone == phone, Bill.customer_name == name))
+        elif phone:
+            query = query.filter(Bill.customer_phone == phone)
+        elif name:
+            query = query.filter(Bill.customer_name == name)
+        else:
+            return jsonify({'success': True, 'bills': []}), 200
+
+        matched = query.order_by(Bill.created_at.desc()).limit(200).all()
+        bills = []
+        for bill in matched:
+            bills.append({
+                'id': bill.id,
+                'billNumber': bill.bill_number,
+                'customerName': bill.customer_name,
+                'customerPhone': bill.customer_phone,
+                'customerType': bill.customer_type,
+                'customerEmail': bill.customer_email,
+                'subtotal': round(float(bill.subtotal or 0), 2),
+                'discount': round(float(bill.discount or 0), 2),
+                'tax': round(float(bill.tax or 0), 2),
+                'total': round(float(bill.total or 0), 2),
+                'paidAmount': round(float(bill.paid_amount or 0), 2),
+                'paymentMethod': bill.payment_method,
+                'paymentStatus': bill.payment_status,
+                'createdAt': bill.created_at.isoformat() if bill.created_at else None,
+            })
+        return jsonify({'success': True, 'bills': bills}), 200
+    except Exception as e:
+        return jsonify({"success": False, "error": str(e)}), 500
 
 
 # ------------------ GET ALL BILLS (with pagination) ------------------

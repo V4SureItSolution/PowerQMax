@@ -72,6 +72,7 @@ def create_quotation():
         quotation.quotation_number = generate_quotation_number()
         quotation.customer_name = data['customerName']
         quotation.attn = data.get('attn', '')
+        quotation.designation = data.get('designation', '')
         quotation.customer_phone = data['customerPhone']
         quotation.customer_email = data.get('customerEmail', '')
         quotation.customer_address = data.get('customerAddress', '')
@@ -233,20 +234,17 @@ def update_quotation(id):
     """Update a quotation"""
     try:
         quotation = Quotation.query.get_or_404(id)
-        
-        # Only draft quotations can be updated
-        if quotation.status != 'draft':
-            return jsonify({'error': 'Only draft quotations can be updated'}), 400
-        
-        data = request.get_json()
+        data = request.get_json() or {}
         
         # Update customer details
         if data.get('customerName'):
             quotation.customer_name = data['customerName']
         if 'attn' in data:
             quotation.attn = data['attn']
-        if data.get('customerPhone'):
-            quotation.customer_phone = data['customerPhone']
+        if 'designation' in data:
+            quotation.designation = data['designation']
+        if 'customerPhone' in data and data['customerPhone'] is not None:
+            quotation.customer_phone = str(data['customerPhone']).strip()
         if data.get('customerEmail') is not None:
             quotation.customer_email = data['customerEmail']
         if data.get('customerAddress') is not None:
@@ -260,24 +258,24 @@ def update_quotation(id):
         
         # Update dates
         if data.get('quotationDate'):
-            quotation.quotation_date = datetime.strptime(data['quotationDate'], '%Y-%m-%d').date()
+            quotation.quotation_date = datetime.strptime(str(data['quotationDate'])[:10], '%Y-%m-%d').date()
         if data.get('validUntil'):
-            quotation.valid_until = datetime.strptime(data['validUntil'], '%Y-%m-%d').date()
+            quotation.valid_until = datetime.strptime(str(data['validUntil'])[:10], '%Y-%m-%d').date()
         
         # Update discount
         if data.get('discountType'):
-            quotation.discount_type = data['discountType']
+            quotation.discount_type = data['discountType'] if data['discountType'] in ('fixed', 'percentage') else 'fixed'
         if data.get('discountRate') is not None:
-            quotation.discount_rate = float(data['discountRate'])
+            quotation.discount_rate = float(data['discountRate'] or 0)
         if data.get('discount') is not None:
-            quotation.discount = float(data['discount'])
+            quotation.discount = float(data['discount'] or 0)
         
         # Update notes
         if data.get('notes') is not None:
             quotation.notes = data['notes']
         
         # Update items if provided
-        if data.get('items'):
+        if 'items' in data and isinstance(data['items'], list):
             # Delete existing items
             QuotationItem.query.filter_by(quotation_id=quotation.id).delete()
             
@@ -294,10 +292,10 @@ def update_quotation(id):
                 
                 p_name = item_data.get('productName') or item_data.get('name') or (product.name if product else 'Item')
                 p_model = item_data.get('productModel') or item_data.get('model') or (product.model if product else '')
-                price = float(item_data.get('price', getattr(product, 'sell_price', 0.0) if product else 0.0))
-                quantity = int(item_data.get('quantity', 1))
+                price = float(item_data.get('price', getattr(product, 'sell_price', 0.0) if product else 0.0) or 0.0)
+                quantity = max(1, int(float(item_data.get('quantity', 1) or 1)))
                 unit = item_data.get('unit', 'nos') or 'nos'
-                gst = float(item_data.get('gst', 0.0))
+                gst = float(item_data.get('gst', 0.0) or 0.0)
                 
                 item = QuotationItem()
                 item.quotation_id = quotation.id

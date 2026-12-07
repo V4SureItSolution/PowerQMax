@@ -19,19 +19,63 @@ import {
 import { Printer, CheckCircle, Pencil, Trash2 } from "lucide-react";
 import { ActionGroup, ActionBtn } from "./ActionMenu";
 
-const API_BASE = "http://127.0.0.1:5001/api";
+const API_BASE = `${process.env.REACT_APP_API_URL || "http://127.0.0.1:5000"}/api`;
 
 const MONTHS = [
   "January", "February", "March", "April", "May", "June",
   "July", "August", "September", "October", "November", "December"
 ];
 
-const PAYMENT_METHODS = ["Bank Transfer", "PayNow", "Cash", "Cheque"];
+const PAYMENT_METHODS = ["Bank Transfer", "PayNow", "Cash"];
 const STATUSES = ["Pending", "Paid", "Processing"];
 
 const formatSGD = (amount) => {
   const num = parseFloat(amount) || 0;
   return `$${num.toLocaleString("en-SG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+};
+
+const getWorkingDaysInMonth = (monthName, year) => {
+  const monthIdx = MONTHS.indexOf(monthName);
+  if (monthIdx < 0 || !year) return 26;
+  const totalDays = new Date(year, monthIdx + 1, 0).getDate();
+  let working = 0;
+  for (let d = 1; d <= totalDays; d++) {
+    if (new Date(year, monthIdx, d).getDay() !== 0) working += 1;
+  }
+  return working;
+};
+
+const calculateSalaryBreakdown = (data) => {
+  const stype = (data.salary_type || "monthly").toLowerCase();
+  const rate = parseFloat(data.base_rate) || 0;
+  const workingDays = parseFloat(data.working_days) || 0;
+  const daysWorked = parseFloat(data.days_worked) || 0;
+  const sundayDays = parseFloat(data.sunday_days) || 0;
+  const ot15 = parseFloat(data.ot_hours_15) || 0;
+  const sunHrs = parseFloat(data.sunday_hours_20) || 0;
+
+  if (stype === "daily") {
+    const hourlyRate = rate > 0 ? rate / 8 : 0;
+    const dailyRate = rate;
+    const normalBasic = Math.round(daysWorked * dailyRate * 100) / 100;
+    const stdOtPay = Math.round(ot15 * hourlyRate * 1.5 * 100) / 100;
+    const sunPay = Math.round((sundayDays * dailyRate * 2.0 + sunHrs * hourlyRate * 2.0) * 100) / 100;
+    const totalOt = Math.round((stdOtPay + sunPay) * 100) / 100;
+    return { dailyRate, hourlyRate, normalBasic, stdOtPay, sunPay, totalOt };
+  }
+
+  const dailyRate = workingDays > 0 ? rate / workingDays : 0;
+  const hourlyRate = workingDays > 0 ? dailyRate / 8 : rate > 0 ? rate / 176 : 0;
+  const normalBasic =
+    workingDays > 0
+      ? daysWorked === workingDays
+        ? Math.round(rate * 100) / 100
+        : Math.round(rate * (daysWorked / workingDays) * 100) / 100
+      : Math.round(rate * 100) / 100;
+  const stdOtPay = Math.round(ot15 * hourlyRate * 1.5 * 100) / 100;
+  const sunPay = Math.round(sunHrs * hourlyRate * 2.0 * 100) / 100;
+  const totalOt = Math.round((stdOtPay + sunPay) * 100) / 100;
+  return { dailyRate, hourlyRate, normalBasic, stdOtPay, sunPay, totalOt };
 };
 
 const Salary = () => {
@@ -63,13 +107,23 @@ const Salary = () => {
   const [showDailyOtModal, setShowDailyOtModal] = useState(false);
 
   // Form State
+  const defaultMonth = MONTHS[new Date().getMonth()];
+  const defaultYear = new Date().getFullYear();
+  const defaultWorkingDays = getWorkingDaysInMonth(defaultMonth, defaultYear);
   const initialForm = {
     employee_id: "",
-    month: MONTHS[new Date().getMonth()],
-    year: new Date().getFullYear(),
+    month: defaultMonth,
+    year: defaultYear,
+    salary_type: "monthly",
+    base_rate: 0,
+    working_days: defaultWorkingDays,
+    days_worked: defaultWorkingDays,
+    sunday_days: 0,
     basic_salary: 0,
     allowances: 0,
     overtime_pay: 0,
+    standard_ot_pay: 0,
+    sunday_pay: 0,
     ot_hours_15: 0,
     sunday_hours_20: 0,
     bonus: 0,
@@ -161,12 +215,26 @@ const Salary = () => {
   }, [filterMonth, filterYear, filterStatus, search]);
 
   // Real-time calculation in Add/Edit modal
-  const baseSalaryNum = parseFloat(formData.basic_salary) || 0;
-  const hourlyRate = baseSalaryNum > 0 ? baseSalaryNum / 176 : 0;
-  const standardOtHours = parseFloat(formData.ot_hours_15) || 0;
-  const sundayOtHours = parseFloat(formData.sunday_hours_20) || 0;
-  const calculatedStandardOtPay = Math.round(standardOtHours * hourlyRate * 1.5 * 100) / 100;
-  const calculatedSundayOtPay = Math.round(sundayOtHours * hourlyRate * 2.0 * 100) / 100;
+  const liveBreakdown = calculateSalaryBreakdown(formData);
+  const isDailyWage = (formData.salary_type || "monthly") === "daily";
+  const dailyRate = liveBreakdown.dailyRate;
+  const hourlyRate = liveBreakdown.hourlyRate;
+  const calculatedStandardOtPay = liveBreakdown.stdOtPay;
+  const calculatedSundayOtPay = liveBreakdown.sunPay;
+
+  const updateSalaryFields = (patch) => {
+    setFormData((prev) => {
+      const next = { ...prev, ...patch };
+      const calc = calculateSalaryBreakdown(next);
+      return {
+        ...next,
+        basic_salary: calc.normalBasic,
+        standard_ot_pay: calc.stdOtPay,
+        sunday_pay: calc.sunPay,
+        overtime_pay: calc.totalOt,
+      };
+    });
+  };
 
   const calculatedGross =
     (parseFloat(formData.basic_salary) || 0) +
@@ -190,15 +258,29 @@ const Salary = () => {
         if (autoApply) {
           const ot15 = res.data.total_standard_ot_hours || 0;
           const ot20 = res.data.total_sunday_ot_hours || 0;
+          const sunDays = res.data.sunday_days_worked || 0;
+          const wDays = res.data.working_days_in_month ?? getWorkingDaysInMonth(month, year);
           setFormData((prev) => {
-            const basic = parseFloat(prev.basic_salary) || 0;
-            const hr = basic > 0 ? basic / 176 : 0;
-            const otPay = Math.round((ot15 * hr * 1.5 + ot20 * hr * 2.0) * 100) / 100;
-            return {
+            const stype = prev.salary_type || "monthly";
+            const dWorked =
+              stype === "daily"
+                ? (res.data.days_worked ?? wDays)
+                : (res.data.days_worked_monthly ?? res.data.days_worked ?? wDays);
+            const next = {
               ...prev,
+              working_days: wDays,
+              days_worked: dWorked,
+              sunday_days: sunDays,
               ot_hours_15: ot15,
               sunday_hours_20: ot20,
-              overtime_pay: (ot15 > 0 || ot20 > 0) ? otPay : prev.overtime_pay,
+            };
+            const calc = calculateSalaryBreakdown(next);
+            return {
+              ...next,
+              basic_salary: calc.normalBasic,
+              standard_ot_pay: calc.stdOtPay,
+              sunday_pay: calc.sunPay,
+              overtime_pay: (ot15 > 0 || ot20 > 0 || sunDays > 0) ? calc.totalOt : 0,
             };
           });
         }
@@ -212,43 +294,62 @@ const Salary = () => {
 
   const handleEmployeeChange = (empId) => {
     const selectedEmp = employees.find((e) => String(e.id) === String(empId));
-    const newBasic =
-      selectedEmp?.basic_salary || selectedEmp?.salary || formData.basic_salary;
-    setFormData((prev) => ({
-      ...prev,
+    const newRate =
+      selectedEmp?.basic_salary || selectedEmp?.salary || formData.base_rate;
+    updateSalaryFields({
       employee_id: empId,
-      basic_salary: newBasic || prev.basic_salary,
-    }));
+      base_rate: newRate || formData.base_rate,
+    });
     fetchDailyOvertimeSync(empId, formData.month, formData.year, true);
   };
 
   const handleMonthChange = (month) => {
-    setFormData((prev) => ({ ...prev, month }));
+    const wDays = getWorkingDaysInMonth(month, formData.year);
+    updateSalaryFields({ month, working_days: wDays, days_worked: wDays });
     if (formData.employee_id) {
       fetchDailyOvertimeSync(formData.employee_id, month, formData.year, true);
     }
   };
 
   const handleYearChange = (year) => {
-    setFormData((prev) => ({ ...prev, year }));
+    const wDays = getWorkingDaysInMonth(formData.month, year);
+    updateSalaryFields({ year, working_days: wDays, days_worked: wDays });
     if (formData.employee_id) {
       fetchDailyOvertimeSync(formData.employee_id, formData.month, year, true);
     }
+  };
+
+  const handleSalaryTypeChange = (newType) => {
+    const wDays = parseFloat(formData.working_days) || getWorkingDaysInMonth(formData.month, formData.year);
+    const syncedDays = dailyOtData
+      ? (newType === "daily"
+          ? (dailyOtData.days_worked ?? wDays)
+          : (dailyOtData.days_worked_monthly ?? dailyOtData.days_worked ?? wDays))
+      : (parseFloat(formData.days_worked) || wDays);
+    updateSalaryFields({
+      salary_type: newType,
+      working_days: wDays,
+      days_worked: syncedDays,
+    });
   };
 
   const applyDailyOtToForm = () => {
     if (!dailyOtData) return;
     const ot15 = dailyOtData.total_standard_ot_hours || 0;
     const ot20 = dailyOtData.total_sunday_ot_hours || 0;
-    const basic = parseFloat(formData.basic_salary) || 0;
-    const hr = basic > 0 ? basic / 176 : 0;
-    const otPay = Math.round((ot15 * hr * 1.5 + ot20 * hr * 2.0) * 100) / 100;
-    setFormData((prev) => ({
-      ...prev,
+    const sunDays = dailyOtData.sunday_days_worked || 0;
+    const wDays = dailyOtData.working_days_in_month ?? getWorkingDaysInMonth(formData.month, formData.year);
+    const dWorked =
+      (formData.salary_type || "monthly") === "daily"
+        ? (dailyOtData.days_worked ?? wDays)
+        : (dailyOtData.days_worked_monthly ?? dailyOtData.days_worked ?? wDays);
+    updateSalaryFields({
+      working_days: wDays,
+      days_worked: dWorked,
+      sunday_days: sunDays,
       ot_hours_15: ot15,
       sunday_hours_20: ot20,
-      overtime_pay: otPay,
-    }));
+    });
     setShowDailyOtModal(false);
   };
 
@@ -257,15 +358,20 @@ const Salary = () => {
     const empId = employees.length > 0 ? employees[0].id : "";
     const m = MONTHS[new Date().getMonth()];
     const y = new Date().getFullYear();
+    const wDays = getWorkingDaysInMonth(m, y);
     const selectedEmp = employees.find((e) => e.id === empId);
-    const defaultBasic = selectedEmp?.basic_salary || selectedEmp?.salary || 0;
+    const defaultRate = selectedEmp?.basic_salary || selectedEmp?.salary || 0;
 
     setFormData({
       ...initialForm,
       employee_id: empId,
       month: m,
       year: y,
-      basic_salary: defaultBasic,
+      salary_type: "monthly",
+      base_rate: defaultRate,
+      working_days: wDays,
+      days_worked: wDays,
+      basic_salary: defaultRate,
     });
     setDailyOtData(null);
     setShowAddEditModal(true);
@@ -277,13 +383,22 @@ const Salary = () => {
 
   const handleOpenEditModal = (sal) => {
     setEditingSalary(sal);
+    const wDays = sal.working_days > 0 ? sal.working_days : getWorkingDaysInMonth(sal.month, sal.year);
+    const dWorked = sal.days_worked > 0 || sal.salary_type === "daily" ? sal.days_worked : wDays;
     setFormData({
       employee_id: sal.employee_id,
       month: sal.month,
       year: sal.year,
+      salary_type: sal.salary_type || "monthly",
+      base_rate: sal.base_rate ?? sal.basic_salary ?? 0,
+      working_days: wDays,
+      days_worked: dWorked,
+      sunday_days: sal.sunday_days || 0,
       basic_salary: sal.basic_salary,
       allowances: sal.allowances,
       overtime_pay: sal.overtime_pay,
+      standard_ot_pay: sal.standard_ot_pay || 0,
+      sunday_pay: sal.sunday_pay || 0,
       ot_hours_15: sal.ot_hours_15 || 0,
       sunday_hours_20: sal.sunday_hours_20 || 0,
       bonus: sal.bonus,
@@ -478,6 +593,8 @@ const Salary = () => {
       color: "#ffffff",
       fontSize: "14px",
       outline: "none",
+      boxSizing: "border-box",
+      maxWidth: "100%",
     },
     select: {
       backgroundColor: "#0f172a",
@@ -488,6 +605,8 @@ const Salary = () => {
       fontSize: "14px",
       outline: "none",
       cursor: "pointer",
+      boxSizing: "border-box",
+      maxWidth: "100%",
     },
     tableContainer: {
       backgroundColor: "#1e293b",
@@ -709,11 +828,11 @@ const Salary = () => {
           <thead>
             <tr>
               <th style={styles.th}>Employee</th>
-              <th style={styles.th}>Period</th>
+              <th style={styles.th}>Period &amp; Type</th>
               <th style={styles.th}>Basic ($)</th>
-              <th style={styles.th}>Allowances ($)</th>
+              <th style={styles.th}>Allowances &amp; OT ($)</th>
               <th style={styles.th}>Gross ($)</th>
-              <th style={styles.th}>Deductions & CPF ($)</th>
+              <th style={styles.th}>Deductions &amp; CPF ($)</th>
               <th style={styles.th}>Net Salary ($)</th>
               <th style={styles.th}>Status</th>
               <th style={{ ...styles.th, textAlign: "center" }}>Actions</th>
@@ -733,7 +852,9 @@ const Salary = () => {
                 </td>
               </tr>
             ) : (
-              salaries.map((sal) => (
+              salaries.map((sal) => {
+                const isDailyRow = (sal.salary_type || "monthly") === "daily";
+                return (
                 <tr key={sal.id} style={{ transition: "background 0.2s" }}>
                   <td style={styles.td}>
                     <div style={{ fontWeight: "600", color: "#ffffff" }}>{sal.employee_name || "Employee"}</div>
@@ -742,7 +863,29 @@ const Salary = () => {
                     </div>
                   </td>
                   <td style={styles.td}>
-                    {sal.month} {sal.year}
+                    <div>{sal.month} {sal.year}</div>
+                    <div style={{ display: "flex", alignItems: "center", gap: "6px", marginTop: "4px", flexWrap: "wrap" }}>
+                      <span
+                        style={{
+                          fontSize: "10px",
+                          fontWeight: "600",
+                          padding: "2px 7px",
+                          borderRadius: "10px",
+                          backgroundColor: isDailyRow ? "rgba(245, 158, 11, 0.16)" : "rgba(59, 130, 246, 0.16)",
+                          color: isDailyRow ? "#fbbf24" : "#60a5fa",
+                          border: `1px solid ${isDailyRow ? "rgba(245, 158, 11, 0.35)" : "rgba(59, 130, 246, 0.35)"}`,
+                        }}
+                      >
+                        {isDailyRow ? "Daily Wages" : "Monthly"}
+                      </span>
+                      {(sal.days_worked > 0 || sal.sunday_days > 0) && (
+                        <span style={{ fontSize: "11px", color: "#94a3b8" }}>
+                          {isDailyRow
+                            ? `${sal.days_worked || 0}d${sal.sunday_days > 0 ? ` + ${sal.sunday_days} Sun` : ""}`
+                            : `${sal.days_worked || 0}${sal.working_days > 0 ? `/${sal.working_days}` : ""}d`}
+                        </span>
+                      )}
+                    </div>
                   </td>
                   <td style={styles.td}>{formatSGD(sal.basic_salary)}</td>
                   <td style={styles.td}>{formatSGD((sal.allowances || 0) + (sal.overtime_pay || 0) + (sal.bonus || 0))}</td>
@@ -797,7 +940,8 @@ const Salary = () => {
                     </ActionGroup>
                   </td>
                 </tr>
-              ))
+                );
+              })
             )}
           </tbody>
         </table>
@@ -872,14 +1016,122 @@ const Salary = () => {
                 </div>
               </div>
 
+              {/* Wage Basis Selector (Monthly Salary vs Daily Wages) */}
+              <div style={{ background: "#0f172a", borderRadius: "10px", padding: "14px 16px", marginBottom: "16px", border: "1px solid #334155" }}>
+                <label style={{ display: "block", fontSize: "12px", color: "#94a3b8", marginBottom: "8px", fontWeight: "600" }}>
+                  Salary Structure *
+                </label>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+                  <button
+                    type="button"
+                    onClick={() => handleSalaryTypeChange("monthly")}
+                    style={{
+                      padding: "10px 12px",
+                      borderRadius: "8px",
+                      border: !isDailyWage ? "2px solid #3b82f6" : "1px solid #334155",
+                      background: !isDailyWage ? "rgba(37, 99, 235, 0.16)" : "#1e293b",
+                      color: !isDailyWage ? "#ffffff" : "#94a3b8",
+                      textAlign: "left",
+                      cursor: "pointer",
+                    }}
+                  >
+                    <div style={{ fontSize: "13px", fontWeight: "700" }}>Monthly Salary</div>
+                    <div style={{ fontSize: "11px", color: !isDailyWage ? "#93c5fd" : "#64748b", marginTop: "2px" }}>
+                      Pay based on Days Worked (not hours) • OT in Hours (1.5x / 2x)
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleSalaryTypeChange("daily")}
+                    style={{
+                      padding: "10px 12px",
+                      borderRadius: "8px",
+                      border: isDailyWage ? "2px solid #f59e0b" : "1px solid #334155",
+                      background: isDailyWage ? "rgba(245, 158, 11, 0.16)" : "#1e293b",
+                      color: isDailyWage ? "#ffffff" : "#94a3b8",
+                      textAlign: "left",
+                      cursor: "pointer",
+                    }}
+                  >
+                    <div style={{ fontSize: "13px", fontWeight: "700" }}>Daily Wages</div>
+                    <div style={{ fontSize: "11px", color: isDailyWage ? "#fde68a" : "#64748b", marginTop: "2px" }}>
+                      8am–5pm Normal (1x) • After 5pm (1.5x) • Sunday Work (2x)
+                    </div>
+                  </button>
+                </div>
+              </div>
+
               {/* Earnings Section */}
               <div style={{ background: "#0f172a", borderRadius: "10px", padding: "16px", marginBottom: "16px" }}>
-                <h3 style={{ fontSize: "14px", fontWeight: "600", color: "#60a5fa", marginBottom: "12px" }}>
-                  Earnings (SGD $)
+                <h3 style={{ fontSize: "14px", fontWeight: "600", color: isDailyWage ? "#fbbf24" : "#60a5fa", marginBottom: "12px" }}>
+                  {isDailyWage ? "Daily Wages & Earnings (SGD $)" : "Monthly Earnings (SGD $)"}
                 </h3>
+
+                {/* Rate & Day-Based Attendance Fields */}
+                <div style={{ display: "grid", gridTemplateColumns: isDailyWage ? "1fr 1fr" : "repeat(auto-fit, minmax(150px, 1fr))", gap: "12px", marginBottom: "12px" }}>
+                  <div>
+                    <label style={{ fontSize: "12px", color: "#94a3b8" }}>
+                      {isDailyWage ? "Daily Wage Rate ($/day, 8am–5pm) *" : "Monthly Base Salary ($/mo) *"}
+                    </label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      value={formData.base_rate}
+                      onChange={(e) => updateSalaryFields({ base_rate: e.target.value })}
+                      style={{ ...styles.input, width: "100%", marginTop: "4px" }}
+                      required
+                    />
+                    <div style={{ fontSize: "11px", color: "#64748b", marginTop: "3px" }}>
+                      {isDailyWage
+                        ? `Hourly Rate: ${formatSGD(hourlyRate)}/hr (Daily ÷ 8h)`
+                        : `Daily Equiv: ${formatSGD(dailyRate)}/day | OT Base: ${formatSGD(hourlyRate)}/hr`}
+                    </div>
+                  </div>
+
+                  {!isDailyWage && (
+                    <div>
+                      <label style={{ fontSize: "12px", color: "#94a3b8" }}>Working Days in Month</label>
+                      <input
+                        type="number"
+                        step="0.5"
+                        min="0"
+                        value={formData.working_days}
+                        onChange={(e) => updateSalaryFields({ working_days: e.target.value })}
+                        style={{ ...styles.input, width: "100%", marginTop: "4px" }}
+                      />
+                      <div style={{ fontSize: "11px", color: "#64748b", marginTop: "3px" }}>
+                        Mon–Sat excluding Govt Holidays
+                      </div>
+                    </div>
+                  )}
+
+                  <div>
+                    <label style={{ fontSize: "12px", color: "#94a3b8" }}>
+                      {isDailyWage ? "Normal Days Worked (8am–5pm)" : "Days Worked (Day-Based)"}
+                    </label>
+                    <input
+                      type="number"
+                      step="0.5"
+                      min="0"
+                      value={formData.days_worked}
+                      onChange={(e) => updateSalaryFields({ days_worked: e.target.value })}
+                      style={{ ...styles.input, width: "100%", marginTop: "4px" }}
+                    />
+                    <div style={{ fontSize: "11px", color: "#34d399", marginTop: "3px" }}>
+                      {isDailyWage
+                        ? `${formData.days_worked || 0}d × ${formatSGD(dailyRate)} = ${formatSGD(liveBreakdown.normalBasic)}`
+                        : `Calculated by days (not hours): ${formatSGD(liveBreakdown.normalBasic)}`}
+                    </div>
+                  </div>
+                </div>
+
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: "12px" }}>
                   <div>
-                    <label style={{ fontSize: "12px", color: "#94a3b8" }}>Basic Salary ($) *</label>
+                    <label style={{ fontSize: "12px", color: "#94a3b8" }}>
+                      {isDailyWage ? "Normal Pay (8–5) ($)" : "Earned Basic Salary ($) *"}
+                    </label>
                     <input
                       type="number"
                       step="0.01"
@@ -900,7 +1152,9 @@ const Salary = () => {
                     />
                   </div>
                   <div>
-                    <label style={{ fontSize: "12px", color: "#94a3b8" }}>Overtime Pay ($)</label>
+                    <label style={{ fontSize: "12px", color: "#94a3b8" }}>
+                      {isDailyWage ? "OT & Sunday Pay ($)" : "Overtime Pay ($)"}
+                    </label>
                     <input
                       type="number"
                       step="0.01"
@@ -922,14 +1176,16 @@ const Salary = () => {
                 </div>
 
                 {/* Overtime & Sunday Calculator Banner */}
-                <div style={{ marginTop: "14px", padding: "14px", background: "rgba(59, 130, 246, 0.08)", border: "1px dashed rgba(59, 130, 246, 0.35)", borderRadius: "10px" }}>
+                <div style={{ marginTop: "14px", padding: "14px", background: isDailyWage ? "rgba(245, 158, 11, 0.08)" : "rgba(59, 130, 246, 0.08)", border: `1px dashed ${isDailyWage ? "rgba(245, 158, 11, 0.4)" : "rgba(59, 130, 246, 0.35)"}`, borderRadius: "10px" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "10px", flexWrap: "wrap", gap: "8px" }}>
                     <div>
-                      <span style={{ fontSize: "13px", fontWeight: "600", color: "#60a5fa" }}>
-                        ⏱️ Daily Overtime Calculator (8:00 AM – 5:00 PM Office Hours)
+                      <span style={{ fontSize: "13px", fontWeight: "600", color: isDailyWage ? "#fbbf24" : "#60a5fa" }}>
+                        {isDailyWage
+                          ? "⏱️ Daily Wage OT & Sunday Calculator (After 5 PM: 1.5x | Sunday: 2.0x)"
+                          : "⏱️ Monthly Overtime Calculator (Hours-Based: 1.5x After 5 PM | 2.0x Sunday)"}
                       </span>
                       <div style={{ fontSize: "11px", color: "#94a3b8", marginTop: "2px" }}>
-                        Base Hourly: <strong>${hourlyRate.toFixed(2)}/hr</strong> (Basic ÷ 176h) | Mon–Sat: <strong>1.5x</strong> | Sundays &amp; Govt Holidays: <strong>Leave (No Work / No OT)</strong>
+                        Hourly OT Base: <strong>${hourlyRate.toFixed(2)}/hr</strong> | After 5 PM: <strong>1.5x</strong> (${(hourlyRate * 1.5).toFixed(2)}/hr) | Sunday: <strong>2.0x</strong> (${(hourlyRate * 2.0).toFixed(2)}/hr{isDailyWage ? ` or ${formatSGD(dailyRate * 2)}/day` : ""})
                       </div>
                     </div>
 
@@ -950,10 +1206,10 @@ const Salary = () => {
                           alignItems: "center",
                           gap: "5px",
                         }}
-                        title="Re-sync overtime logs from Attendance module"
+                        title="Re-sync attendance days & overtime from Attendance module"
                       >
                         <FaSyncAlt className={loadingDailyOt ? "animate-spin" : ""} size={10} />
-                        {loadingDailyOt ? "Syncing..." : "Sync Attendance OT"}
+                        {loadingDailyOt ? "Syncing..." : "Sync Attendance"}
                       </button>
 
                       {dailyOtData && dailyOtData.record_count > 0 && (
@@ -980,54 +1236,77 @@ const Salary = () => {
                     </div>
                   </div>
 
-                  {dailyOtData && dailyOtData.record_count > 0 ? (
+                  {dailyOtData ? (
                     <div style={{ background: "rgba(16, 185, 129, 0.08)", border: "1px solid rgba(16, 185, 129, 0.25)", borderRadius: "6px", padding: "8px 12px", marginBottom: "12px", fontSize: "12px", color: "#6ee7b7" }}>
-                      ⚡ <strong>Auto-synced from daily attendance:</strong> {dailyOtData.total_standard_ot_hours} hrs standard OT (1.5x) across {dailyOtData.record_count} working dates. (Sundays &amp; Govt Holidays excluded)
-                    </div>
-                  ) : formData.employee_id && !loadingDailyOt ? (
-                    <div style={{ fontSize: "11px", color: "#64748b", marginBottom: "10px" }}>
-                      No daily overtime recorded in attendance for {formData.month} {formData.year}. Sundays &amp; Government Holidays are excluded (no work).
+                      ⚡ <strong>Attendance Summary ({formData.month} {formData.year}):</strong>{" "}
+                      {dailyOtData.days_worked ?? 0}/{dailyOtData.working_days_in_month ?? 0} working days present
+                      {dailyOtData.absent_days > 0 ? `, ${dailyOtData.absent_days} absent` : ""}
+                      {dailyOtData.leave_days > 0 ? `, ${dailyOtData.leave_days} leave` : ""}
+                      {dailyOtData.half_days > 0 ? `, ${dailyOtData.half_days} half-day` : ""}
+                      {" · "}
+                      {dailyOtData.total_standard_ot_hours || 0} hrs OT (1.5x)
+                      {dailyOtData.total_sunday_ot_hours > 0 ? `, ${dailyOtData.total_sunday_ot_hours} hrs Sunday OT (2x)` : ""}
                     </div>
                   ) : null}
 
                   {dailyOtData?.holidays_excluded?.length > 0 && (
                     <div style={{ fontSize: "11px", color: "#c084fc", marginBottom: "10px" }}>
-                      🏖️ Excluded Govt Holidays: {dailyOtData.holidays_excluded.map((h) => `${h.name} (${h.date})`).join(", ")}
+                      🏖️ Govt Holidays Excluded: {dailyOtData.holidays_excluded.map((h) => `${h.name} (${h.date})`).join(", ")}
                     </div>
                   )}
 
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+                  <div style={{ display: "grid", gridTemplateColumns: isDailyWage ? "1fr 1fr 1fr" : "1fr 1fr", gap: "12px" }}>
                     <div>
-                      <label style={{ fontSize: "11px", color: "#cbd5e1" }}>Standard OT Hours (1.5x Rate)</label>
+                      <label style={{ fontSize: "11px", color: "#cbd5e1" }}>After 5 PM OT Hours (1.5x)</label>
                       <input
                         type="number"
                         step="0.5"
+                        min="0"
                         placeholder="0 hrs"
                         value={formData.ot_hours_15 || ""}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          const ot15 = parseFloat(val) || 0;
-                          const ot20 = parseFloat(formData.sunday_hours_20) || 0;
-                          const newOtPay = Math.round((ot15 * hourlyRate * 1.5 + ot20 * hourlyRate * 2.0) * 100) / 100;
-                          setFormData({ ...formData, ot_hours_15: val, overtime_pay: newOtPay });
-                        }}
+                        onChange={(e) => updateSalaryFields({ ot_hours_15: e.target.value })}
                         style={{ ...styles.input, width: "100%", marginTop: "4px", fontSize: "12px", padding: "6px 10px" }}
                       />
                       <div style={{ fontSize: "11px", color: "#94a3b8", marginTop: "2px" }}>
                         Pay: {formatSGD(calculatedStandardOtPay)} (1.5x)
                       </div>
                     </div>
+
+                    {isDailyWage && (
+                      <div>
+                        <label style={{ fontSize: "11px", color: "#fde68a" }}>Sunday Days Worked (8–5, 2.0x)</label>
+                        <input
+                          type="number"
+                          step="0.5"
+                          min="0"
+                          placeholder="0 days"
+                          value={formData.sunday_days || ""}
+                          onChange={(e) => updateSalaryFields({ sunday_days: e.target.value })}
+                          style={{ ...styles.input, width: "100%", marginTop: "4px", fontSize: "12px", padding: "6px 10px" }}
+                        />
+                        <div style={{ fontSize: "11px", color: "#fbbf24", marginTop: "2px" }}>
+                          {formData.sunday_days || 0}d × {formatSGD(dailyRate)} × 2 = {formatSGD((parseFloat(formData.sunday_days) || 0) * dailyRate * 2)}
+                        </div>
+                      </div>
+                    )}
+
                     <div>
-                      <label style={{ fontSize: "11px", color: "#cbd5e1" }}>Sundays &amp; Govt Holidays (Non-Working)</label>
+                      <label style={{ fontSize: "11px", color: "#cbd5e1" }}>
+                        {isDailyWage ? "Sunday Extra Hours (2.0x)" : "Sunday OT Hours (2.0x)"}
+                      </label>
                       <input
                         type="number"
-                        value={0}
-                        disabled
-                        readOnly
-                        style={{ ...styles.input, width: "100%", marginTop: "4px", fontSize: "12px", padding: "6px 10px", opacity: 0.6, cursor: "not-allowed" }}
+                        step="0.5"
+                        min="0"
+                        placeholder="0 hrs"
+                        value={formData.sunday_hours_20 || ""}
+                        onChange={(e) => updateSalaryFields({ sunday_hours_20: e.target.value })}
+                        style={{ ...styles.input, width: "100%", marginTop: "4px", fontSize: "12px", padding: "6px 10px" }}
                       />
-                      <div style={{ fontSize: "11px", color: "#94a3b8", marginTop: "2px" }}>
-                        Pay: {formatSGD(0)} (No work on Sundays &amp; Govt Holidays)
+                      <div style={{ fontSize: "11px", color: "#fbbf24", marginTop: "2px" }}>
+                        {isDailyWage
+                          ? `Total Sunday 2.0x Pay: ${formatSGD(calculatedSundayOtPay)}`
+                          : `Pay: ${formatSGD(calculatedSundayOtPay)} (2.0x)`}
                       </div>
                     </div>
                   </div>
@@ -1327,14 +1606,19 @@ const Salary = () => {
                   <div style={{ marginTop: "4px" }}><strong>Employee ID:</strong> {selectedPayslip.employee_code || "—"}</div>
                   <div style={{ marginTop: "4px" }}><strong>Designation:</strong> {selectedPayslip.designation || "Staff"}</div>
                   <div style={{ marginTop: "4px" }}><strong>Department:</strong> {selectedPayslip.department || "General"}</div>
-                  <div style={{ marginTop: "4px" }}><strong>Office Hours:</strong> 8:00 AM – 5:00 PM</div>
+                  <div style={{ marginTop: "4px" }}><strong>Wage Type:</strong> {(selectedPayslip.salary_type || "monthly") === "daily" ? "Daily Wages (8am–5pm Normal)" : "Monthly Salary (Day-Based)"}</div>
                 </div>
                 <div className="meta-box" style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: "6px", padding: "12px" }}>
                   <div><strong>Payment Period:</strong> {selectedPayslip.month} {selectedPayslip.year}</div>
                   <div style={{ marginTop: "4px" }}><strong>Payment Mode:</strong> {selectedPayslip.payment_method}</div>
                   <div style={{ marginTop: "4px" }}><strong>Payment Status:</strong> {selectedPayslip.payment_status}</div>
                   <div style={{ marginTop: "4px" }}><strong>Payment Date:</strong> {selectedPayslip.payment_date || "—"}</div>
-                  <div style={{ marginTop: "4px" }}><strong>OT Multipliers:</strong> 1.5x OT / 2.0x Sunday</div>
+                  <div style={{ marginTop: "4px" }}>
+                    <strong>Days / OT:</strong>{" "}
+                    {(selectedPayslip.salary_type || "monthly") === "daily"
+                      ? `${selectedPayslip.days_worked || 0}d @ ${formatSGD(selectedPayslip.base_rate)}/d | 1.5x After 5 PM / 2.0x Sunday`
+                      : `${selectedPayslip.working_days > 0 ? `${selectedPayslip.days_worked || 0}/${selectedPayslip.working_days} days` : "Full Month"} | 1.5x OT / 2.0x Sunday`}
+                  </div>
                 </div>
               </div>
 
@@ -1349,7 +1633,11 @@ const Salary = () => {
                 </thead>
                 <tbody>
                   <tr>
-                    <td style={{ border: "1px solid #cbd5e1", padding: "8px 12px" }}>Basic Salary</td>
+                    <td style={{ border: "1px solid #cbd5e1", padding: "8px 12px" }}>
+                      {(selectedPayslip.salary_type || "monthly") === "daily"
+                        ? `Daily Wages — 8:00 AM – 5:00 PM (${selectedPayslip.days_worked || 0} days × ${formatSGD(selectedPayslip.base_rate)}/day)`
+                        : `Basic Salary${selectedPayslip.working_days > 0 ? ` (${selectedPayslip.days_worked || 0}/${selectedPayslip.working_days} days)` : ""}`}
+                    </td>
                     <td style={{ border: "1px solid #cbd5e1", padding: "8px 12px", textAlign: "right" }}>{formatSGD(selectedPayslip.basic_salary)}</td>
                     <td style={{ border: "1px solid #cbd5e1", padding: "8px 12px", textAlign: "right" }}>—</td>
                   </tr>
@@ -1360,13 +1648,34 @@ const Salary = () => {
                       <td style={{ border: "1px solid #cbd5e1", padding: "8px 12px", textAlign: "right" }}>—</td>
                     </tr>
                   )}
-                  {selectedPayslip.overtime_pay > 0 && (
+                  {(selectedPayslip.standard_ot_pay > 0 || selectedPayslip.sunday_pay > 0) ? (
+                    <>
+                      {selectedPayslip.standard_ot_pay > 0 && (
+                        <tr>
+                          <td style={{ border: "1px solid #cbd5e1", padding: "8px 12px" }}>
+                            Overtime After 5 PM ({selectedPayslip.ot_hours_15 || 0} hrs × 1.5x)
+                          </td>
+                          <td style={{ border: "1px solid #cbd5e1", padding: "8px 12px", textAlign: "right" }}>{formatSGD(selectedPayslip.standard_ot_pay)}</td>
+                          <td style={{ border: "1px solid #cbd5e1", padding: "8px 12px", textAlign: "right" }}>—</td>
+                        </tr>
+                      )}
+                      {selectedPayslip.sunday_pay > 0 && (
+                        <tr>
+                          <td style={{ border: "1px solid #cbd5e1", padding: "8px 12px" }}>
+                            Sunday Work ({selectedPayslip.sunday_days > 0 ? `${selectedPayslip.sunday_days} day(s)` : ""}{selectedPayslip.sunday_days > 0 && selectedPayslip.sunday_hours_20 > 0 ? " + " : ""}{selectedPayslip.sunday_hours_20 > 0 ? `${selectedPayslip.sunday_hours_20} hrs` : ""} × 2.0x)
+                          </td>
+                          <td style={{ border: "1px solid #cbd5e1", padding: "8px 12px", textAlign: "right" }}>{formatSGD(selectedPayslip.sunday_pay)}</td>
+                          <td style={{ border: "1px solid #cbd5e1", padding: "8px 12px", textAlign: "right" }}>—</td>
+                        </tr>
+                      )}
+                    </>
+                  ) : selectedPayslip.overtime_pay > 0 ? (
                     <tr>
                       <td style={{ border: "1px solid #cbd5e1", padding: "8px 12px" }}>Overtime Pay</td>
                       <td style={{ border: "1px solid #cbd5e1", padding: "8px 12px", textAlign: "right" }}>{formatSGD(selectedPayslip.overtime_pay)}</td>
                       <td style={{ border: "1px solid #cbd5e1", padding: "8px 12px", textAlign: "right" }}>—</td>
                     </tr>
-                  )}
+                  ) : null}
                   {selectedPayslip.bonus > 0 && (
                     <tr>
                       <td style={{ border: "1px solid #cbd5e1", padding: "8px 12px" }}>Bonus / Incentives</td>

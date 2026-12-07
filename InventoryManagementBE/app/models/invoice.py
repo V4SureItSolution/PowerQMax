@@ -280,6 +280,8 @@ def ensure_invoice_schema(engine=None):
             columns = {c['name'] for c in inspector.get_columns('invoices')}
             with target_engine.connect() as conn:
                 col_defs = [
+                    ('payment_status', "VARCHAR(20) DEFAULT 'unpaid'"),
+                    ('payment_date', "DATETIME NULL"),
                     ('account_name', "VARCHAR(150) NULL AFTER bank_code"),
                     ('paynow_uen', "VARCHAR(50) NULL AFTER account_name"),
                     ('branch_code', "VARCHAR(100) NULL AFTER paynow_uen"),

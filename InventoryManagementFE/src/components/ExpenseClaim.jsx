@@ -1,10 +1,16 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useMemo } from "react";
 import axios from "axios";
+import {
+  Receipt, Plus, RefreshCw, Search, ArrowLeft, Eye, Pencil, Save, FileText,
+  Printer, Trash2, Send, CheckCircle, DollarSign, Wallet, Clock, User,
+  PieChart, Calculator, FileCheck, Info
+} from "lucide-react";
+import { ActionGroup, ActionBtn } from "./ActionMenu";
 import { generateExpenseClaimPDF } from "./generateExpenseClaimPDF";
 import { POWERQ_LOGO_BASE64, BCA_LOGO_BASE64 } from "../assets/invoiceLogos";
 import { COMPANY_STAMP_CSS, DOC_PRINT_SCRIPT, renderCompanyStamp, printDocumentHtml } from "../assets/companyStampHelper";
 
-const API = process.env.REACT_APP_API_URL || "http://127.0.0.1:5001";
+const API = process.env.REACT_APP_API_URL || "http://127.0.0.1:5000";
 const CATEGORIES = ['Transport/Taxi','Fuel/Petrol','Parking','ERP/Toll','Meals','Materials/Tools','Phone','Others'];
 const STATUSES   = ['draft','submitted','verified','approved','paid'];
 const STATUS_COLOR = { draft:'#94a3b8', submitted:'#f59e0b', verified:'#38bdf8', approved:'#10b981', paid:'#a78bfa' };
@@ -13,14 +19,16 @@ const fmt = n => (parseFloat(n)||0).toLocaleString('en-SG',{minimumFractionDigit
 const today = () => new Date().toISOString().split('T')[0];
 
 const T = {
-  page:  {padding:24,backgroundColor:'#0f172a',minHeight:'100vh',color:'#e2e8f0',fontFamily:'Inter,system-ui,sans-serif'},
-  card:  {backgroundColor:'#1e293b',border:'1px solid #334155',borderRadius:10,overflow:'hidden'},
-  th:    {padding:'7px 8px',backgroundColor:'#111827',color:'#94a3b8',fontSize:10,fontWeight:600,textTransform:'uppercase',borderBottom:'1px solid #334155',whiteSpace:'nowrap'},
-  td:    {padding:'4px 6px',borderBottom:'1px solid #1e293b',color:'#e2e8f0',fontSize:11},
-  input: {width:'100%',backgroundColor:'#0f172a',border:'1px solid #334155',borderRadius:5,padding:'5px 8px',color:'#fff',fontSize:12,boxSizing:'border-box',outline:'none'},
-  label: {display:'block',fontSize:10,color:'#94a3b8',marginBottom:3,fontWeight:600,textTransform:'uppercase'},
-  btn:   bg=>({padding:'7px 14px',borderRadius:7,fontSize:12,fontWeight:600,cursor:'pointer',border:'none',backgroundColor:bg,color:'#fff',display:'inline-flex',alignItems:'center',gap:5}),
-  badge: s=>({padding:'2px 10px',borderRadius:10,fontSize:11,fontWeight:600,background:`${STATUS_COLOR[s]}22`,color:STATUS_COLOR[s],border:`1px solid ${STATUS_COLOR[s]}44`,textTransform:'capitalize'}),
+  page:  {padding:'24px 28px',backgroundColor:'#0f172a',minHeight:'100vh',color:'#e2e8f0',fontFamily:"'Inter',system-ui,sans-serif",boxSizing:'border-box'},
+  card:  {backgroundColor:'#1e293b',border:'1px solid #334155',borderRadius:12,overflow:'hidden'},
+  sectionHead: {padding:'12px 16px',backgroundColor:'#111827',borderBottom:'1px solid #334155',display:'flex',alignItems:'center',justifyContent:'space-between',gap:8},
+  th:    {padding:'11px 12px',backgroundColor:'#111827',color:'#94a3b8',fontSize:11,fontWeight:700,textTransform:'uppercase',letterSpacing:'0.45px',borderBottom:'1px solid #334155',whiteSpace:'nowrap',textAlign:'left'},
+  td:    {padding:'10px 12px',borderBottom:'1px solid #334155',color:'#e2e8f0',fontSize:13},
+  cellTd:{padding:'6px 8px',borderBottom:'1px solid #334155',color:'#e2e8f0',fontSize:12},
+  input: {width:'100%',backgroundColor:'#0f172a',border:'1px solid #334155',borderRadius:8,padding:'7px 10px',color:'#f8fafc',fontSize:12.5,boxSizing:'border-box',outline:'none'},
+  label: {display:'block',fontSize:10.5,color:'#94a3b8',marginBottom:4,fontWeight:700,textTransform:'uppercase',letterSpacing:'0.4px'},
+  btn:   (bg, border='none', color='#fff')=>({padding:'8px 14px',borderRadius:8,fontSize:12.5,fontWeight:600,cursor:'pointer',border,backgroundColor:bg,color,display:'inline-flex',alignItems:'center',gap:6}),
+  badge: s=>({display:'inline-flex',alignItems:'center',gap:5,padding:'3px 10px',borderRadius:999,fontSize:11,fontWeight:700,background:`${STATUS_COLOR[s]||'#94a3b8'}20`,color:STATUS_COLOR[s]||'#94a3b8',border:`1px solid ${STATUS_COLOR[s]||'#94a3b8'}44`,textTransform:'capitalize'}),
 };
 
 const Field = ({label,children}) => <div><label style={T.label}>{label}</label>{children}</div>;
@@ -34,7 +42,8 @@ const ExpenseClaim = () => {
   const [saving,setSaving]     = useState(false);
   const [err,setErr]           = useState('');
   const [ok,setOk]             = useState('');
-  const [showNew,setShowNew]   = useState(false);
+  const [searchTerm,setSearchTerm] = useState('');
+  const [statusFilter,setStatusFilter] = useState('all');
   const [payModal,setPayModal] = useState(null);
   const [payForm,setPayForm]   = useState({paidOn:today(),paymentMode:'PayNow',paymentRef:''});
 
@@ -86,12 +95,43 @@ const ExpenseClaim = () => {
       const r = await axios.post(`${API}/api/expense-claims`,{
         employeeName:'',claimMonth:'',cashAdvance:0,status:'draft'
       });
-      setShowNew(false);
+      setViewOnly(false);
       setEditClaim(r.data.claim);
       load();
     }catch(ex){notify(ex.response?.data?.error||'Create failed',true);}
     finally{setSaving(false);}
   };
+
+  const filteredClaims = useMemo(() => {
+    return claims.filter(c => {
+      if (statusFilter !== 'all' && (c.status || 'draft').toLowerCase() !== statusFilter) return false;
+      if (searchTerm.trim()) {
+        const q = searchTerm.trim().toLowerCase();
+        const hit =
+          (c.claimRef || '').toLowerCase().includes(q) ||
+          (c.employeeName || '').toLowerCase().includes(q) ||
+          (c.claimMonth || '').toLowerCase().includes(q) ||
+          (c.designation || '').toLowerCase().includes(q) ||
+          (c.vehicleNo || '').toLowerCase().includes(q);
+        if (!hit) return false;
+      }
+      return true;
+    });
+  }, [claims, statusFilter, searchTerm]);
+
+  const kpiStats = useMemo(() => {
+    const totalCount = claims.length;
+    const totalClaimed = claims.reduce((s, c) => s + (parseFloat(c.totalExpenses) || 0), 0);
+    const pendingPayout = claims
+      .filter(c => (c.status || 'draft') !== 'paid')
+      .reduce((s, c) => s + Math.max(0, parseFloat(c.netPayable) || 0), 0);
+    const pendingCount = claims.filter(c => ['draft','submitted','verified','approved'].includes(c.status || 'draft')).length;
+    const paidTotal = claims
+      .filter(c => c.status === 'paid')
+      .reduce((s, c) => s + (parseFloat(c.netPayable) || 0), 0);
+    const paidCount = claims.filter(c => c.status === 'paid').length;
+    return { totalCount, totalClaimed, pendingPayout, pendingCount, paidTotal, paidCount };
+  }, [claims]);
 
   const save = async () => {
     setSaving(true);
@@ -223,43 +263,89 @@ const ExpenseClaim = () => {
         onChange={e=>setH(field,e.target.value)} readOnly={!canEdit} />
     );
 
+    const handleEmployeeSelect = (nameVal) => {
+      const matched = employees.find(e => (e.name || e.full_name || '').toLowerCase() === (nameVal || '').trim().toLowerCase());
+      setEditClaim(p => ({
+        ...p,
+        employeeName: nameVal,
+        employeeCode: matched?.employee_code || matched?.employeeCode || p.employeeCode,
+        designation: matched?.designation || matched?.role || p.designation,
+      }));
+    };
+
     return (
       <div style={T.page}>
         {/* Toolbar */}
-        <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:16,flexWrap:'wrap',gap:8}}>
-          <div>
-            <div style={{fontSize:18,fontWeight:700,color:'#fff'}}>Expense Claim — {editClaim.claimRef}</div>
-            <div style={{fontSize:12,color:'#94a3b8'}}>{editClaim.employeeName} · <span style={T.badge(editClaim.status)}>{editClaim.status}</span></div>
+        <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:16,flexWrap:'wrap',gap:12}}>
+          <div style={{display:'flex',alignItems:'center',gap:12}}>
+            <button style={T.btn('#1e293b','1px solid #334155','#cbd5e1')} onClick={()=>{setEditClaim(null);setViewOnly(false);}}>
+              <ArrowLeft size={15}/> Back to Claims
+            </button>
+            <div>
+              <div style={{display:'flex',alignItems:'center',gap:10}}>
+                <span style={{fontSize:20,fontWeight:800,color:'#f8fafc'}}>Staff Claim — {editClaim.claimRef}</span>
+                <span style={T.badge(editClaim.status)}>{editClaim.status}</span>
+              </div>
+              <div style={{fontSize:12,color:'#94a3b8'}}>{editClaim.employeeName || 'Unassigned Employee'} · {editClaim.claimMonth || 'Month not set'}</div>
+            </div>
           </div>
           <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
-            <button style={T.btn('#334155')} onClick={()=>{setEditClaim(null);setViewOnly(false);}}>← Back</button>
-            {viewOnly&&isEditableStatus&&<button style={T.btn('#0f766e')} onClick={()=>setViewOnly(false)}>✏️ Edit</button>}
-            {canEdit&&<button style={T.btn('#2563eb')} onClick={save} disabled={saving}>{saving?'Saving...':'💾 Save'}</button>}
-            <button style={T.btn('#dc2626')} onClick={()=>generateExpenseClaimPDF(editClaim)}>📄 Export PDF</button>
-            <button style={T.btn('#7c3aed')} onClick={()=>handlePrintClaim(editClaim)}>🖨️ Print</button>
-            <button style={T.btn('#991b1b')} onClick={()=>deleteClaim(editClaim)}>🗑️ Delete</button>
-            {editClaim.status==='draft'&&<button style={T.btn('#0891b2')} onClick={()=>workflow('submit')}>Submit</button>}
-            {editClaim.status==='submitted'&&<button style={T.btn('#10b981')} onClick={()=>workflow('verify')}>✓ Verify</button>}
-            {['submitted','verified'].includes(editClaim.status)&&<button style={T.btn('#7c3aed')} onClick={()=>workflow('approve')}>✓ Approve</button>}
-            {editClaim.status==='approved'&&<button style={T.btn('#10b981')} onClick={()=>{setPayModal(editClaim.id);setPayForm({paidOn:today(),paymentMode:'PayNow',paymentRef:''});}}>Mark Paid</button>}
+            {viewOnly&&isEditableStatus&&<button style={T.btn('#0f766e')} onClick={()=>setViewOnly(false)}><Pencil size={14}/> Edit</button>}
+            {canEdit&&<button style={T.btn('#2563eb')} onClick={save} disabled={saving}><Save size={14}/> {saving?'Saving...':'Save'}</button>}
+            <button style={T.btn('#dc2626')} onClick={()=>generateExpenseClaimPDF(editClaim)}><FileText size={14}/> Export PDF</button>
+            <button style={T.btn('#7c3aed')} onClick={()=>handlePrintClaim(editClaim)}><Printer size={14}/> Print</button>
+            <button style={T.btn('rgba(239,68,68,0.12)','1px solid rgba(239,68,68,0.35)','#f87171')} onClick={()=>deleteClaim(editClaim)}><Trash2 size={14}/> Delete</button>
+            {editClaim.status==='draft'&&<button style={T.btn('#0891b2')} onClick={()=>workflow('submit')}><Send size={14}/> Submit</button>}
+            {editClaim.status==='submitted'&&<button style={T.btn('#0284c7')} onClick={()=>workflow('verify')}><CheckCircle size={14}/> Verify</button>}
+            {['submitted','verified'].includes(editClaim.status)&&<button style={T.btn('#10b981')} onClick={()=>workflow('approve')}><CheckCircle size={14}/> Approve</button>}
+            {editClaim.status==='approved'&&<button style={T.btn('#10b981')} onClick={()=>{setPayModal(editClaim.id);setPayForm({paidOn:today(),paymentMode:'PayNow',paymentRef:''});}}><DollarSign size={14}/> Mark Paid</button>}
           </div>
         </div>
 
-        {err&&<div style={{background:'rgba(239,68,68,0.15)',border:'1px solid rgba(239,68,68,0.3)',color:'#f87171',padding:'8px 14px',borderRadius:8,marginBottom:12,fontSize:12}}>{err}</div>}
-        {ok &&<div style={{background:'rgba(16,185,129,0.15)',border:'1px solid rgba(16,185,129,0.3)',color:'#34d399',padding:'8px 14px',borderRadius:8,marginBottom:12,fontSize:12}}>{ok}</div>}
+        {err&&<div style={{background:'rgba(239,68,68,0.14)',border:'1px solid rgba(239,68,68,0.35)',color:'#fca5a5',padding:'10px 14px',borderRadius:8,marginBottom:12,fontSize:13}}>{err}</div>}
+        {ok &&<div style={{background:'rgba(16,185,129,0.14)',border:'1px solid rgba(16,185,129,0.35)',color:'#6ee7b7',padding:'10px 14px',borderRadius:8,marginBottom:12,fontSize:13}}>{ok}</div>}
 
-        {/* Company header */}
-        <div style={{background:'#002060',color:'#fff',textAlign:'center',padding:'8px 16px',borderRadius:'6px 6px 0 0'}}>
-          <div style={{fontSize:14,fontWeight:800}}>POWERQ MAX ENGINEERING PTE LTD</div>
-          <div style={{fontSize:10,color:'#b0c8f0'}}>10 Jalan Besar, #15-02, Sim Lim Tower, Singapore 208787 | Tel: +65 9860 4001 | UEN: 202649167W</div>
-          <div style={{fontSize:13,fontWeight:700,marginTop:4}}>WORKER / DRIVER EXPENSE CLAIM</div>
+        {/* Detail KPI Strip */}
+        <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit, minmax(190px, 1fr))',gap:14,marginBottom:16}}>
+          <div style={{...T.card,padding:'14px 16px'}}>
+            <div style={{fontSize:11,color:'#94a3b8',fontWeight:600,textTransform:'uppercase'}}>Total Expenses</div>
+            <div style={{fontSize:20,fontWeight:800,color:'#38bdf8',marginTop:4}}>${fmt(editClaim.totalExpenses)}</div>
+          </div>
+          <div style={{...T.card,padding:'14px 16px'}}>
+            <div style={{fontSize:11,color:'#94a3b8',fontWeight:600,textTransform:'uppercase'}}>Less Cash Advance</div>
+            <div style={{fontSize:20,fontWeight:800,color:'#f59e0b',marginTop:4}}>${fmt(editClaim.cashAdvance)}</div>
+          </div>
+          <div style={{...T.card,padding:'14px 16px',border:'1px solid rgba(16,185,129,0.35)'}}>
+            <div style={{fontSize:11,color:'#94a3b8',fontWeight:600,textTransform:'uppercase'}}>Net Payable</div>
+            <div style={{fontSize:20,fontWeight:800,color:'#10b981',marginTop:4}}>${fmt(editClaim.netPayable)}</div>
+          </div>
         </div>
 
-        {/* Header fields */}
-        <div style={{...T.card,borderRadius:'0 0 0 0',padding:16,marginBottom:0}}>
-          <div style={{display:'grid',gridTemplateColumns:'repeat(3,1fr)',gap:12}}>
-            <Field label="Employee Name">{inp('employeeName')}</Field>
-            <Field label="Claim Month">{inp('claimMonth')}</Field>
+        {/* Employee & Claim Details Card */}
+        <div style={{...T.card,marginBottom:16}}>
+          <div style={T.sectionHead}>
+            <div style={{display:'flex',alignItems:'center',gap:8,fontSize:13,fontWeight:700,color:'#f8fafc'}}>
+              <User size={15} color="#38bdf8"/> Employee & Claim Details
+            </div>
+            <span style={{fontSize:11,color:'#64748b'}}>POWERQ MAX ENGINEERING PTE LTD</span>
+          </div>
+          <div style={{padding:16,display:'grid',gridTemplateColumns:'repeat(auto-fit, minmax(210px, 1fr))',gap:12}}>
+            <Field label="Employee Name">
+              <input
+                list="ec-employee-list"
+                style={T.input}
+                value={editClaim.employeeName??''}
+                onChange={e=>handleEmployeeSelect(e.target.value)}
+                readOnly={!canEdit}
+                placeholder="Type or pick employee"
+              />
+              <datalist id="ec-employee-list">
+                {employees.map(emp => (
+                  <option key={emp.id} value={emp.name || emp.full_name || ''} />
+                ))}
+              </datalist>
+            </Field>
+            <Field label="Claim Month">{inp('claimMonth','text',{placeholder:'e.g. Dec 2026'})}</Field>
             <Field label="Employee ID">{inp('employeeCode')}</Field>
             <Field label="Vehicle No.">{inp('vehicleNo')}</Field>
             <Field label="Designation">{inp('designation')}</Field>
@@ -267,67 +353,76 @@ const ExpenseClaim = () => {
           </div>
         </div>
 
-        {/* Lines table */}
-        <div style={{background:'#1a3a6e',color:'#fff',padding:'5px 12px',fontWeight:700,fontSize:12}}>
-          EXPENSES (attach all receipts)
-        </div>
-        <div style={{...T.card,borderRadius:0,overflowX:'auto',marginBottom:0}}>
-          <table style={{width:'100%',borderCollapse:'collapse'}}>
-            <thead>
-              <tr>
-                {['No.','Date','Project / Site','Category','Description','Receipt No.','Amount (S$)'].map(h=>(
-                  <th key={h} style={T.th}>{h}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {(editClaim.lines||[]).map((ln,idx)=>(
-                <tr key={ln.id} style={{background:idx%2===0?'transparent':'rgba(255,255,255,0.02)'}}>
-                  <td style={{...T.td,textAlign:'center',color:'#64748b',width:30}}>{ln.lineNo}</td>
-                  <td style={T.td}>
-                    <input type="date" style={{...T.input,width:120}} value={ln.date||''} readOnly={!canEdit}
-                      onChange={e=>updateLine(idx,'date',e.target.value)} />
-                  </td>
-                  <td style={T.td}>
-                    <input style={{...T.input,width:140}} value={ln.project||''} readOnly={!canEdit}
-                      onChange={e=>updateLine(idx,'project',e.target.value)} />
-                  </td>
-                  <td style={T.td}>
-                    <select style={{...T.input,width:130}} value={ln.category||''} disabled={!canEdit}
-                      onChange={e=>updateLine(idx,'category',e.target.value)}>
-                      <option value="">—</option>
-                      {CATEGORIES.map(c=><option key={c} value={c}>{c}</option>)}
-                    </select>
-                  </td>
-                  <td style={T.td}>
-                    <input style={{...T.input,width:160}} value={ln.description||''} readOnly={!canEdit}
-                      onChange={e=>updateLine(idx,'description',e.target.value)} />
-                  </td>
-                  <td style={T.td}>
-                    <input style={{...T.input,width:90}} value={ln.receiptNo||''} readOnly={!canEdit}
-                      onChange={e=>updateLine(idx,'receiptNo',e.target.value)} />
-                  </td>
-                  <td style={T.td}>
-                    <input type="number" min="0" style={{...T.input,width:90,textAlign:'right'}} value={ln.amount||''} readOnly={!canEdit}
-                      onChange={e=>updateLine(idx,'amount',e.target.value)} />
-                  </td>
+        {/* Expenses Table Card */}
+        <div style={{...T.card,marginBottom:16}}>
+          <div style={T.sectionHead}>
+            <div style={{display:'flex',alignItems:'center',gap:8,fontSize:13,fontWeight:700,color:'#f8fafc'}}>
+              <Receipt size={15} color="#10b981"/> Expense Line Items
+            </div>
+            <span style={{fontSize:11,color:'#94a3b8'}}>Attach physical or digital receipts for verification</span>
+          </div>
+          <div style={{overflowX:'auto'}}>
+            <table style={{width:'100%',borderCollapse:'collapse'}}>
+              <thead>
+                <tr>
+                  {['No.','Date','Project / Site','Category','Description','Receipt No.','Amount (S$)'].map(h=>(
+                    <th key={h} style={{...T.th,textAlign:h==='Amount (S$)'?'right':h==='No.'?'center':'left'}}>{h}</th>
+                  ))}
                 </tr>
-              ))}
-            </tbody>
-            <tfoot>
-              <tr style={{background:'#1e293b'}}>
-                <td colSpan={6} style={{padding:'7px 10px',fontWeight:700,color:'#fff',fontSize:12}}>Total expenses</td>
-                <td style={{padding:'7px 8px',textAlign:'right',fontWeight:800,color:'#10b981',fontSize:13}}>${fmt(editClaim.totalExpenses)}</td>
-              </tr>
-            </tfoot>
-          </table>
+              </thead>
+              <tbody>
+                {(editClaim.lines||[]).map((ln,idx)=>(
+                  <tr key={ln.id} style={{background:idx%2===0?'transparent':'rgba(255,255,255,0.015)'}}>
+                    <td style={{...T.cellTd,textAlign:'center',color:'#64748b',width:36}}>{ln.lineNo}</td>
+                    <td style={T.cellTd}>
+                      <input type="date" style={{...T.input,width:132}} value={ln.date||''} readOnly={!canEdit}
+                        onChange={e=>updateLine(idx,'date',e.target.value)} />
+                    </td>
+                    <td style={T.cellTd}>
+                      <input style={{...T.input,minWidth:150}} value={ln.project||''} readOnly={!canEdit}
+                        onChange={e=>updateLine(idx,'project',e.target.value)} placeholder="Project / Site"/>
+                    </td>
+                    <td style={T.cellTd}>
+                      <select style={{...T.input,width:140}} value={ln.category||''} disabled={!canEdit}
+                        onChange={e=>updateLine(idx,'category',e.target.value)}>
+                        <option value="">— Select —</option>
+                        {CATEGORIES.map(c=><option key={c} value={c}>{c}</option>)}
+                      </select>
+                    </td>
+                    <td style={T.cellTd}>
+                      <input style={{...T.input,minWidth:170}} value={ln.description||''} readOnly={!canEdit}
+                        onChange={e=>updateLine(idx,'description',e.target.value)} placeholder="Description"/>
+                    </td>
+                    <td style={T.cellTd}>
+                      <input style={{...T.input,width:105}} value={ln.receiptNo||''} readOnly={!canEdit}
+                        onChange={e=>updateLine(idx,'receiptNo',e.target.value)} placeholder="Receipt #"/>
+                    </td>
+                    <td style={T.cellTd}>
+                      <input type="number" min="0" step="0.01" style={{...T.input,width:100,textAlign:'right'}} value={ln.amount||''} readOnly={!canEdit}
+                        onChange={e=>updateLine(idx,'amount',e.target.value)} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr style={{background:'#111827'}}>
+                  <td colSpan={6} style={{padding:'10px 12px',fontWeight:700,color:'#f8fafc',fontSize:12.5,textAlign:'right'}}>Total Expenses</td>
+                  <td style={{padding:'10px 12px',textAlign:'right',fontWeight:800,color:'#10b981',fontSize:14}}>${fmt(editClaim.totalExpenses)}</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
         </div>
 
         {/* Summary + Calculation */}
-        <div style={{display:'flex',gap:12,marginTop:0}}>
+        <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit, minmax(290px, 1fr))',gap:16,marginBottom:16}}>
           {/* Category summary */}
-          <div style={{...T.card,flex:1,borderRadius:0}}>
-            <div style={{background:'#1a3a6e',color:'#fff',padding:'5px 12px',fontWeight:700,fontSize:12}}>SUMMARY BY CATEGORY</div>
+          <div style={T.card}>
+            <div style={T.sectionHead}>
+              <div style={{display:'flex',alignItems:'center',gap:8,fontSize:13,fontWeight:700,color:'#f8fafc'}}>
+                <PieChart size={15} color="#a78bfa"/> Summary by Category
+              </div>
+            </div>
             <table style={{width:'100%',borderCollapse:'collapse'}}>
               <tbody>
                 {[
@@ -337,55 +432,64 @@ const ExpenseClaim = () => {
                   ['Phone',editClaim.catPhone],['Others',editClaim.catOthers],
                 ].map(([cat,val])=>(
                   <tr key={cat}>
-                    <td style={{...T.td,paddingLeft:12}}>{cat}</td>
-                    <td style={{...T.td,textAlign:'right',color:val>0?'#38bdf8':'#475569'}}>${fmt(val)}</td>
+                    <td style={{...T.cellTd,paddingLeft:16,color:'#cbd5e1'}}>{cat}</td>
+                    <td style={{...T.cellTd,paddingRight:16,textAlign:'right',fontWeight:val>0?700:400,color:val>0?'#38bdf8':'#475569'}}>${fmt(val)}</td>
                   </tr>
                 ))}
-                <tr style={{background:'#1e293b'}}>
-                  <td style={{...T.td,fontWeight:700,paddingLeft:12}}>Total expenses</td>
-                  <td style={{...T.td,textAlign:'right',fontWeight:800,color:'#10b981'}}>${fmt(editClaim.totalExpenses)}</td>
+                <tr style={{background:'#111827'}}>
+                  <td style={{padding:'10px 16px',fontWeight:700,color:'#f8fafc'}}>Total Expenses</td>
+                  <td style={{padding:'10px 16px',textAlign:'right',fontWeight:800,color:'#10b981'}}>${fmt(editClaim.totalExpenses)}</td>
                 </tr>
               </tbody>
             </table>
           </div>
 
           {/* Net calculation */}
-          <div style={{...T.card,flex:1,borderRadius:0,padding:16}}>
-            <div style={{background:'#1a3a6e',color:'#fff',padding:'5px 12px',fontWeight:700,fontSize:12,margin:'-16px -16px 12px'}}>CALCULATION</div>
-            <div style={{display:'flex',flexDirection:'column',gap:10,marginTop:8}}>
-              <div style={{display:'flex',justifyContent:'space-between',borderBottom:'1px solid #334155',paddingBottom:6}}>
-                <span style={{color:'#94a3b8'}}>Total Expenses</span>
-                <span style={{fontWeight:700,color:'#10b981'}}>${fmt(editClaim.totalExpenses)}</span>
+          <div style={T.card}>
+            <div style={T.sectionHead}>
+              <div style={{display:'flex',alignItems:'center',gap:8,fontSize:13,fontWeight:700,color:'#f8fafc'}}>
+                <Calculator size={15} color="#34d399"/> Net Payable Calculation
               </div>
-              <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',borderBottom:'1px solid #334155',paddingBottom:6}}>
-                <span style={{color:'#94a3b8'}}>Less: Cash Advance</span>
+            </div>
+            <div style={{padding:16,display:'flex',flexDirection:'column',gap:12}}>
+              <div style={{display:'flex',justifyContent:'space-between',borderBottom:'1px solid #334155',paddingBottom:8}}>
+                <span style={{color:'#94a3b8',fontSize:13}}>Total Expenses</span>
+                <span style={{fontWeight:700,color:'#10b981',fontSize:14}}>${fmt(editClaim.totalExpenses)}</span>
+              </div>
+              <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',borderBottom:'1px solid #334155',paddingBottom:8}}>
+                <span style={{color:'#94a3b8',fontSize:13}}>Less: Cash Advance</span>
                 {canEdit?(
-                  <input type="number" min="0" style={{...T.input,width:100,textAlign:'right'}}
+                  <input type="number" min="0" step="0.01" style={{...T.input,width:120,textAlign:'right'}}
                     value={editClaim.cashAdvance||''} onChange={e=>{
                       const adv=parseFloat(e.target.value)||0;
                       setEditClaim(p=>({...p,cashAdvance:adv,netPayable:p.totalExpenses-adv}));
                     }} />
-                ):<span style={{color:'#f59e0b'}}>${fmt(editClaim.cashAdvance)}</span>}
+                ):<span style={{color:'#f59e0b',fontWeight:700}}>${fmt(editClaim.cashAdvance)}</span>}
               </div>
-              <div style={{display:'flex',justifyContent:'space-between',background:'#002060',padding:'10px 12px',borderRadius:6}}>
-                <span style={{fontWeight:800,color:'#fff',fontSize:13}}>NET AMOUNT PAYABLE (S$)</span>
-                <span style={{fontWeight:900,color:'#fbbf24',fontSize:16}}>${fmt(editClaim.netPayable)}</span>
+              <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',background:'rgba(16,185,129,0.12)',border:'1px solid rgba(16,185,129,0.35)',padding:'12px 14px',borderRadius:8}}>
+                <span style={{fontWeight:800,color:'#f8fafc',fontSize:13}}>NET AMOUNT PAYABLE (S$)</span>
+                <span style={{fontWeight:900,color:'#34d399',fontSize:18}}>${fmt(editClaim.netPayable)}</span>
+              </div>
+              <div style={{fontSize:11.5,color:'#94a3b8',fontStyle:'italic',marginTop:4}}>
+                I declare that the above expenses were incurred for company work and attached receipts are genuine.
               </div>
             </div>
           </div>
         </div>
 
-        {/* Declaration + Signatures */}
-        <div style={{...T.card,padding:16,marginTop:12,borderRadius:8}}>
-          <div style={{fontSize:11,color:'#94a3b8',fontStyle:'italic',marginBottom:16}}>
-            I declare that the above expenses were incurred for company work and the receipts attached are genuine.
+        {/* Sign-Off Summary */}
+        <div style={{...T.card,marginBottom:16}}>
+          <div style={T.sectionHead}>
+            <div style={{display:'flex',alignItems:'center',gap:8,fontSize:13,fontWeight:700,color:'#f8fafc'}}>
+              <FileCheck size={15} color="#38bdf8"/> Declaration & Sign-Off Blocks (Included on Print/PDF)
+            </div>
           </div>
-          <div style={{display:'flex',gap:16}}>
+          <div style={{padding:16,display:'grid',gridTemplateColumns:'repeat(auto-fit, minmax(220px, 1fr))',gap:14}}>
             {['Claimed by (Employee)','Verified by (Supervisor)','Approved by (Management)'].map(title=>(
-              <div key={title} style={{flex:1,border:'1px solid #334155',borderRadius:6,padding:'10px 12px'}}>
-                <div style={{fontWeight:700,color:'#93c5fd',fontSize:11,marginBottom:16}}>{title}</div>
-                <div style={{borderBottom:'1px solid #475569',marginBottom:4}}>&nbsp;</div>
-                <div style={{fontSize:10,color:'#64748b'}}>Signature / Company Stamp</div>
+              <div key={title} style={{border:'1px solid #334155',background:'#0f172a',borderRadius:8,padding:'12px 14px'}}>
+                <div style={{fontWeight:700,color:'#93c5fd',fontSize:11.5,marginBottom:18}}>{title}</div>
+                <div style={{borderBottom:'1px solid #475569',marginBottom:6}}>&nbsp;</div>
+                <div style={{fontSize:10.5,color:'#64748b'}}>Signature / Company Stamp</div>
                 <div style={{fontSize:11,color:'#94a3b8',marginTop:6}}>Name: _____________ &nbsp; Date: _____________</div>
               </div>
             ))}
@@ -394,12 +498,16 @@ const ExpenseClaim = () => {
 
         {/* Office use */}
         {['approved','paid'].includes(editClaim.status)&&(
-          <div style={{...T.card,padding:16,marginTop:12,borderRadius:8}}>
-            <div style={{background:'#1a3a6e',color:'#fff',padding:'5px 12px',fontWeight:700,fontSize:12,margin:'-16px -16px 12px',borderRadius:'8px 8px 0 0'}}>FOR OFFICE USE</div>
-            <div style={{display:'grid',gridTemplateColumns:'repeat(3,1fr)',gap:12,marginTop:8}}>
-              <Field label="Paid on (date)"><span style={{color:'#e2e8f0',fontSize:12}}>{editClaim.paidOn||'—'}</span></Field>
-              <Field label="Payment Mode"><span style={{color:'#e2e8f0',fontSize:12}}>{editClaim.paymentMode||'—'}</span></Field>
-              <Field label="Reference No."><span style={{color:'#e2e8f0',fontSize:12}}>{editClaim.paymentRef||'—'}</span></Field>
+          <div style={T.card}>
+            <div style={T.sectionHead}>
+              <div style={{display:'flex',alignItems:'center',gap:8,fontSize:13,fontWeight:700,color:'#f8fafc'}}>
+                <DollarSign size={15} color="#a78bfa"/> For Office Use — Payment Settlement
+              </div>
+            </div>
+            <div style={{padding:16,display:'grid',gridTemplateColumns:'repeat(3,1fr)',gap:12}}>
+              <Field label="Paid on (date)"><span style={{color:'#e2e8f0',fontSize:13,fontWeight:600}}>{editClaim.paidOn||'—'}</span></Field>
+              <Field label="Payment Mode"><span style={{color:'#e2e8f0',fontSize:13,fontWeight:600}}>{editClaim.paymentMode||'—'}</span></Field>
+              <Field label="Reference No."><span style={{color:'#e2e8f0',fontSize:13,fontWeight:600}}>{editClaim.paymentRef||'—'}</span></Field>
             </div>
           </div>
         )}
@@ -429,46 +537,143 @@ const ExpenseClaim = () => {
   // ── LIST VIEW ──
   return (
     <div style={T.page}>
-      <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:20}}>
-        <div>
-          <div style={{fontSize:22,fontWeight:800,color:'#fff'}}>Expense Claims</div>
-          <div style={{fontSize:12,color:'#94a3b8'}}>Worker / Driver Expense Claim Register</div>
+      {/* Header */}
+      <div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start',marginBottom:18,flexWrap:'wrap',gap:14}}>
+        <div style={{display:'flex',alignItems:'center',gap:12}}>
+          <div style={{width:44,height:44,borderRadius:12,background:'linear-gradient(135deg, #2563eb, #0284c7)',display:'flex',alignItems:'center',justifyContent:'center',color:'#fff',boxShadow:'0 6px 18px rgba(37,99,235,0.3)'}}>
+            <Receipt size={22}/>
+          </div>
+          <div>
+            <h1 style={{margin:0,fontSize:24,fontWeight:800,color:'#f8fafc'}}>Staff Claims</h1>
+            <p style={{margin:'3px 0 0',fontSize:13,color:'#94a3b8'}}>Worker & driver expense claim tracking, verification & reimbursement</p>
+          </div>
         </div>
-        <button style={T.btn('#2563eb')} onClick={createNew} disabled={saving}>+ New Claim</button>
+        <div style={{display:'flex',gap:10,flexWrap:'wrap'}}>
+          <button style={T.btn('#1e293b','1px solid #334155','#cbd5e1')} onClick={load}>
+            <RefreshCw size={14}/> Refresh
+          </button>
+          <button style={T.btn('#2563eb')} onClick={createNew} disabled={saving}>
+            <Plus size={15}/> {saving ? 'Creating...' : 'New Staff Claim'}
+          </button>
+        </div>
       </div>
 
-      {err&&<div style={{background:'rgba(239,68,68,0.15)',border:'1px solid rgba(239,68,68,0.3)',color:'#f87171',padding:'8px 14px',borderRadius:8,marginBottom:12,fontSize:12}}>{err}</div>}
-      {ok &&<div style={{background:'rgba(16,185,129,0.15)',border:'1px solid rgba(16,185,129,0.3)',color:'#34d399',padding:'8px 14px',borderRadius:8,marginBottom:12,fontSize:12}}>{ok}</div>}
+      {/* Workflow banner */}
+      <div style={{display:'flex',alignItems:'center',gap:10,padding:'10px 14px',borderRadius:10,background:'rgba(56,189,248,0.08)',border:'1px solid rgba(56,189,248,0.28)',color:'#bae6fd',fontSize:12.5,marginBottom:18}}>
+        <Info size={16} color="#38bdf8" style={{flexShrink:0}}/>
+        <span><strong>Claim Workflow:</strong> Draft → Submitted → Verified → Approved → Paid. Click View or Edit to enter itemized receipts, automatically compute category totals, and print with company stamp.</span>
+      </div>
 
+      {err&&<div style={{background:'rgba(239,68,68,0.14)',border:'1px solid rgba(239,68,68,0.35)',color:'#fca5a5',padding:'10px 14px',borderRadius:8,marginBottom:14,fontSize:13}}>{err}</div>}
+      {ok &&<div style={{background:'rgba(16,185,129,0.14)',border:'1px solid rgba(16,185,129,0.35)',color:'#6ee7b7',padding:'10px 14px',borderRadius:8,marginBottom:14,fontSize:13}}>{ok}</div>}
+
+      {/* KPI Cards */}
+      <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit, minmax(210px, 1fr))',gap:14,marginBottom:18}}>
+        <div style={{...T.card,padding:'16px 18px',display:'flex',alignItems:'center',gap:14}}>
+          <div style={{width:46,height:46,borderRadius:12,background:'rgba(59,130,246,0.14)',color:'#60a5fa',display:'flex',alignItems:'center',justifyContent:'center'}}><Receipt size={21}/></div>
+          <div>
+            <div style={{fontSize:11,color:'#94a3b8',fontWeight:600,textTransform:'uppercase'}}>Total Claims</div>
+            <div style={{fontSize:22,fontWeight:800,color:'#f8fafc',marginTop:2}}>{kpiStats.totalCount}</div>
+            <div style={{fontSize:11,color:'#64748b'}}>{filteredClaims.length} shown</div>
+          </div>
+        </div>
+        <div style={{...T.card,padding:'16px 18px',display:'flex',alignItems:'center',gap:14}}>
+          <div style={{width:46,height:46,borderRadius:12,background:'rgba(56,189,248,0.14)',color:'#38bdf8',display:'flex',alignItems:'center',justifyContent:'center'}}><Wallet size={21}/></div>
+          <div>
+            <div style={{fontSize:11,color:'#94a3b8',fontWeight:600,textTransform:'uppercase'}}>Gross Claimed</div>
+            <div style={{fontSize:22,fontWeight:800,color:'#38bdf8',marginTop:2}}>${fmt(kpiStats.totalClaimed)}</div>
+            <div style={{fontSize:11,color:'#64748b'}}>All recorded expenses</div>
+          </div>
+        </div>
+        <div style={{...T.card,padding:'16px 18px',display:'flex',alignItems:'center',gap:14}}>
+          <div style={{width:46,height:46,borderRadius:12,background:'rgba(245,158,11,0.14)',color:'#fbbf24',display:'flex',alignItems:'center',justifyContent:'center'}}><Clock size={21}/></div>
+          <div>
+            <div style={{fontSize:11,color:'#94a3b8',fontWeight:600,textTransform:'uppercase'}}>Pending Payout</div>
+            <div style={{fontSize:22,fontWeight:800,color:'#fbbf24',marginTop:2}}>${fmt(kpiStats.pendingPayout)}</div>
+            <div style={{fontSize:11,color:'#64748b'}}>{kpiStats.pendingCount} unpaid claim{kpiStats.pendingCount===1?'':'s'}</div>
+          </div>
+        </div>
+        <div style={{...T.card,padding:'16px 18px',display:'flex',alignItems:'center',gap:14}}>
+          <div style={{width:46,height:46,borderRadius:12,background:'rgba(16,185,129,0.14)',color:'#34d399',display:'flex',alignItems:'center',justifyContent:'center'}}><CheckCircle size={21}/></div>
+          <div>
+            <div style={{fontSize:11,color:'#94a3b8',fontWeight:600,textTransform:'uppercase'}}>Paid Reimbursements</div>
+            <div style={{fontSize:22,fontWeight:800,color:'#34d399',marginTop:2}}>${fmt(kpiStats.paidTotal)}</div>
+            <div style={{fontSize:11,color:'#64748b'}}>{kpiStats.paidCount} settled</div>
+          </div>
+        </div>
+      </div>
+
+      {/* Filter Bar */}
+      <div style={{...T.card,padding:'14px 16px',marginBottom:16,display:'flex',alignItems:'center',gap:12,flexWrap:'wrap'}}>
+        <div style={{position:'relative',flex:'1 1 260px',minWidth:220}}>
+          <Search size={15} color="#64748b" style={{position:'absolute',left:12,top:'50%',transform:'translateY(-50%)'}}/>
+          <input
+            style={{...T.input,paddingLeft:36}}
+            value={searchTerm}
+            onChange={e=>setSearchTerm(e.target.value)}
+            placeholder="Search by Claim Ref, Employee, Month, Designation..."
+          />
+        </div>
+        <div style={{display:'flex',alignItems:'center',gap:8}}>
+          <span style={{fontSize:12,color:'#94a3b8',fontWeight:600}}>Status:</span>
+          <select style={{...T.input,width:160}} value={statusFilter} onChange={e=>setStatusFilter(e.target.value)}>
+            <option value="all">All Statuses</option>
+            {STATUSES.map(s=><option key={s} value={s}>{s.charAt(0).toUpperCase()+s.slice(1)}</option>)}
+          </select>
+        </div>
+      </div>
+
+      {/* Claims Table */}
       <div style={T.card}>
-        {loading?<div style={{padding:40,textAlign:'center',color:'#94a3b8'}}>Loading...</div>:
-        claims.length===0?<div style={{padding:40,textAlign:'center',color:'#94a3b8'}}>No expense claims yet.</div>:(
-          <table style={{width:'100%',borderCollapse:'collapse',fontSize:13}}>
-            <thead><tr>
-              {['Ref','Employee','Month','Total','Cash Adv','Net Payable','Status','Actions'].map(h=>(
-                <th key={h} style={T.th}>{h}</th>
-              ))}
-            </tr></thead>
-            <tbody>
-              {claims.map(c=>(
-                <tr key={c.id}>
-                  <td style={{...T.td,color:'#38bdf8',fontWeight:600}}>{c.claimRef}</td>
-                  <td style={T.td}>{c.employeeName}</td>
-                  <td style={{...T.td,color:'#94a3b8'}}>{c.claimMonth}</td>
-                  <td style={{...T.td,fontWeight:700}}>${fmt(c.totalExpenses)}</td>
-                  <td style={{...T.td,color:'#f59e0b'}}>${fmt(c.cashAdvance)}</td>
-                  <td style={{...T.td,fontWeight:700,color:'#10b981'}}>${fmt(c.netPayable)}</td>
-                  <td style={T.td}><span style={T.badge(c.status)}>{c.status}</span></td>
-                  <td style={{...T.td, display:'flex', gap:6, flexWrap:'wrap'}}>
-                    <button style={T.btn('#334155')} onClick={()=>openEdit(c.id, true)}>👁️ View</button>
-                    <button style={T.btn('#0f766e')} onClick={()=>openEdit(c.id, false)}>✏️ Edit</button>
-                    <button style={T.btn('#7c3aed')} onClick={()=>handlePrintFromList(c.id)}>🖨️ Print</button>
-                    <button style={T.btn('#dc2626')} onClick={()=>deleteClaim(c)}>🗑️ Delete</button>
-                  </td>
+        {loading ? (
+          <div style={{padding:48,textAlign:'center',color:'#94a3b8'}}>Loading staff claims...</div>
+        ) : filteredClaims.length === 0 ? (
+          <div style={{padding:48,textAlign:'center',color:'#94a3b8'}}>No staff claims match your filter.</div>
+        ) : (
+          <div style={{overflowX:'auto'}}>
+            <table style={{width:'100%',borderCollapse:'collapse'}}>
+              <thead>
+                <tr>
+                  <th style={T.th}>Claim Ref</th>
+                  <th style={T.th}>Employee</th>
+                  <th style={T.th}>Month</th>
+                  <th style={{...T.th,textAlign:'right'}}>Gross Total</th>
+                  <th style={{...T.th,textAlign:'right'}}>Cash Adv.</th>
+                  <th style={{...T.th,textAlign:'right'}}>Net Payable</th>
+                  <th style={T.th}>Status</th>
+                  <th style={{...T.th,textAlign:'center'}}>Actions</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {filteredClaims.map(c=>(
+                  <tr key={c.id}>
+                    <td style={{...T.td,color:'#38bdf8',fontWeight:700,whiteSpace:'nowrap'}}>{c.claimRef}</td>
+                    <td style={T.td}>
+                      <div style={{fontWeight:600,color:'#f8fafc'}}>{c.employeeName || '—'}</div>
+                      {(c.designation || c.vehicleNo) && (
+                        <div style={{fontSize:11,color:'#94a3b8'}}>
+                          {[c.designation, c.vehicleNo ? `Veh: ${c.vehicleNo}` : ''].filter(Boolean).join(' · ')}
+                        </div>
+                      )}
+                    </td>
+                    <td style={{...T.td,color:'#cbd5e1'}}>{c.claimMonth || '—'}</td>
+                    <td style={{...T.td,textAlign:'right',fontWeight:600}}>${fmt(c.totalExpenses)}</td>
+                    <td style={{...T.td,textAlign:'right',color:'#fbbf24'}}>${fmt(c.cashAdvance)}</td>
+                    <td style={{...T.td,textAlign:'right',fontWeight:800,color:'#34d399'}}>${fmt(c.netPayable)}</td>
+                    <td style={T.td}><span style={T.badge(c.status)}>{c.status}</span></td>
+                    <td style={{...T.td,textAlign:'center'}}>
+                      <ActionGroup align="center">
+                        <ActionBtn variant="view" onClick={()=>openEdit(c.id, true)} title="View Claim"><Eye size={15}/></ActionBtn>
+                        <ActionBtn variant="edit" onClick={()=>openEdit(c.id, false)} title="Edit Claim"><Pencil size={15}/></ActionBtn>
+                        <ActionBtn variant="print" onClick={()=>handlePrintFromList(c.id)} title="Print Claim"><Printer size={15}/></ActionBtn>
+                        <ActionBtn variant="delete" onClick={()=>deleteClaim(c)} title="Delete Claim"><Trash2 size={15}/></ActionBtn>
+                      </ActionGroup>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </div>
     </div>

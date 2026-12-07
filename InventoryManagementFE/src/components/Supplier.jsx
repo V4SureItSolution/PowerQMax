@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Eye, Pencil, Trash2 } from 'lucide-react';
 import { ActionGroup, ActionBtn } from './ActionMenu';
+import { SgPhoneInput, isValidSgPhone } from '../utils/sgPhone';
 
 const SupplierPage = () => {
   // State for current step (1: Supplier Details, 2: Add Items)
@@ -14,6 +15,8 @@ const SupplierPage = () => {
     name: '',
     email: '',
     phone: '',
+    hp: '',
+    website: '',
     address: '',
     company: '',
     category: 'General'
@@ -67,7 +70,7 @@ const SupplierPage = () => {
   const [searchField, setSearchField] = useState('all');
 
   // Base URL for API
-  const BASE_URL = 'http://127.0.0.1:5001';
+  const BASE_URL = process.env.REACT_APP_API_URL || 'http://127.0.0.1:5000';
 
   // Check authentication status on mount
   useEffect(() => {
@@ -242,6 +245,14 @@ const SupplierPage = () => {
   // Save supplier (Create new or Update existing)
   const saveSupplierAndNext = async (e) => {
     e.preventDefault();
+    if (currentSupplier.phone && !isValidSgPhone(currentSupplier.phone)) {
+      alert('Tel must be 8 digits (+65).');
+      return;
+    }
+    if (currentSupplier.hp && !isValidSgPhone(currentSupplier.hp)) {
+      alert('H/P must be 8 digits (+65).');
+      return;
+    }
     try {
       setLoading(true);
       
@@ -250,6 +261,8 @@ const SupplierPage = () => {
         company: currentSupplier.company || 'Unnamed Company',
         email: currentSupplier.email || null,
         phone: currentSupplier.phone || null,
+        hp: currentSupplier.hp || null,
+        website: currentSupplier.website || null,
         address: currentSupplier.address || null,
         category: currentSupplier.category || 'General'
       };
@@ -529,7 +542,7 @@ const SupplierPage = () => {
       } catch (err) {
         setError(err.message);
         console.error('Error deleting supplier:', err);
-        alert('Failed to delete supplier. Please try again.');
+        alert(err.message || 'Failed to delete supplier. Please try again.');
       } finally {
         setLoading(false);
       }
@@ -544,6 +557,8 @@ const SupplierPage = () => {
       name: '',
       email: '',
       phone: '',
+      hp: '',
+      website: '',
       address: '',
       company: '',
       category: 'General'
@@ -560,6 +575,8 @@ const SupplierPage = () => {
       name: supplier.name || '',
       email: supplier.email || '',
       phone: supplier.phone || '',
+      hp: supplier.hp || '',
+      website: supplier.website || '',
       address: supplier.address || '',
       company: supplier.company || '',
       category: supplier.category || 'General'
@@ -582,6 +599,8 @@ const SupplierPage = () => {
       name: '',
       email: '',
       phone: '',
+      hp: '',
+      website: '',
       address: '',
       company: '',
       category: 'General'
@@ -640,6 +659,8 @@ const SupplierPage = () => {
           supplier.category?.toLowerCase().includes(searchTerm.toLowerCase()) ||
           supplier.email?.toLowerCase().includes(searchTerm.toLowerCase()) ||
           supplier.phone?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+          supplier.hp?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+          supplier.website?.toLowerCase().includes(searchTerm.toLowerCase()) ||
           supplier.address?.toLowerCase().includes(searchTerm.toLowerCase())
         );
       } else {
@@ -1211,7 +1232,9 @@ const SupplierPage = () => {
             <option value="company">Company</option>
             <option value="category">Category</option>
             <option value="email">Email</option>
-            <option value="phone">Phone</option>
+            <option value="phone">Tel</option>
+            <option value="hp">H/P</option>
+            <option value="website">Website</option>
             <option value="address">Address</option>
           </select>
           
@@ -1249,7 +1272,9 @@ const SupplierPage = () => {
                       <th style={styles.th}>Company</th>
                       <th style={styles.th}>Category</th>
                       <th style={styles.th}>Email</th>
-                      <th style={styles.th}>Phone</th>
+                      <th style={styles.th}>Tel</th>
+                      <th style={styles.th}>H/P</th>
+                      <th style={styles.th}>Website</th>
                       <th style={styles.th}>Address</th>
                       <th style={styles.th}>Actions</th>
                     </tr>
@@ -1290,6 +1315,20 @@ const SupplierPage = () => {
                           </td>
                           <td style={styles.td}>{supplier.email || '—'}</td>
                           <td style={styles.td}>{supplier.phone || '—'}</td>
+                          <td style={styles.td}>{supplier.hp || '—'}</td>
+                          <td style={styles.td}>
+                            {supplier.website ? (
+                              <a
+                                href={/^https?:\/\//i.test(supplier.website) ? supplier.website : `https://${supplier.website}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onClick={(e) => e.stopPropagation()}
+                                style={{ color: '#38bdf8', textDecoration: 'underline' }}
+                              >
+                                {supplier.website}
+                              </a>
+                            ) : '—'}
+                          </td>
                           <td style={styles.td}>{supplier.address || '—'}</td>
                           <td style={styles.td}>
                             <ActionGroup>
@@ -1458,7 +1497,9 @@ const SupplierPage = () => {
             </div>
             <div style={{ color: "#94a3b8", marginTop: "8px", fontSize: "13px", display: 'flex', gap: '20px', flexWrap: 'wrap' }}>
               <span>📧 {selectedSupplier.email || 'No email'}</span>
-              <span>📞 {selectedSupplier.phone || 'No phone'}</span>
+              <span>Tel: {selectedSupplier.phone || 'No tel'}</span>
+              {selectedSupplier.hp && <span>H/P: {selectedSupplier.hp}</span>}
+              {selectedSupplier.website && <span>Web: {selectedSupplier.website}</span>}
               <span>📍 {selectedSupplier.address || 'No address'}</span>
             </div>
           </div>
@@ -1714,17 +1755,35 @@ const SupplierPage = () => {
               </div>
 
               <div style={styles.formGroup}>
-                <label style={styles.label}>Phone</label>
-                <input
-                  type="tel"
+                <label style={styles.label}>Tel</label>
+                <SgPhoneInput
                   name="phone"
                   value={currentSupplier.phone}
-                  onChange={(e) => {
-                    const val = e.target.value.replace(/\D/g, '');
-                    if (val.length <= 10) handleSupplierChange({ target: { name: 'phone', value: val } });
-                  }}
-                  placeholder="Enter 10-digit Phone Number"
-                  maxLength="10"
+                  onChange={(val) => handleSupplierChange({ target: { name: 'phone', value: val } })}
+                  placeholder="8-digit Tel (e.g. 61234567)"
+                  disabled={loading}
+                />
+              </div>
+
+              <div style={styles.formGroup}>
+                <label style={styles.label}>H/P</label>
+                <SgPhoneInput
+                  name="hp"
+                  value={currentSupplier.hp || ''}
+                  onChange={(val) => handleSupplierChange({ target: { name: 'hp', value: val } })}
+                  placeholder="8-digit H/P (e.g. 98604001)"
+                  disabled={loading}
+                />
+              </div>
+
+              <div style={styles.formGroup}>
+                <label style={styles.label}>Website</label>
+                <input
+                  type="text"
+                  name="website"
+                  value={currentSupplier.website || ''}
+                  onChange={handleSupplierChange}
+                  placeholder="https://www.company.com"
                   style={styles.input}
                   disabled={loading}
                 />

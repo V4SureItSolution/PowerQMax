@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import axios from "axios";
-import { API, fmt, T, Alert, calcContractWorksSum } from "./boqUtils";
-import { FaSave, FaSyncAlt, FaFilePdf, FaEye, FaPrint } from "react-icons/fa";
+import { API, fmt, T, Alert, calcContractWorksSum, filterRegisterRowsForClaim } from "./boqUtils";
+import { FaSave, FaSyncAlt, FaFilePdf, FaEye, FaPrint, FaPlus } from "react-icons/fa";
 
 const TH = ({ children, w }) => (
   <th style={{ ...T.th, fontSize: 10, padding: "8px 6px", whiteSpace: "nowrap", width: w }}>{children}</th>
@@ -16,18 +16,34 @@ const ClaimRegister = ({ project, claim, onExportPDF, onPrintClaim, onViewClaim,
   const [rows, setRows]     = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving]   = useState(null);
+  const [adding, setAdding]   = useState(false);
   const [err, setErr]         = useState("");
   const [ok, setOk]           = useState("");
 
-  useEffect(() => { load(); }, [project.id]);
+  useEffect(() => { load(); }, [project.id, claim?.id, claim?.startMonth, claim?.durationMonths]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const load = async () => {
     setLoading(true);
     try {
-      const r = await axios.get(`${API}/api/boq/projects/${project.id}/register`);
-      setRows(r.data || []);
+      const qs = claim?.id ? `?claim_id=${claim.id}` : "";
+      const r = await axios.get(`${API}/api/boq/projects/${project.id}/register${qs}`);
+      setRows(filterRegisterRowsForClaim(r.data || [], claim));
     } catch { setErr("Failed to load register"); }
     finally { setLoading(false); }
+  };
+
+  const addRow = async () => {
+    setAdding(true);
+    try {
+      const r = await axios.post(`${API}/api/boq/projects/${project.id}/register/rows`, {});
+      if (r.data?.entry) {
+        setRows(prev => [...prev, r.data.entry]);
+        notify(`Row ${r.data.entry.rowNo} added`);
+      } else {
+        await load();
+      }
+    } catch (ex) { notify(ex.response?.data?.error || "Failed to add row", true); }
+    finally { setAdding(false); }
   };
 
   const notify = (msg, isErr = false) => {
@@ -100,92 +116,111 @@ const ClaimRegister = ({ project, claim, onExportPDF, onPrintClaim, onViewClaim,
       <Alert msg={err} type="error" />
       <Alert msg={ok}  type="success" />
 
-      {/* Company header strip */}
-      <div style={{ background: "#002060", color: "#fff", textAlign: "center", padding: "12px 16px", borderRadius: "8px 8px 0 0" }}>
-        <div style={{ fontSize: 15, fontWeight: 800 }}>POWERQ MAX ENGINEERING PTE LTD</div>
-        <div style={{ fontSize: 11, color: "#cbd5e1", marginTop: 2 }}>
-          10 Jalan Besar, #15-02, Sim Lim Tower, Singapore 208787
+      {/* Register KPI Cards */}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 14, marginBottom: 16 }}>
+        <div style={{ ...T.card, padding: "14px 16px" }}>
+          <div style={{ fontSize: 11, color: "#94a3b8", fontWeight: 600, textTransform: "uppercase" }}>Contract Sum</div>
+          <div style={{ fontSize: 20, fontWeight: 800, color: "#f8fafc", marginTop: 4 }}>{fmt(contractSum)}</div>
         </div>
-        <div style={{ fontSize: 10, color: "#b0c8f0", marginTop: 2 }}>
-          Tel: +65 9860 4001 &nbsp;|&nbsp; Email: powerqmaxengineering@gmail.com
+        <div style={{ ...T.card, padding: "14px 16px" }}>
+          <div style={{ fontSize: 11, color: "#94a3b8", fontWeight: 600, textTransform: "uppercase" }}>Total Claimed</div>
+          <div style={{ fontSize: 20, fontWeight: 800, color: "#38bdf8", marginTop: 4 }}>{fmt(totals.totalClaimed)}</div>
         </div>
-        <div style={{ fontSize: 10, color: "#b0c8f0", marginTop: 1 }}>
-          UEN: 202649167W &nbsp;|&nbsp; BCA Registered Contractor
+        <div style={{ ...T.card, padding: "14px 16px" }}>
+          <div style={{ fontSize: 11, color: "#94a3b8", fontWeight: 600, textTransform: "uppercase" }}>Total Certified</div>
+          <div style={{ fontSize: 20, fontWeight: 800, color: "#a78bfa", marginTop: 4 }}>{fmt(totals.amountCertified)}</div>
         </div>
-        <div style={{ fontSize: 13, fontWeight: 700, marginTop: 6 }}>MONTHLY CLAIM REGISTER — CLAIMED, CERTIFIED & PAID</div>
-      </div>
-      <div style={{ background: "#eef2fa", padding: "6px 16px", fontSize: 11, color: "#333", borderBottom: "2px solid #002060", display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 12 }}>
-        <span>Project: <b>{project.projectName}</b></span>
-        <span>Client: <b>{project.clientName}</b></span>
-        <span>Contract Sum (S$): <b>{fmt(contractSum)}</b></span>
+        <div style={{ ...T.card, padding: "14px 16px" }}>
+          <div style={{ fontSize: 11, color: "#94a3b8", fontWeight: 600, textTransform: "uppercase" }}>Total Paid</div>
+          <div style={{ fontSize: 20, fontWeight: 800, color: "#34d399", marginTop: 4 }}>{fmt(totals.amountPaid)}</div>
+        </div>
+        <div style={{ ...T.card, padding: "14px 16px", border: "1px solid rgba(245,158,11,0.35)" }}>
+          <div style={{ fontSize: 11, color: "#94a3b8", fontWeight: 600, textTransform: "uppercase" }}>Outstanding</div>
+          <div style={{ fontSize: 20, fontWeight: 800, color: "#fbbf24", marginTop: 4 }}>{fmt(totals.outstanding)}</div>
+        </div>
       </div>
 
-      <div style={{ ...T.card, borderRadius: "0 0 12px 12px", overflowX: "auto" }}>
-        {loading ? (
-          <div style={{ padding: 40, textAlign: "center", color: "#94a3b8" }}>Loading...</div>
-        ) : (
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 11 }}>
-            <thead>
-              <tr>
-                <TH w={30}>No.</TH>
-                <TH w={80}>Month</TH>
-                <TH w={110}>Claim Ref</TH>
-                <TH w={100}>Amount Claimed excl. GST (S$)</TH>
-                <TH w={80}>GST (S$)</TH>
-                <TH w={100}>Total Claimed (S$)</TH>
-                <TH w={110}>Amount Certified (S$)</TH>
-                <TH w={90}>Date Certified</TH>
-                <TH w={100}>Amount Paid (S$)</TH>
-                <TH w={90}>Date Paid</TH>
-                <TH w={100}>Outstanding (S$)</TH>
-                <TH w={120}>Remarks</TH>
-                <TH w={60}>Save</TH>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row, idx) => (
-                <tr key={row.id} style={{ background: idx % 2 === 0 ? "transparent" : "rgba(255,255,255,0.02)" }}>
-                  <TD>{row.rowNo}</TD>
-                  <TD><span style={{ color: "#94a3b8" }}>{row.monthLabel}</span></TD>
-                  <TD>{inp(row.claimRef, v => updateRow(idx, "claimRef", v), "text", 100)}</TD>
-                  <TD right>{inp(row.amountExclGst, v => updateRow(idx, "amountExclGst", v), "number", 90)}</TD>
-                  <TD right>{inp(row.gstAmount, v => updateRow(idx, "gstAmount", v), "number", 75)}</TD>
-                  <TD right>{inp(row.totalClaimed, v => updateRow(idx, "totalClaimed", v), "number", 90)}</TD>
-                  <TD right>{inp(row.amountCertified, v => updateRow(idx, "amountCertified", v), "number", 100)}</TD>
-                  <TD>{inp(row.dateCertified, v => updateRow(idx, "dateCertified", v), "date", 120)}</TD>
-                  <TD right>{inp(row.amountPaid, v => updateRow(idx, "amountPaid", v), "number", 90)}</TD>
-                  <TD>{inp(row.datePaid, v => updateRow(idx, "datePaid", v), "date", 120)}</TD>
-                  <TD right bold color={(parseFloat(row.outstanding) || 0) > 0 ? "#f59e0b" : "#10b981"}>
-                    {fmt(row.outstanding || 0)}
-                  </TD>
-                  <TD>{inp(row.remarks, v => updateRow(idx, "remarks", v), "text", 110)}</TD>
-                  <TD>
-                    <button type="button" style={T.btn("#2563eb")} onClick={() => saveRow(row)} disabled={saving === row.id}>
-                      <FaSave /> {saving === row.id ? "..." : ""}
-                    </button>
-                  </TD>
+      {/* Header strip matching Page 5 PDF */}
+      <div style={{ ...T.card, overflow: "hidden" }}>
+        <div style={{ background: "#1b365d", borderBottom: "1px solid #334155", padding: "12px 16px", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
+          <span style={{ fontSize: 12.5, fontWeight: 700, color: "#f8fafc" }}>MONTHLY CLAIM REGISTER — CLAIMED, CERTIFIED &amp; PAID</span>
+          <button type="button" style={{ ...T.btn("#2563eb"), padding: "5px 12px", fontSize: 11.5 }} onClick={addRow} disabled={adding}>
+            <FaPlus /> {adding ? "Adding..." : "Add Row"}
+          </button>
+        </div>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr auto", gap: 12, padding: "10px 16px", background: "#0f172a", borderBottom: "1px solid #334155", fontSize: 12, color: "#94a3b8" }}>
+          <div>Project: <b style={{ color: "#f8fafc" }}>{project.projectName}</b></div>
+          <div>Client: <b style={{ color: "#f8fafc" }}>{project.clientName}</b></div>
+          <div>Contract Sum (S$): <b style={{ color: "#34d399" }}>{fmt(contractSum)}</b></div>
+        </div>
+
+        <div style={{ overflowX: "auto" }}>
+          {loading ? (
+            <div style={{ padding: 48, textAlign: "center", color: "#94a3b8" }}>Loading register...</div>
+          ) : (
+            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 11 }}>
+              <thead>
+                <tr>
+                  <TH w={30}>No.</TH>
+                  <TH w={80}>Month</TH>
+                  <TH w={110}>Claim Ref</TH>
+                  <TH w={100}>Amount Claimed excl. GST (S$)</TH>
+                  <TH w={80}>GST (S$)</TH>
+                  <TH w={100}>Total Claimed (S$)</TH>
+                  <TH w={110}>Amount Certified (S$)</TH>
+                  <TH w={90}>Date Certified</TH>
+                  <TH w={100}>Amount Paid (S$)</TH>
+                  <TH w={90}>Date Paid</TH>
+                  <TH w={100}>Outstanding (S$)</TH>
+                  <TH w={120}>Remarks</TH>
+                  <TH w={60}>Save</TH>
                 </tr>
-              ))}
-            </tbody>
-            <tfoot>
-              <tr style={{ background: "#002060" }}>
-                <td colSpan={3} style={{ padding: "8px 10px", color: "#fff", fontWeight: 700, fontSize: 12 }}>TOTAL</td>
-                <td style={{ padding: "8px 6px", textAlign: "right", color: "#fff", fontWeight: 700 }}>{fmt(totals.amountExclGst)}</td>
-                <td style={{ padding: "8px 6px", textAlign: "right", color: "#fff", fontWeight: 700 }}>{fmt(totals.gstAmount)}</td>
-                <td style={{ padding: "8px 6px", textAlign: "right", color: "#fff", fontWeight: 700 }}>{fmt(totals.totalClaimed)}</td>
-                <td style={{ padding: "8px 6px", textAlign: "right", color: "#fff", fontWeight: 700 }}>{fmt(totals.amountCertified)}</td>
-                <td colSpan={2} style={{ padding: "8px 6px", color: "#fff" }}></td>
-                <td style={{ padding: "8px 6px", textAlign: "right", color: "#fff", fontWeight: 700 }}>{fmt(totals.amountPaid)}</td>
-                <td style={{ padding: "8px 6px" }}></td>
-                <td style={{ padding: "8px 6px", textAlign: "right", color: "#fbbf24", fontWeight: 700 }}>{fmt(totals.outstanding)}</td>
-                <td colSpan={2}></td>
-              </tr>
-            </tfoot>
-          </table>
-        )}
+              </thead>
+              <tbody>
+                {rows.map((row, idx) => (
+                  <tr key={row.id} style={{ background: idx % 2 === 0 ? "transparent" : "rgba(255,255,255,0.015)" }}>
+                    <TD>{row.rowNo}</TD>
+                    <TD>{inp(row.monthLabel, v => updateRow(idx, "monthLabel", v), "text", 85)}</TD>
+                    <TD>{inp(row.claimRef, v => updateRow(idx, "claimRef", v), "text", 100)}</TD>
+                    <TD right>{inp(row.amountExclGst, v => updateRow(idx, "amountExclGst", v), "number", 90)}</TD>
+                    <TD right>{inp(row.gstAmount, v => updateRow(idx, "gstAmount", v), "number", 75)}</TD>
+                    <TD right>{inp(row.totalClaimed, v => updateRow(idx, "totalClaimed", v), "number", 90)}</TD>
+                    <TD right>{inp(row.amountCertified, v => updateRow(idx, "amountCertified", v), "number", 100)}</TD>
+                    <TD>{inp(row.dateCertified, v => updateRow(idx, "dateCertified", v), "date", 120)}</TD>
+                    <TD right>{inp(row.amountPaid, v => updateRow(idx, "amountPaid", v), "number", 90)}</TD>
+                    <TD>{inp(row.datePaid, v => updateRow(idx, "datePaid", v), "date", 120)}</TD>
+                    <TD right bold color={(parseFloat(row.outstanding) || 0) > 0 ? "#fbbf24" : "#34d399"}>
+                      {fmt(row.outstanding || 0)}
+                    </TD>
+                    <TD>{inp(row.remarks, v => updateRow(idx, "remarks", v), "text", 110)}</TD>
+                    <TD>
+                      <button type="button" style={T.btn("#2563eb")} onClick={() => saveRow(row)} disabled={saving === row.id}>
+                        <FaSave /> {saving === row.id ? "..." : ""}
+                      </button>
+                    </TD>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr style={{ background: "#111827", borderTop: "1px solid #334155" }}>
+                  <td colSpan={3} style={{ padding: "10px 8px", color: "#f8fafc", fontWeight: 700, fontSize: 12 }}>TOTAL</td>
+                  <td style={{ padding: "10px 6px", textAlign: "right", color: "#f8fafc", fontWeight: 700 }}>{fmt(totals.amountExclGst)}</td>
+                  <td style={{ padding: "10px 6px", textAlign: "right", color: "#f8fafc", fontWeight: 700 }}>{fmt(totals.gstAmount)}</td>
+                  <td style={{ padding: "10px 6px", textAlign: "right", color: "#38bdf8", fontWeight: 800 }}>{fmt(totals.totalClaimed)}</td>
+                  <td style={{ padding: "10px 6px", textAlign: "right", color: "#a78bfa", fontWeight: 700 }}>{fmt(totals.amountCertified)}</td>
+                  <td style={{ padding: "10px 6px" }}></td>
+                  <td style={{ padding: "10px 6px", textAlign: "right", color: "#34d399", fontWeight: 800 }}>{fmt(totals.amountPaid)}</td>
+                  <td style={{ padding: "10px 6px" }}></td>
+                  <td style={{ padding: "10px 6px", textAlign: "right", color: "#fbbf24", fontWeight: 800 }}>{fmt(totals.outstanding)}</td>
+                  <td colSpan={2}></td>
+                </tr>
+              </tfoot>
+            </table>
+          )}
+        </div>
       </div>
       <div style={{ fontSize: 10, color: "#94a3b8", marginTop: 8, fontStyle: "italic" }}>
-        Displays the current month and any claimed months from your project start month. Enter or adjust each month's claim, certified, and paid amounts and click Save.
+        Months follow the project start month and duration on the Setup sheet. Enter each month's claim amount (from the Monthly Claim), then the certified and paid amounts as they come in.
       </div>
     </div>
   );

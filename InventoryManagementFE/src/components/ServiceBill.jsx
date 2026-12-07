@@ -17,8 +17,9 @@ import {
   FaMoneyBillWave,
   FaSpinner,
 } from "react-icons/fa";
+import { SgPhoneInput, isValidSgPhone } from "../utils/sgPhone";
 
-const API_BASE_URL = process.env.REACT_APP_API_URL || "http://127.0.0.1:5001";
+const API_BASE_URL = process.env.REACT_APP_API_URL || "http://127.0.0.1:5000";
 
 const formatSGD = (amount) => {
   const num = parseFloat(amount) || 0;
@@ -221,8 +222,8 @@ const ServiceBill = () => {
       return;
     }
 
-    if (customerPhone && customerPhone.length !== 10) {
-      setError("Phone number must be exactly 10 digits.");
+    if (customerPhone && !isValidSgPhone(customerPhone)) {
+      setError("Tel must be exactly 8 digits (+65).");
       return;
     }
 
@@ -279,16 +280,16 @@ const ServiceBill = () => {
   };
 
   const handlePrintCurrentBill = () => {
-    if (serviceItems.length === 0) {
+    if (manualServices.length === 0) {
       alert("Please add at least one service item to print.");
       return;
     }
-    const itemsHtml = serviceItems
+    const itemsHtml = manualServices
       .map(
         (it, i) => `
       <tr>
         <td style="text-align:center;">${i + 1}</td>
-        <td>${it.serviceName}</td>
+        <td>${it.name || it.serviceName}</td>
         <td style="text-align:center;">${it.quantity}</td>
         <td style="text-align:right;">$${(parseFloat(it.price) || 0).toFixed(2)}</td>
         <td style="text-align:right;">$${(parseFloat(it.total) || 0).toFixed(2)}</td>
@@ -558,17 +559,11 @@ const ServiceBill = () => {
                 </select>
               </div>
               <div>
-                <label style={styles.label}>Phone</label>
-                <input
-                  type="text"
-                  style={styles.input}
+                <label style={styles.label}>Tel (+65)</label>
+                <SgPhoneInput
                   value={customerPhone}
-                  onChange={(e) => {
-                    const val = e.target.value.replace(/\D/g, "");
-                    if (val.length <= 10) setCustomerPhone(val);
-                  }}
-                  placeholder="10-digit phone number"
-                  maxLength={10}
+                  onChange={(val) => setCustomerPhone(val)}
+                  placeholder="8-digit phone number"
                 />
               </div>
               <div>

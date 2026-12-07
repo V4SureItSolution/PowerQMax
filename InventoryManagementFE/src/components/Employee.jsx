@@ -7,6 +7,7 @@ import {
 } from 'react-icons/fa';
 import { Eye, Printer, Pencil, Trash2 } from 'lucide-react';
 import { ActionGroup, ActionBtn } from './ActionMenu';
+import { SgPhoneInput } from '../utils/sgPhone';
 
 const EmployeeManager = () => {
   // State for employee list
@@ -64,7 +65,7 @@ const EmployeeManager = () => {
     work_pass_attachment: null
   });
 
-  const API_BASE_URL = 'http://127.0.0.1:5001/api';
+  const API_BASE_URL = `${process.env.REACT_APP_API_URL || 'http://127.0.0.1:5000'}/api`;
 
   useEffect(() => {
     fetchEmployees();
@@ -1069,18 +1070,12 @@ const EmployeeManager = () => {
 
                 {/* Phone */}
                 <div style={styles.formGroup}>
-                  <label style={styles.label}>Phone Number</label>
-                  <input
-                    type="tel"
+                  <label style={styles.label}>Tel (+65)</label>
+                  <SgPhoneInput
                     name="phone_number"
                     value={formData.phone_number}
-                    onChange={(e) => {
-                      const val = e.target.value.replace(/\D/g, '');
-                      if (val.length <= 10) handleInputChange({ target: { name: 'phone_number', value: val } });
-                    }}
-                    placeholder="Enter 10-digit Phone Number"
-                    maxLength="10"
-                    style={styles.input}
+                    onChange={(val) => handleInputChange({ target: { name: 'phone_number', value: val } })}
+                    placeholder="8-digit mobile/tel"
                   />
                 </div>
 

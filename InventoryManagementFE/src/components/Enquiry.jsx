@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useCallback } from "react";
 import {
-  FaUserPlus,
   FaBell,
   FaPhone,
   FaEnvelope,
@@ -12,14 +11,12 @@ import {
   FaSearch,
   FaBriefcase,
   FaCalendarDay,
-  FaBan,
-  FaEdit,
-  FaTrash,
 } from "react-icons/fa";
-import { Pencil, Calendar, Ban, Trash2 } from "lucide-react";
+import { Pencil, Calendar, Ban, Trash2, Bell, Plus, RefreshCw, CheckCircle, Clock, Info, Inbox } from "lucide-react";
 import { ActionGroup, ActionBtn } from "./ActionMenu";
+import { SgPhoneInput, isValidSgPhone } from "../utils/sgPhone";
 
-const API = "http://127.0.0.1:5001/api";
+const API = `${process.env.REACT_APP_API_URL || "http://127.0.0.1:5000"}/api`;
 
 const STATUS_COLORS = {
   Pending: { bg: "#fbbf24", text: "#000" },
@@ -142,7 +139,7 @@ const Modal = ({ show, onClose, onSave, initial }) => {
   const handleSave = () => {
     if (!form.customer_name.trim()) { alert("Customer Name is required"); return; }
     if (!form.contact_number.trim()) { alert("Contact Number is required"); return; }
-    if (form.contact_number.replace(/\D/g, '').length !== 10) { alert("Contact Number must be exactly 10 digits"); return; }
+    if (!isValidSgPhone(form.contact_number, { required: true })) { alert("Contact Number must be 8 digits (+65)"); return; }
     if (!form.meetup_date) { alert("Meet-up Date is required"); return; }
     onSave(form);
   };
@@ -152,7 +149,7 @@ const Modal = ({ show, onClose, onSave, initial }) => {
       <div style={modalStyles.box}>
         <div style={modalStyles.header}>
           <h3 style={{ margin: 0, color: "#4da6ff" }}>
-            {initial ? "✏️ Edit Reminder" : "➕ New Reminder"}
+            {initial ? "Edit Reminder" : "New Reminder"}
           </h3>
           <button style={modalStyles.closeBtn} onClick={onClose}><FaTimes /></button>
         </div>
@@ -167,13 +164,13 @@ const Modal = ({ show, onClose, onSave, initial }) => {
 
           {/* Contact Number */}
           <div style={modalStyles.group}>
-            <label style={modalStyles.label}>Contact Number *</label>
-            <input style={modalStyles.input} value={form.contact_number}
-              onChange={(e) => {
-                const val = e.target.value.replace(/\D/g, '');
-                if (val.length <= 10) set("contact_number", val);
-              }}
-              placeholder="10-digit mobile" maxLength="10" />
+            <label style={modalStyles.label}>Tel (+65) *</label>
+            <SgPhoneInput
+              value={form.contact_number}
+              onChange={(val) => set("contact_number", val)}
+              placeholder="8-digit mobile"
+              required
+            />
           </div>
 
           {/* Email */}
@@ -476,27 +473,64 @@ const EnquiryPage = () => {
 
       {/* Header */}
       <div style={pageStyles.pageHeader}>
-        <div>
-          <h2 style={pageStyles.title}>🔔 Reminders & Follow-ups</h2>
-          <p style={pageStyles.subtitle}>Manage customer reminders, meetups and follow-ups</p>
+        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+          <div style={{
+            width: 44, height: 44, borderRadius: 12,
+            background: "linear-gradient(135deg, #2563eb, #0284c7)",
+            display: "flex", alignItems: "center", justifyContent: "center",
+            color: "#fff", boxShadow: "0 6px 18px rgba(37,99,235,0.3)",
+          }}>
+            <Bell size={22} />
+          </div>
+          <div>
+            <h2 style={pageStyles.title}>Reminders &amp; Follow-ups</h2>
+            <p style={pageStyles.subtitle}>Manage customer reminders, scheduled meet-ups &amp; follow-up calls</p>
+          </div>
         </div>
-        <button style={pageStyles.addBtn} onClick={() => { setEditTarget(null); setShowModal(true); }}>
-          <FaUserPlus style={{ marginRight: 8 }} /> New Reminder
-        </button>
+        <div style={{ display: "flex", gap: 10 }}>
+          <button style={pageStyles.refreshBtn} onClick={fetchAll}>
+            <RefreshCw size={14} /> Refresh
+          </button>
+          <button style={pageStyles.addBtn} onClick={() => { setEditTarget(null); setShowModal(true); }}>
+            <Plus size={16} /> New Reminder
+          </button>
+        </div>
+      </div>
+
+      {/* Workflow Banner */}
+      <div style={{
+        display: "flex", alignItems: "center", gap: 10,
+        padding: "10px 14px", borderRadius: 10,
+        background: "rgba(56,189,248,0.08)", border: "1px solid rgba(56,189,248,0.28)",
+        color: "#bae6fd", fontSize: 12.5, marginBottom: 18,
+      }}>
+        <Info size={16} color="#38bdf8" style={{ flexShrink: 0 }} />
+        <span>
+          <strong>Follow-up Flow:</strong> Pending → Log Call / Set Next Follow-up Date → Mark Visited or Cancel. Due and overdue reminders surface automatically in Alerts.
+        </span>
       </div>
 
       {/* Stats */}
       <div style={pageStyles.statsGrid}>
         {[
-          { label: "Total", value: stats.total, color: "#4da6ff", icon: "📋" },
-          { label: "Pending", value: stats.pending, color: "#fbbf24", icon: "⏳" },
-          { label: "Visited", value: stats.visited, color: "#22c55e", icon: "✅" },
-          { label: "Today", value: stats.today, color: "#a855f7", icon: "📅" },
+          { label: "Total Reminders", value: stats.total, sub: `${filtered.length} shown`, bg: "rgba(59,130,246,0.14)", color: "#60a5fa", icon: <Bell size={20} /> },
+          { label: "Pending", value: stats.pending, sub: "Awaiting action", bg: "rgba(245,158,11,0.14)", color: "#fbbf24", icon: <Clock size={20} /> },
+          { label: "Visited", value: stats.visited, sub: "Completed meetups", bg: "rgba(16,185,129,0.14)", color: "#34d399", icon: <CheckCircle size={20} /> },
+          { label: "Due Today", value: stats.today, sub: "Scheduled today", bg: "rgba(167,139,250,0.14)", color: "#a78bfa", icon: <Calendar size={20} /> },
         ].map((s) => (
-          <div key={s.label} style={{ ...pageStyles.statCard, borderTop: `3px solid ${s.color}` }}>
-            <div style={{ fontSize: 28 }}>{s.icon}</div>
-            <div style={{ color: s.color, fontSize: 28, fontWeight: 800 }}>{s.value}</div>
-            <div style={{ color: "#6b7280", fontSize: 13 }}>{s.label}</div>
+          <div key={s.label} style={pageStyles.statCard}>
+            <div style={{
+              width: 44, height: 44, borderRadius: 12,
+              backgroundColor: s.bg, color: s.color,
+              display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0,
+            }}>
+              {s.icon}
+            </div>
+            <div>
+              <div style={{ fontSize: 11, color: "#94a3b8", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.4px" }}>{s.label}</div>
+              <div style={{ color: s.color, fontSize: 21, fontWeight: 800, marginTop: 2 }}>{s.value}</div>
+              <div style={{ color: "#64748b", fontSize: 11 }}>{s.sub}</div>
+            </div>
           </div>
         ))}
       </div>
@@ -526,10 +560,10 @@ const EnquiryPage = () => {
         <div style={{ textAlign: "center", padding: 60, color: "#6b7280" }}>Loading reminders...</div>
       ) : filtered.length === 0 ? (
         <div style={pageStyles.emptyState}>
-          <div style={{ fontSize: 56 }}>📭</div>
-          <div style={{ color: "#6b7280", marginTop: 12 }}>No reminders found</div>
+          <Inbox size={44} color="#64748b" style={{ marginBottom: 10 }} />
+          <div style={{ color: "#94a3b8", marginBottom: 14, fontSize: 14 }}>No reminders found matching your filter.</div>
           <button style={pageStyles.addBtn} onClick={() => { setEditTarget(null); setShowModal(true); }}>
-            Create your first reminder
+            <Plus size={15} /> New Reminder
           </button>
         </div>
       ) : (
@@ -656,8 +690,8 @@ const EnquiryPage = () => {
         <div style={modalStyles.overlay}>
           <div style={modalStyles.box}>
             <div style={modalStyles.header}>
-              <h3 style={{ margin: 0, color: "#4da6ff" }}>
-                📅 Set Next Follow-up Date
+              <h3 style={{ margin: 0, color: "#38bdf8", display: "flex", alignItems: "center", gap: 8 }}>
+                <Calendar size={16} /> Set Next Follow-up Date
               </h3>
               <button style={modalStyles.closeBtn} onClick={() => setShowFollowupModal(false)}>
                 <FaTimes />
@@ -698,29 +732,36 @@ const EnquiryPage = () => {
 
 // ─────────────────────── Styles ───────────────────────
 const pageStyles = {
-  container: { padding: "0", animation: "fadeIn 0.4s ease", color: "#fff", minHeight: "100vh" },
+  container: { padding: "24px 28px", backgroundColor: "#0f172a", animation: "fadeIn 0.35s ease", color: "#f8fafc", minHeight: "100vh", fontFamily: "'Inter', system-ui, sans-serif", boxSizing: "border-box" },
   pageHeader: {
     display: "flex", justifyContent: "space-between", alignItems: "center",
-    marginBottom: 20, flexWrap: "wrap", gap: 12,
+    marginBottom: 18, flexWrap: "wrap", gap: 14,
   },
-  title: { margin: 0, fontSize: 22, fontWeight: 700, color: "#fff", display: "flex", alignItems: "center", gap: 10 },
-  subtitle: { margin: "4px 0 0", color: "#94a3b8", fontSize: 13 },
+  title: { margin: 0, fontSize: 24, fontWeight: 800, color: "#f8fafc" },
+  subtitle: { margin: "3px 0 0", color: "#94a3b8", fontSize: 13 },
+  refreshBtn: {
+    display: "inline-flex", alignItems: "center", gap: 6, background: "#1e293b",
+    border: "1px solid #334155", borderRadius: 8, color: "#cbd5e1", cursor: "pointer",
+    padding: "9px 14px", fontWeight: 600, fontSize: 12.5,
+  },
   addBtn: {
-    display: "inline-flex", alignItems: "center", gap: 8, background: "#2563eb",
+    display: "inline-flex", alignItems: "center", gap: 7, background: "#2563eb",
     border: "none", borderRadius: 8, color: "#fff", cursor: "pointer",
-    padding: "9px 18px", fontWeight: 600, fontSize: 13,
-    boxShadow: "0 2px 8px rgba(37,99,235,0.3)", transition: "all 0.2s",
+    padding: "9px 16px", fontWeight: 600, fontSize: 13,
   },
-  statsGrid: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 14, marginBottom: 20 },
+  statsGrid: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: 14, marginBottom: 18 },
   statCard: {
     background: "#1e293b", borderRadius: 12, padding: "16px 18px",
-    display: "flex", flexDirection: "column", gap: 4,
-    border: "1px solid #334155", boxShadow: "0 4px 16px rgba(0,0,0,0.2)",
+    display: "flex", alignItems: "center", gap: 14,
+    border: "1px solid #334155",
   },
-  toolbar: { display: "flex", gap: 12, marginBottom: 20, flexWrap: "wrap", alignItems: "center" },
+  toolbar: {
+    display: "flex", gap: 12, marginBottom: 16, flexWrap: "wrap", alignItems: "center",
+    background: "#1e293b", border: "1px solid #334155", borderRadius: 12, padding: "14px 16px",
+  },
   searchBox: {
-    display: "flex", alignItems: "center", background: "#1e293b",
-    borderRadius: 8, padding: "9px 14px", flex: 1, minWidth: 200,
+    display: "flex", alignItems: "center", background: "#0f172a",
+    borderRadius: 8, padding: "9px 14px", flex: 1, minWidth: 220,
     border: "1px solid #334155",
   },
   searchInput: { background: "transparent", border: "none", color: "#fff", outline: "none", flex: 1, fontSize: 13 },

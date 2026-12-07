@@ -32,7 +32,7 @@ import {
 import { Coins, History, Pencil, Trash2, Eye } from "lucide-react";
 import { ActionGroup, ActionBtn } from "./ActionMenu";
 
-const BASE_URL = "http://127.0.0.1:5001";
+const BASE_URL = process.env.REACT_APP_API_URL || "http://127.0.0.1:5000";
 
 const api = axios.create({
   baseURL: `${BASE_URL}/api`,
@@ -1848,8 +1848,6 @@ const PaymentTracking = () => {
                 <option value="Cash">Cash</option>
                 <option value="PayNow">PayNow</option>
                 <option value="Bank Transfer">Bank Transfer</option>
-                <option value="Cheque">Cheque</option>
-                <option value="NETS">NETS</option>
               </select>
 
               {(filterType !== "all" || statusFilter !== "all" || dueStatusFilter !== "all" || selectedCategory !== "all" || selectedMethod !== "all" || expenseSearch) && (
@@ -2502,8 +2500,6 @@ const PaymentTracking = () => {
                     <option value="Cash">Cash</option>
                     <option value="PayNow">PayNow</option>
                     <option value="Bank Transfer">Bank Transfer</option>
-                    <option value="Cheque">Cheque</option>
-                    <option value="NETS">NETS</option>
                   </select>
                 </div>
               </div>
@@ -2595,8 +2591,6 @@ const PaymentTracking = () => {
                           <option value="Cash">Cash</option>
                           <option value="PayNow">PayNow</option>
                           <option value="Bank Transfer">Bank Transfer</option>
-                          <option value="Cheque">Cheque</option>
-                          <option value="NETS">NETS</option>
                         </select>
                       </div>
                     </div>
@@ -2862,8 +2856,6 @@ const PaymentTracking = () => {
                     <option value="Cash">Cash</option>
                     <option value="PayNow">PayNow</option>
                     <option value="Bank Transfer">Bank Transfer</option>
-                    <option value="Cheque">Cheque</option>
-                    <option value="NETS">NETS</option>
                   </select>
                 </div>
               </div>
@@ -2873,7 +2865,7 @@ const PaymentTracking = () => {
                 <label style={styles.formLabel}>Remarks / Reference (Optional)</label>
                 <input
                   type="text"
-                  placeholder="e.g. 1st installment, PayNow ref #, cheque #..."
+                  placeholder="e.g. 1st installment, PayNow ref #, bank ref..."
                   value={partialPaymentForm.remarks}
                   onChange={(e) => setPartialPaymentForm({ ...partialPaymentForm, remarks: e.target.value })}
                   style={styles.formInput}
@@ -3233,8 +3225,6 @@ const PaymentTracking = () => {
                   <option value="Cash">Cash</option>
                   <option value="PayNow">PayNow</option>
                   <option value="Bank Transfer">Bank Transfer</option>
-                  <option value="Cheque">Cheque</option>
-                  <option value="NETS">NETS</option>
                 </select>
               </div>
 
@@ -3242,7 +3232,7 @@ const PaymentTracking = () => {
                 <label style={styles.formLabel}>Reference Number</label>
                 <input
                   type="text"
-                  placeholder="Cheque number, transaction ID..."
+                  placeholder="PayNow reference, transaction ID..."
                   value={supplierPaymentForm.reference_number}
                   onChange={(e) => setSupplierPaymentForm({ ...supplierPaymentForm, reference_number: e.target.value })}
                   style={styles.formInput}

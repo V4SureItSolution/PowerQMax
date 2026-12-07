@@ -9,6 +9,8 @@ class Supplier(db.Model):
     company = db.Column(db.String(100), nullable=False)
     email = db.Column(db.String(100))
     phone = db.Column(db.String(20))
+    hp = db.Column(db.String(30))
+    website = db.Column(db.String(255))
     address = db.Column(db.Text)
     category = db.Column(db.String(100), default='General')
     created_by = db.Column(db.Integer, db.ForeignKey('login.id'), nullable=True)
@@ -27,6 +29,8 @@ class Supplier(db.Model):
             'company': self.company,
             'email': self.email,
             'phone': self.phone,
+            'hp': self.hp or '',
+            'website': self.website or '',
             'address': self.address,
             'category': self.category or 'General',
             'created_by': self.created_by,
@@ -88,12 +92,17 @@ def ensure_supplier_schema(engine=None):
         if 'suppliers' in tables:
             columns = {c['name'] for c in inspector.get_columns('suppliers')}
             with target_engine.connect() as conn:
-                if 'category' not in columns:
-                    try:
-                        conn.execute(text("ALTER TABLE suppliers ADD COLUMN category VARCHAR(100) DEFAULT 'General'"))
-                        conn.commit()
-                        print("Added column category to suppliers table")
-                    except Exception as ce:
-                        print(f"Could not add column category to suppliers: {ce}")
+                for col_name, col_sql in [
+                    ('category', "VARCHAR(100) DEFAULT 'General'"),
+                    ('hp', "VARCHAR(30) NULL"),
+                    ('website', "VARCHAR(255) NULL"),
+                ]:
+                    if col_name not in columns:
+                        try:
+                            conn.execute(text(f"ALTER TABLE suppliers ADD COLUMN {col_name} {col_sql}"))
+                            conn.commit()
+                            print(f"Added column {col_name} to suppliers table")
+                        except Exception as ce:
+                            print(f"Could not add column {col_name} to suppliers: {ce}")
     except Exception as e:
         print(f"Error in ensure_supplier_schema: {e}")

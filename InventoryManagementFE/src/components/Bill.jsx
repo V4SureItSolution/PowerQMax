@@ -1,6 +1,7 @@
 // Bill.jsx
 import React, { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
+import { SgPhoneInput, extractSgDigits } from '../utils/sgPhone';
 
 const Bill = () => {
   // State management
@@ -56,7 +57,6 @@ const Bill = () => {
   const [upiId, setUpiId] = useState('');
   const [transactionId, setTransactionId] = useState('');
   const [bankName, setBankName] = useState('');
-  const [chequeNumber, setChequeNumber] = useState('');
   
   // UI states
   const [loading, setLoading] = useState(false);
@@ -89,7 +89,7 @@ const Bill = () => {
 
   // Create axios instance with credentials
   const api = axios.create({
-    baseURL: 'http://127.0.0.1:5001/api',
+    baseURL: `${process.env.REACT_APP_API_URL || 'http://127.0.0.1:5000'}/api`,
     withCredentials: true,
     headers: {
       'Content-Type': 'application/json'
@@ -1032,14 +1032,12 @@ const Bill = () => {
         setUpiId('');
         setTransactionId('');
         setBankName('');
-        setChequeNumber('');
         break;
       case 'card':
         setCashReceived(0);
         setUpiId('');
         setTransactionId('');
         setBankName('');
-        setChequeNumber('');
         break;
       case 'paynow':
       case 'bank_transfer':
@@ -1047,14 +1045,6 @@ const Bill = () => {
         setCardNumber('');
         setCardHolderName('');
         setBankName('');
-        setChequeNumber('');
-        break;
-      case 'cheque':
-        setCashReceived(0);
-        setCardNumber('');
-        setCardHolderName('');
-        setUpiId('');
-        setTransactionId('');
         break;
       default:
         break;
@@ -1063,11 +1053,12 @@ const Bill = () => {
 
   // Fetch customer by phone
   const fetchCustomerByPhone = async (phone) => {
-    if (phone.length < 10) return;
+    const clean = extractSgDigits(phone);
+    if (clean.length < 8) return;
     
     setFetchingCustomer(true);
     try {
-      const response = await api.get(`/billing/customer/${phone}`);
+      const response = await api.get(`/billing/customer/${encodeURIComponent(clean)}`);
       if (response.data && response.data.exists) {
         const customer = response.data.customer;
         setCustomerName(customer.name || 'Walk-in Customer');
@@ -1085,10 +1076,10 @@ const Bill = () => {
     }
   };
 
-  // Auto-fetch customer when phone reaches 10 digits
+  // Auto-fetch customer when phone reaches 8 Singapore digits
   useEffect(() => {
-    const cleanPhone = customerPhone.replace(/\D/g, '');
-    if (cleanPhone.length === 10) {
+    const cleanPhone = extractSgDigits(customerPhone);
+    if (cleanPhone.length === 8) {
       fetchCustomerByPhone(cleanPhone);
     }
   }, [customerPhone]);
@@ -2164,18 +2155,18 @@ const Bill = () => {
       return;
     }
 
-    // Clean phone number (remove non-digits)
-    const cleanPhone = customerPhone.replace(/\D/g, '');
+    // Clean phone number (extract 8 SG digits)
+    const cleanPhone = extractSgDigits(customerPhone);
     
     // Check if phone number is valid
-    if (cleanPhone.length < 10) {
-      setError('Please enter a valid 10-digit phone number');
+    if (cleanPhone.length < 8) {
+      setError('Please enter a valid 8-digit Singapore phone number (+65)');
       setTimeout(() => setError(''), 3000);
       return;
     }
 
-    // Format phone number for WhatsApp (add country code if not present)
-    const whatsappNumber = cleanPhone.length === 10 ? `91${cleanPhone}` : cleanPhone;
+    // Format phone number for WhatsApp with +65
+    const whatsappNumber = `65${cleanPhone}`;
 
     // Create message
     const subtotal = calculateSubtotal();
@@ -2254,7 +2245,6 @@ const Bill = () => {
       setUpiId('');
       setTransactionId('');
       setBankName('');
-      setChequeNumber('');
       setError('');
       setSuccess('');
       setBillSaved(false);
@@ -2331,14 +2321,6 @@ const Bill = () => {
       </div>
     );
   }
-
-  // Handle phone number input change
-  const handlePhoneChange = (e) => {
-    const value = e.target.value.replace(/\D/g, ''); // Only allow digits
-    if (value.length <= 10) {
-      setCustomerPhone(value);
-    }
-  };
 
   return (
     <div style={baseStyles.container}>
@@ -2619,17 +2601,18 @@ const Bill = () => {
                 placeholder="Customer Name"
               />
               
-              <input
-                type="text"
+              <SgPhoneInput
+                light
+                value={customerPhone}
+                onChange={(val) => setCustomerPhone(val)}
+                placeholder={fetchingCustomer ? "Searching..." : "8 digits (+65)"}
                 style={{
                   ...baseStyles.customerInput,
+                  padding: 0,
                   borderColor: fetchingCustomer ? '#007bff' : '#ddd',
-                  background: fetchingCustomer ? '#f0f7ff' : 'white'
+                  backgroundColor: fetchingCustomer ? '#f0f7ff' : 'white',
+                  marginBottom: '6px'
                 }}
-                value={customerPhone}
-                onChange={handlePhoneChange}
-                placeholder={fetchingCustomer ? "Searching..." : "Phone Number"}
-                maxLength="10"
               />
               
               <input
@@ -2808,7 +2791,6 @@ const Bill = () => {
                   <option value="cash">💵 Cash</option>
                   <option value="paynow">📱 PayNow</option>
                   <option value="bank_transfer">🏦 Bank Transfer</option>
-                  <option value="cheque">📝 Cheque</option>
                   <option value="mixed">🔄 Mixed</option>
                 </select>
               </div>
@@ -2870,25 +2852,6 @@ const Bill = () => {
                         value={transactionId}
                         onChange={(e) => setTransactionId(e.target.value)}
                         placeholder={paymentMethod === 'paynow' ? 'PayNow Reference / Transaction ID' : 'Bank Transfer Reference ID'}
-                      />
-                    </>
-                  )}
-                  
-                  {paymentMethod === 'cheque' && (
-                    <>
-                      <input
-                        type="text"
-                        style={baseStyles.paymentDetailsInput}
-                        value={chequeNumber}
-                        onChange={(e) => setChequeNumber(e.target.value)}
-                        placeholder="Cheque Number"
-                      />
-                      <input
-                        type="text"
-                        style={baseStyles.paymentDetailsInput}
-                        value={bankName}
-                        onChange={(e) => setBankName(e.target.value)}
-                        placeholder="Bank Name"
                       />
                     </>
                   )}

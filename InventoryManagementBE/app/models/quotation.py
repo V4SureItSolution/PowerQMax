@@ -11,6 +11,7 @@ class Quotation(db.Model):
     # Customer details
     customer_name = db.Column(db.String(255), nullable=False)
     attn = db.Column(db.String(100))
+    designation = db.Column(db.String(100))
     customer_phone = db.Column(db.String(20), nullable=False)
     customer_email = db.Column(db.String(100))
     customer_address = db.Column(db.Text)
@@ -65,6 +66,7 @@ class Quotation(db.Model):
             'customerName': self.customer_name,
             'customer_name': self.customer_name,
             'attn': self.attn,
+            'designation': getattr(self, 'designation', None),
             'customerPhone': self.customer_phone,
             'customer_phone': self.customer_phone,
             'customerEmail': self.customer_email,
@@ -161,6 +163,7 @@ def ensure_quotation_schema(engine=None):
                     'approved_at':     "ALTER TABLE quotations ADD COLUMN approved_at DATETIME NULL",
                     'rejection_reason':"ALTER TABLE quotations ADD COLUMN rejection_reason TEXT NULL",
                     'attn':            "ALTER TABLE quotations ADD COLUMN attn VARCHAR(100) NULL",
+                    'designation':     "ALTER TABLE quotations ADD COLUMN designation VARCHAR(100) NULL",
                     'project':         "ALTER TABLE quotations ADD COLUMN project VARCHAR(150) NULL",
                     'prepared_by':     "ALTER TABLE quotations ADD COLUMN prepared_by VARCHAR(100) NULL",
                     'customer_gstin':  "ALTER TABLE quotations ADD COLUMN customer_gstin VARCHAR(20) NULL",

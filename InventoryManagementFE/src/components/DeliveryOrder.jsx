@@ -26,6 +26,7 @@ import { POWERQ_LOGO_BASE64, BCA_LOGO_BASE64, COMPANY_STAMP_BASE64 } from "../as
 import { COMPANY_STAMP_CSS, renderCompanyStampHeading, renderCompanyStamp, renderDocumentFooterHtml, DOC_PRINT_SCRIPT, printDocumentHtml } from "../assets/companyStampHelper";
 import { Eye, Printer, Truck, FilePlus, Pencil, Trash2 } from "lucide-react";
 import { ActionGroup, ActionBtn } from "./ActionMenu";
+import { SgPhoneInput } from "../utils/sgPhone";
 
 const FONT_FAMILY =
   "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
@@ -33,7 +34,7 @@ const FONT_FAMILY =
 const DeliveryOrderPage = () => {
   const navigate = useNavigate();
   const api = axios.create({
-    baseURL: "http://127.0.0.1:5001/api",
+    baseURL: `${process.env.REACT_APP_API_URL || "http://127.0.0.1:5000"}/api`,
     withCredentials: true,
     headers: {
       "Content-Type": "application/json",
@@ -116,10 +117,14 @@ const DeliveryOrderPage = () => {
     },
   ]);
 
-  // Product Autocomplete
+  // Product Autocomplete & Quotation Autofill
   const [productSearchResults, setProductSearchResults] = useState([]);
   const [activeItemIndex, setActiveItemIndex] = useState(null);
   const searchTimeoutRef = useRef(null);
+  const qtLookupTimeoutRef = useRef(null);
+  const lastAutofilledQtRef = useRef("");
+  const [qtLookupLoading, setQtLookupLoading] = useState(false);
+  const [qtLookupStatus, setQtLookupStatus] = useState({ type: "", text: "" });
 
   // Close modals on Escape key
   useEffect(() => {
@@ -242,6 +247,8 @@ const DeliveryOrderPage = () => {
 
     setIsEditing(false);
     setSelectedDO(null);
+    lastAutofilledQtRef.current = "";
+    setQtLookupStatus({ type: "", text: "" });
   };
 
   const handleOpenCreateModal = async () => {
@@ -252,6 +259,8 @@ const DeliveryOrderPage = () => {
   const handleOpenEditModal = (doObj) => {
     setSelectedDO(doObj);
     setIsEditing(true);
+    lastAutofilledQtRef.current = (doObj.quotationNo || doObj.quotation_no || "").trim().toLowerCase();
+    setQtLookupStatus({ type: "", text: "" });
 
     const isSameAddress =
       !doObj.deliveryAddress ||
@@ -387,6 +396,97 @@ const DeliveryOrderPage = () => {
     setItems(updated);
   };
 
+  const lookupQuotationByNumber = async (rawRef, silent = false) => {
+    const cleaned = (rawRef || "").trim();
+    if (!cleaned) {
+      if (!silent) {
+        setQtLookupStatus({ type: "error", text: "Enter a quotation number to autofill." });
+      }
+      return;
+    }
+
+    setQtLookupLoading(true);
+    if (!silent) {
+      setQtLookupStatus({ type: "", text: "" });
+    }
+    try {
+      const res = await api.get(`/quotation/by-number/${encodeURIComponent(cleaned)}`);
+      const q = res.data;
+      if (!q || (!q.quotationNumber && !q.quotation_number)) {
+        if (!silent) {
+          setQtLookupStatus({ type: "error", text: `Quotation "${cleaned}" not found.` });
+        }
+        return;
+      }
+
+      const resolvedQtNo = (q.quotationNumber || q.quotation_number || cleaned).trim();
+      lastAutofilledQtRef.current = resolvedQtNo.toLowerCase();
+
+      const quoteNotes = [q.project ? `Project: ${q.project}` : "", q.notes || ""]
+        .filter(Boolean)
+        .join(" | ");
+
+      setFormData((prev) => ({
+        ...prev,
+        quotationNo: resolvedQtNo,
+        customerName: q.customerName || q.customer_name || prev.customerName,
+        attn: q.attn || prev.attn,
+        customerPhone: q.customerPhone || q.customer_phone || prev.customerPhone,
+        customerEmail: q.customerEmail || q.customer_email || prev.customerEmail,
+        customerAddress: q.customerAddress || q.customer_address || prev.customerAddress,
+        preparedBy: q.preparedBy || q.prepared_by || prev.preparedBy,
+        remarks: quoteNotes || prev.remarks,
+        notes: quoteNotes || prev.notes,
+      }));
+
+      const qItems = Array.isArray(q.items) ? q.items : [];
+      if (qItems.length > 0) {
+        setItems(
+          qItems.map((it) => ({
+            productId: it.productId || it.product_id || null,
+            productName: it.productName || it.product_name || it.name || "",
+            productModel: it.productModel || it.product_model || it.model || "",
+            hsnCode: it.hsnCode || it.hsn_code || "",
+            unit: it.unit || "nos",
+            quantity: it.quantity !== undefined && it.quantity !== null ? it.quantity : 1,
+            remarks: "",
+          }))
+        );
+      }
+
+      setQtLookupStatus({
+        type: "success",
+        text: `Autofilled details & ${qItems.length} item(s) from ${resolvedQtNo}`,
+      });
+    } catch (err) {
+      if (!silent) {
+        setQtLookupStatus({
+          type: "error",
+          text: err.response?.data?.error || `Quotation "${cleaned}" not found.`,
+        });
+      }
+    } finally {
+      setQtLookupLoading(false);
+    }
+  };
+
+  const handleQuotationNoInputChange = (val) => {
+    setFormData((prev) => ({ ...prev, quotationNo: val }));
+    setQtLookupStatus({ type: "", text: "" });
+    if (qtLookupTimeoutRef.current) clearTimeout(qtLookupTimeoutRef.current);
+
+    const cleaned = val.trim();
+    if (!cleaned) {
+      lastAutofilledQtRef.current = "";
+      return;
+    }
+    if (cleaned.length >= 4 && cleaned.toLowerCase() !== lastAutofilledQtRef.current) {
+      qtLookupTimeoutRef.current = setTimeout(() => {
+        lookupQuotationByNumber(cleaned, true);
+      }, 450);
+    }
+  };
+
   // Submit DO
   const handleSubmitDO = async (e) => {
     e.preventDefault();
@@ -400,9 +500,12 @@ const DeliveryOrderPage = () => {
       return;
     }
 
-    const validItems = items.filter(
-      (it) => it.productName && it.productName.trim()
-    );
+    const validItems = items
+      .filter((it) => it.productName && it.productName.trim())
+      .map((it) => ({
+        ...it,
+        quantity: Math.max(1, parseInt(it.quantity, 10) || 1),
+      }));
     if (validItems.length === 0) {
       setError("Please add at least one valid item with a description/name");
       return;
@@ -574,7 +677,7 @@ const DeliveryOrderPage = () => {
           <td style="text-align: center; font-weight: 600; border: 1px solid #94a3b8; padding: 7px 6px;">${
             it.quantity || 1
           }</td>
-          <td style="text-align: center; text-transform: uppercase; border: 1px solid #94a3b8; padding: 7px 6px;">${
+          <td style="text-align: center; border: 1px solid #94a3b8; padding: 7px 6px;">${
             it.unit || "nos"
           }</td>
           <td style="border: 1px solid #94a3b8; padding: 7px 8px; color: #334155;">${
@@ -2221,17 +2324,51 @@ const DeliveryOrderPage = () => {
 
                     <div style={styles.formField}>
                       <label style={styles.label}>Quotation Ref No.</label>
-                      <input
-                        style={styles.input}
-                        placeholder="e.g. PQM-QT-0001"
-                        value={formData.quotationNo}
-                        onChange={(e) =>
-                          setFormData({
-                            ...formData,
-                            quotationNo: e.target.value,
-                          })
-                        }
-                      />
+                      <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+                        <input
+                          style={styles.input}
+                          placeholder="e.g. PQM-QT-0001"
+                          value={formData.quotationNo}
+                          onChange={(e) => handleQuotationNoInputChange(e.target.value)}
+                          onBlur={(e) => {
+                            const cleaned = e.target.value.trim();
+                            if (cleaned && cleaned.toLowerCase() !== lastAutofilledQtRef.current) {
+                              lookupQuotationByNumber(cleaned, false);
+                            }
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              lookupQuotationByNumber(formData.quotationNo, false);
+                            }
+                          }}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => lookupQuotationByNumber(formData.quotationNo, false)}
+                          disabled={qtLookupLoading || !formData.quotationNo.trim()}
+                          style={{
+                            ...styles.primaryBtn,
+                            padding: "9px 12px",
+                            whiteSpace: "nowrap",
+                            opacity: qtLookupLoading || !formData.quotationNo.trim() ? 0.6 : 1,
+                          }}
+                          title="Autofill customer and items from quotation"
+                        >
+                          {qtLookupLoading ? "Loading..." : "Autofill"}
+                        </button>
+                      </div>
+                      {qtLookupStatus.text && (
+                        <div
+                          style={{
+                            fontSize: "11.5px",
+                            color: qtLookupStatus.type === "error" ? "#f87171" : "#34d399",
+                            marginTop: "2px",
+                          }}
+                        >
+                          {qtLookupStatus.text}
+                        </div>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -2273,17 +2410,16 @@ const DeliveryOrderPage = () => {
 
                   <div style={{ ...styles.grid2, marginBottom: "14px" }}>
                     <div style={styles.formField}>
-                      <label style={styles.label}>Phone / Tel *</label>
-                      <input
-                        style={styles.input}
-                        placeholder="Contact phone number"
+                      <label style={styles.label}>Tel (+65) *</label>
+                      <SgPhoneInput
                         value={formData.customerPhone}
-                        onChange={(e) =>
+                        onChange={(val) =>
                           setFormData({
                             ...formData,
-                            customerPhone: e.target.value,
+                            customerPhone: val,
                           })
                         }
+                        placeholder="8 digits (e.g. 98604001)"
                         required
                       />
                     </div>
@@ -2601,7 +2737,7 @@ const DeliveryOrderPage = () => {
                                   handleItemChange(
                                     idx,
                                     "quantity",
-                                    parseInt(e.target.value) || 1
+                                    e.target.value
                                   )
                                 }
                                 required
@@ -2678,7 +2814,7 @@ const DeliveryOrderPage = () => {
                         borderRadius: "6px",
                       }}
                     >
-                      {items.reduce((acc, it) => acc + (it.quantity || 1), 0)}{" "}
+                      {items.reduce((acc, it) => acc + (parseInt(it.quantity, 10) || 0), 0)}{" "}
                       Units
                     </span>
                   </div>

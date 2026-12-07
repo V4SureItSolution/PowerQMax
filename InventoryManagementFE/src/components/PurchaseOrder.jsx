@@ -23,6 +23,7 @@ import { POWERQ_LOGO_BASE64, BCA_LOGO_BASE64 } from "../assets/invoiceLogos";
 import { COMPANY_STAMP_CSS, renderCompanyStampHeading, renderCompanyStamp, renderDocumentFooterHtml, DOC_PRINT_SCRIPT, printDocumentHtml } from "../assets/companyStampHelper";
 import { Printer, Eye, Pencil, Trash2 } from "lucide-react";
 import { ActionGroup, ActionBtn } from "./ActionMenu";
+import { SgPhoneInput } from "../utils/sgPhone";
 
 const DEFAULT_TERMS = `1. Prices are fixed in SGD, including delivery to site. Supply of goods or start of work constitutes acceptance of this Purchase Order.
 2. Goods and services must comply with this PO. Defective or non-conforming items will be rejected and returned at the supplier's cost.
@@ -35,7 +36,7 @@ const DEFAULT_DELIVER_TO = `PowerQ Max Engineering Pte Ltd
 
 const PurchaseOrder = () => {
   const api = axios.create({
-    baseURL: "http://127.0.0.1:5001/api",
+    baseURL: `${process.env.REACT_APP_API_URL || "http://127.0.0.1:5000"}/api`,
     withCredentials: true,
     headers: {
       "Content-Type": "application/json"
@@ -74,6 +75,10 @@ const PurchaseOrder = () => {
   // Notifications
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [quoteLookupLoading, setQuoteLookupLoading] = useState(false);
+  const [quoteLookupStatus, setQuoteLookupStatus] = useState(null); // { type: 'ok' | 'err', text: string }
+  const quoteLookupTimerRef = useRef(null);
+  const lastFetchedQuoteRef = useRef("");
 
   // Form State
   const [formData, setFormData] = useState({
@@ -94,10 +99,10 @@ const PurchaseOrder = () => {
     items: [
       {
         productId: null,
-        description: "Supply & install 13A switched socket outlet (delete or overwrite this row)",
-        quantity: 2,
+        description: "",
+        quantity: 1,
         unit: "nos",
-        unitPrice: 45.0
+        unitPrice: 0.0
       }
     ]
   });
@@ -224,10 +229,10 @@ const PurchaseOrder = () => {
       items: [
         {
           productId: null,
-          description: "Supply & install 13A switched socket outlet (delete or overwrite this row)",
-          quantity: 2,
+          description: "",
+          quantity: 1,
           unit: "nos",
-          unitPrice: 45.0
+          unitPrice: 0.0
         }
       ]
     });
@@ -235,6 +240,8 @@ const PurchaseOrder = () => {
     setEditingId(null);
     setError("");
     setSuccess("");
+    setQuoteLookupStatus(null);
+    lastFetchedQuoteRef.current = "";
     setShowModal(true);
   };
 
@@ -276,7 +283,85 @@ const PurchaseOrder = () => {
     setEditingId(po.id);
     setError("");
     setSuccess("");
+    setQuoteLookupStatus(null);
+    lastFetchedQuoteRef.current = po.your_quote_ref || po.yourQuoteRef || "";
     setShowModal(true);
+  };
+
+  const lookupQuotationByNumber = async (rawQuoteNo, { force = false, silent = false } = {}) => {
+    const cleaned = (rawQuoteNo || "").trim();
+    if (!cleaned) {
+      setQuoteLookupStatus(null);
+      return;
+    }
+    if (!force && lastFetchedQuoteRef.current.toLowerCase() === cleaned.toLowerCase()) {
+      return;
+    }
+    try {
+      setQuoteLookupLoading(true);
+      const res = await api.get(`/quotation/by-number/${encodeURIComponent(cleaned)}`);
+      const q = res.data?.quotation || res.data;
+      if (q && (q.quotationNumber || q.items)) {
+        lastFetchedQuoteRef.current = q.quotationNumber || cleaned;
+        const mappedItems = (q.items || []).map((it) => {
+          const matchedProd = availableProducts.find((p) => String(p.id) === String(it.productId));
+          const costPrice = matchedProd && parseFloat(matchedProd.buy_price) > 0
+            ? parseFloat(matchedProd.buy_price)
+            : (parseFloat(it.price) || 0);
+          const desc = [it.productName, it.productModel].filter(Boolean).join(" — ");
+          return {
+            productId: it.productId || null,
+            description: desc || "",
+            quantity: parseFloat(it.quantity) || 1,
+            unit: it.unit || "nos",
+            unitPrice: costPrice
+          };
+        });
+        const quoteNotesParts = [
+          q.project ? `Project: ${q.project}` : "",
+          q.customerName ? `Client: ${q.customerName}` : "",
+          q.notes || ""
+        ].filter(Boolean);
+
+        setFormData((prev) => ({
+          ...prev,
+          yourQuoteRef: q.quotationNumber || cleaned,
+          notes: quoteNotesParts.length > 0 ? quoteNotesParts.join("\n") : prev.notes,
+          items: mappedItems.length > 0 ? mappedItems : prev.items
+        }));
+        setQuoteLookupStatus({
+          type: "ok",
+          text: `Autofilled ${mappedItems.length} item${mappedItems.length === 1 ? "" : "s"} from ${q.quotationNumber || cleaned}${q.project ? ` (${q.project})` : ""}`
+        });
+      }
+    } catch (err) {
+      if (!silent || err?.response?.status === 404) {
+        setQuoteLookupStatus({
+          type: "err",
+          text: err?.response?.status === 404
+            ? `Quotation "${cleaned}" not found`
+            : "Could not lookup quotation"
+        });
+      }
+    } finally {
+      setQuoteLookupLoading(false);
+    }
+  };
+
+  const handleQuoteRefChange = (val) => {
+    setFormData((prev) => ({ ...prev, yourQuoteRef: val }));
+    if (quoteLookupTimerRef.current) clearTimeout(quoteLookupTimerRef.current);
+    const cleaned = val.trim();
+    if (!cleaned) {
+      setQuoteLookupStatus(null);
+      lastFetchedQuoteRef.current = "";
+      return;
+    }
+    if (cleaned.length >= 4) {
+      quoteLookupTimerRef.current = setTimeout(() => {
+        lookupQuotationByNumber(cleaned, { silent: true });
+      }, 450);
+    }
   };
 
   const handleSupplierSelect = (supplierId) => {
@@ -504,8 +589,8 @@ const PurchaseOrder = () => {
             <td class="col-desc">${desc}</td>
             <td class="col-qty">${qty}</td>
             <td class="col-unit">${unit}</td>
-            <td class="col-price">${price}</td>
-            <td class="col-amount">${amt}</td>
+            <td class="col-price">$${price}</td>
+            <td class="col-amount">$${amt}</td>
           </tr>
         `;
       } else {
@@ -915,7 +1000,7 @@ const PurchaseOrder = () => {
             <tr>
               <td class="gst-note-cell">Not GST-registered &ndash; no GST charged.</td>
               <td class="total-label-cell">TOTAL</td>
-              <td class="total-value-cell">${totalAmount}</td>
+              <td class="total-value-cell">$${totalAmount}</td>
             </tr>
           </table>
 
@@ -1222,12 +1307,11 @@ const PurchaseOrder = () => {
                     />
                   </div>
                   <div style={styles.formGroup}>
-                    <label style={styles.label}>Telephone</label>
-                    <input
-                      style={styles.input}
+                    <label style={styles.label}>Tel (+65)</label>
+                    <SgPhoneInput
                       value={formData.supplierPhone}
-                      onChange={(e) => setFormData({ ...formData, supplierPhone: e.target.value })}
-                      placeholder="+65 6123 4567"
+                      onChange={(val) => setFormData({ ...formData, supplierPhone: val })}
+                      placeholder="8 digits (e.g. 61234567)"
                     />
                   </div>
                   <div style={styles.formGroup}>
@@ -1287,13 +1371,54 @@ const PurchaseOrder = () => {
                     />
                   </div>
                   <div style={styles.formGroup}>
-                    <label style={styles.label}>Your Quote Ref</label>
-                    <input
-                      style={styles.input}
-                      value={formData.yourQuoteRef}
-                      onChange={(e) => setFormData({ ...formData, yourQuoteRef: e.target.value })}
-                      placeholder="e.g. QT-2026-889"
-                    />
+                    <label style={styles.label}>Your Quote Ref (Autofill from Quotation)</label>
+                    <div style={{ display: "flex", gap: "6px", alignItems: "center" }}>
+                      <input
+                        style={{ ...styles.input, flex: 1 }}
+                        value={formData.yourQuoteRef}
+                        onChange={(e) => handleQuoteRefChange(e.target.value)}
+                        onBlur={() => {
+                          if (formData.yourQuoteRef.trim().length >= 3) {
+                            lookupQuotationByNumber(formData.yourQuoteRef, { silent: true });
+                          }
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" && formData.yourQuoteRef.trim()) {
+                            e.preventDefault();
+                            lookupQuotationByNumber(formData.yourQuoteRef, { force: true });
+                          }
+                        }}
+                        placeholder="e.g. PQM-QT-0004"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => lookupQuotationByNumber(formData.yourQuoteRef, { force: true })}
+                        disabled={quoteLookupLoading || !formData.yourQuoteRef.trim()}
+                        style={{
+                          padding: "8px 10px",
+                          borderRadius: "6px",
+                          border: "1px solid rgba(56,189,248,0.4)",
+                          background: "rgba(56,189,248,0.14)",
+                          color: "#7dd3fc",
+                          fontSize: "11px",
+                          fontWeight: 700,
+                          cursor: quoteLookupLoading || !formData.yourQuoteRef.trim() ? "not-allowed" : "pointer",
+                          whiteSpace: "nowrap"
+                        }}
+                      >
+                        {quoteLookupLoading ? "..." : "Autofill"}
+                      </button>
+                    </div>
+                    {quoteLookupStatus && (
+                      <div style={{
+                        marginTop: "4px",
+                        fontSize: "11px",
+                        fontWeight: 600,
+                        color: quoteLookupStatus.type === "ok" ? "#4ade80" : "#f87171"
+                      }}>
+                        {quoteLookupStatus.text}
+                      </div>
+                    )}
                   </div>
                 </div>
 

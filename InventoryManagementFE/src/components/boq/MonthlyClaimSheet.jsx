@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import axios from "axios";
-import { API, fmt, T, Alert, normalizeContractWorks } from "./boqUtils";
+import { API, fmt, T, Alert, normalizeContractWorks, calcClaimRow, sumClaimRows, DEFAULT_INVOICE_PAYMENT } from "./boqUtils";
 import { COMPANY_STAMP_BASE64 } from "../../assets/invoiceLogos";
 import { FaSave, FaPlus, FaTrash, FaFilePdf, FaEye, FaPrint } from "react-icons/fa";
 
@@ -10,8 +10,12 @@ const EMPTY_ROW = () => ({
   unit: "LOT",
   qty: 1,
   rate: 0,
+  prevQty: 0,
   prevPct: 0,
-  toDatePct: 100,
+  thisClaimQty: 0,
+  thisClaimPct: 0,
+  toDateQty: 0,
+  toDatePct: 0,
 });
 
 const parseRows = (raw, fallback = []) => {
@@ -24,32 +28,6 @@ const parseRows = (raw, fallback = []) => {
   }
   return fallback;
 };
-
-const calcRow = (r) => {
-  const qty        = parseFloat(r.qty) || 0;
-  const rate       = parseFloat(r.rate) || 0;
-  const contract   = qty * rate;
-  const prevPct    = parseFloat(r.prevPct) || 0;
-  const toDatePct  = parseFloat(r.toDatePct) || 0;
-  const prevAmt    = contract * (prevPct / 100);
-  const toDateAmt  = contract * (toDatePct / 100);
-  const thisClaim  = toDateAmt - prevAmt;
-  return { contract, prevPct, prevAmt, toDatePct, toDateAmt, thisClaim };
-};
-
-const sumRows = (rows) =>
-  rows.reduce(
-    (acc, r) => {
-      const c = calcRow(r);
-      return {
-        contract:  acc.contract + c.contract,
-        prevAmt:   acc.prevAmt + c.prevAmt,
-        toDateAmt: acc.toDateAmt + c.toDateAmt,
-        thisClaim: acc.thisClaim + c.thisClaim,
-      };
-    },
-    { contract: 0, prevAmt: 0, toDateAmt: 0, thisClaim: 0 }
-  );
 
 const MonthlyClaimSheet = ({ project, claim: initialClaim, onClaimUpdated, onExportPDF, onPrintClaim, onViewClaim, exporting }) => {
   const [claim, setClaim]     = useState(initialClaim);
@@ -74,7 +52,7 @@ const MonthlyClaimSheet = ({ project, claim: initialClaim, onClaimUpdated, onExp
     if (initialClaim) {
       const a = parseRows(initialClaim.contractWorks, [EMPTY_ROW()]);
       const b = parseRows(initialClaim.variationOrders, [EMPTY_ROW()]);
-      const normalizedA = normalizeContractWorks(a);
+      const normalizedA = (initialClaim.claimNo || 1) > 1 ? a : normalizeContractWorks(a);
       const nextA = normalizedA.length ? normalizedA : [EMPTY_ROW()];
       const nextB = b.length ? b : [EMPTY_ROW()];
       setPartA(nextA);
@@ -113,7 +91,64 @@ const MonthlyClaimSheet = ({ project, claim: initialClaim, onClaimUpdated, onExp
   const updateRow = (setter, isPartA, idx, field, val) => {
     setter(prev => {
       const next = [...prev];
-      next[idx] = { ...next[idx], [field]: val };
+      const cur = { ...next[idx], [field]: val };
+      const contractQty = parseFloat(cur.qty) || 0;
+      const curCalc = calcClaimRow(next[idx]);
+      const basePrevQty = field === "prevQty"
+        ? (parseFloat(val) || 0)
+        : field === "prevPct"
+          ? Number((contractQty * ((parseFloat(val) || 0) / 100)).toFixed(4))
+          : curCalc.prevQty;
+      const baseThisQty = curCalc.thisClaimQty;
+
+      if (field === "prevQty") {
+        cur.prevPct = contractQty > 0 ? Number(((basePrevQty / contractQty) * 100).toFixed(2)) : 0;
+        const tdQty = Number((basePrevQty + baseThisQty).toFixed(4));
+        cur.toDateQty = tdQty;
+        cur.toDatePct = contractQty > 0 ? Number(((tdQty / contractQty) * 100).toFixed(2)) : 0;
+      } else if (field === "prevPct") {
+        cur.prevQty = basePrevQty;
+        const tdQty = Number((basePrevQty + baseThisQty).toFixed(4));
+        cur.toDateQty = tdQty;
+        cur.toDatePct = contractQty > 0 ? Number(((tdQty / contractQty) * 100).toFixed(2)) : 0;
+      } else if (field === "thisClaimQty") {
+        const tQty = parseFloat(val) || 0;
+        cur.thisClaimPct = contractQty > 0 ? Number(((tQty / contractQty) * 100).toFixed(2)) : 0;
+        const tdQty = Number((basePrevQty + tQty).toFixed(4));
+        cur.toDateQty = tdQty;
+        cur.toDatePct = contractQty > 0 ? Number(((tdQty / contractQty) * 100).toFixed(2)) : 0;
+      } else if (field === "thisClaimPct") {
+        const tPct = parseFloat(val) || 0;
+        const tQty = Number((contractQty * (tPct / 100)).toFixed(4));
+        cur.thisClaimQty = tQty;
+        const tdQty = Number((basePrevQty + tQty).toFixed(4));
+        cur.toDateQty = tdQty;
+        cur.toDatePct = contractQty > 0 ? Number(((tdQty / contractQty) * 100).toFixed(2)) : 0;
+      } else if (field === "toDateQty") {
+        const tdQty = parseFloat(val) || 0;
+        cur.toDatePct = contractQty > 0 ? Number(((tdQty / contractQty) * 100).toFixed(2)) : 0;
+        const tQty = Number((tdQty - basePrevQty).toFixed(4));
+        cur.thisClaimQty = tQty;
+        cur.thisClaimPct = contractQty > 0 ? Number(((tQty / contractQty) * 100).toFixed(2)) : 0;
+      } else if (field === "toDatePct") {
+        const tdPct = parseFloat(val) || 0;
+        const tdQty = Number((contractQty * (tdPct / 100)).toFixed(4));
+        cur.toDateQty = tdQty;
+        const tQty = Number((tdQty - basePrevQty).toFixed(4));
+        cur.thisClaimQty = tQty;
+        cur.thisClaimPct = contractQty > 0 ? Number(((tQty / contractQty) * 100).toFixed(2)) : 0;
+      } else if (field === "qty") {
+        const pPct = parseFloat(cur.prevPct) || 0;
+        const tPct = parseFloat(curCalc.thisClaimPct) || 0;
+        const pQty = Number((contractQty * (pPct / 100)).toFixed(4));
+        const tQty = Number((contractQty * (tPct / 100)).toFixed(4));
+        cur.prevQty = pQty;
+        cur.thisClaimQty = tQty;
+        cur.toDateQty = Number((pQty + tQty).toFixed(4));
+        cur.toDatePct = contractQty > 0 ? Number(((cur.toDateQty / contractQty) * 100).toFixed(2)) : 0;
+      }
+
+      next[idx] = cur;
       syncWorksToParent(isPartA ? next : partA, isPartA ? partB : next);
       return next;
     });
@@ -157,8 +192,8 @@ const MonthlyClaimSheet = ({ project, claim: initialClaim, onClaimUpdated, onExp
   };
 
   // Totals & Summary
-  const subA = sumRows(partA);
-  const subB = sumRows(partB);
+  const subA = sumClaimRows(partA);
+  const subB = sumClaimRows(partB);
 
   const grossContract  = subA.contract + subB.contract;
   const grossPrev      = subA.prevAmt + subB.prevAmt;
@@ -187,68 +222,93 @@ const MonthlyClaimSheet = ({ project, claim: initialClaim, onClaimUpdated, onExp
   const attnLine = [project.clientAttn, project.clientDesignation].filter(Boolean).join(" — ");
   const quotPo   = [claim.approvedQuotationRef, claim.poLoaNo].filter(Boolean).join(" / ");
 
-  const cellInp = (val, onChange, type = "text", align = "left", w = "100%") => (
+  const cellTd = { ...T.td, padding: "7px 5px" };
+  const cellTh = { ...T.th, padding: "8px 5px" };
+
+  const cellInp = (val, onChange, type = "text", align = "left", minW = 64, extraStyle = {}) => (
     <input
       type={type}
+      className={type === "number" ? "pc-num-input" : undefined}
       value={val ?? ""}
       onChange={e => onChange(e.target.value)}
       style={{
         ...T.input,
-        width: w,
-        padding: "4px 6px",
-        fontSize: 11,
+        width: "100%",
+        minWidth: minW,
+        padding: "5px 6px",
+        fontSize: 12,
         textAlign: align,
+        ...extraStyle,
       }}
     />
   );
 
   const renderSectionTable = (title, rows, setter, isPartA, subLabel, subTotals) => (
-    <div style={{ ...T.card, marginBottom: 16 }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", background: "#1a3a6e", color: "#fff", padding: "6px 12px" }}>
-        <span style={{ fontSize: 12, fontWeight: 700 }}>{title}</span>
-        <button type="button" style={{ ...T.btn("#2563eb"), padding: "4px 10px", fontSize: 11 }} onClick={() => addRow(setter, isPartA)}>
+    <div style={{ ...T.card, marginBottom: 18 }}>
+      <style>{`
+        .pc-num-input::-webkit-inner-spin-button,
+        .pc-num-input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+        .pc-num-input { -moz-appearance: textfield; }
+      `}</style>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", background: "#111827", borderBottom: "1px solid #334155", color: "#f8fafc", padding: "11px 16px" }}>
+        <span style={{ fontSize: 12.5, fontWeight: 700 }}>{title}</span>
+        <button type="button" style={{ ...T.btn("#2563eb"), padding: "5px 12px", fontSize: 11.5 }} onClick={() => addRow(setter, isPartA)}>
           <FaPlus /> Add Row
         </button>
       </div>
       <div style={{ overflowX: "auto" }}>
-        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 11 }}>
+        <table style={{ width: "100%", minWidth: 1320, borderCollapse: "collapse", fontSize: 11 }}>
           <thead>
             <tr>
-              <th rowSpan={2} style={{ ...T.th, width: 70 }}>Item</th>
-              <th rowSpan={2} style={{ ...T.th, minWidth: 180 }}>Description</th>
-              <th rowSpan={2} style={{ ...T.th, width: 65, textAlign: "center" }}>Unit</th>
-              <th rowSpan={2} style={{ ...T.th, width: 70, textAlign: "right" }}>Qty</th>
-              <th rowSpan={2} style={{ ...T.th, width: 85, textAlign: "right" }}>Rate (S$)</th>
-              <th rowSpan={2} style={{ ...T.th, width: 100, textAlign: "right" }}>Contract Amount (S$)</th>
-              <th colSpan={2} style={{ ...T.th, textAlign: "center" }}>Previous Cumulative</th>
-              <th colSpan={2} style={{ ...T.th, textAlign: "center" }}>Cumulative To Date</th>
-              <th rowSpan={2} style={{ ...T.th, width: 100, textAlign: "right" }}>This Claim (S$)</th>
-              <th rowSpan={2} style={{ ...T.th, width: 36, textAlign: "center" }}></th>
+              <th rowSpan={2} style={{ ...cellTh, minWidth: 64 }}>Item</th>
+              <th rowSpan={2} style={{ ...cellTh, minWidth: 200 }}>Description</th>
+              <th rowSpan={2} style={{ ...cellTh, minWidth: 60, textAlign: "center" }}>Unit</th>
+              <th rowSpan={2} style={{ ...cellTh, minWidth: 78, textAlign: "right" }}>Qty</th>
+              <th rowSpan={2} style={{ ...cellTh, minWidth: 82, textAlign: "right" }}>Rate (S$)</th>
+              <th rowSpan={2} style={{ ...cellTh, minWidth: 100, textAlign: "right" }}>Contract Amount (S$)</th>
+              <th colSpan={3} style={{ ...cellTh, textAlign: "center" }}>Previous Cumulative</th>
+              <th colSpan={3} style={{ ...cellTh, textAlign: "center", color: "#34d399" }}>This Claim (Present)</th>
+              <th colSpan={3} style={{ ...cellTh, textAlign: "center", color: "#38bdf8" }}>Cumulative To Date</th>
+              <th rowSpan={2} style={{ ...cellTh, width: 34, textAlign: "center" }}></th>
             </tr>
             <tr>
-              <th style={{ ...T.th, width: 65, textAlign: "right" }}>%</th>
-              <th style={{ ...T.th, width: 90, textAlign: "right" }}>Amount (S$)</th>
-              <th style={{ ...T.th, width: 65, textAlign: "right" }}>%</th>
-              <th style={{ ...T.th, width: 90, textAlign: "right" }}>Amount (S$)</th>
+              <th style={{ ...cellTh, minWidth: 68, textAlign: "right" }}>Qty</th>
+              <th style={{ ...cellTh, minWidth: 62, textAlign: "right" }}>%</th>
+              <th style={{ ...cellTh, minWidth: 88, textAlign: "right" }}>Amount (S$)</th>
+              <th style={{ ...cellTh, minWidth: 68, textAlign: "right", color: "#34d399" }}>Qty</th>
+              <th style={{ ...cellTh, minWidth: 62, textAlign: "right", color: "#34d399" }}>%</th>
+              <th style={{ ...cellTh, minWidth: 92, textAlign: "right", color: "#34d399" }}>Amount (S$)</th>
+              <th style={{ ...cellTh, minWidth: 68, textAlign: "right" }}>Qty</th>
+              <th style={{ ...cellTh, minWidth: 62, textAlign: "right" }}>%</th>
+              <th style={{ ...cellTh, minWidth: 92, textAlign: "right" }}>Amount (S$)</th>
             </tr>
           </thead>
           <tbody>
             {rows.map((r, idx) => {
-              const c = calcRow(r);
+              const c = calcClaimRow(r);
+              const dispPrevQty = r.prevQty !== undefined ? r.prevQty : c.prevQty;
+              const dispThisQty = r.thisClaimQty !== undefined ? r.thisClaimQty : c.thisClaimQty;
+              const dispThisPct = r.thisClaimPct !== undefined ? r.thisClaimPct : c.thisClaimPct;
+              const dispToDateQty = r.toDateQty !== undefined ? r.toDateQty : c.toDateQty;
+              const dispToDatePct = r.toDatePct !== undefined ? r.toDatePct : c.toDatePct;
               return (
                 <tr key={idx} style={{ background: idx % 2 === 0 ? "transparent" : "rgba(255,255,255,0.02)" }}>
-                  <td style={T.td}>{cellInp(r.item, v => updateRow(setter, isPartA, idx, "item", v))}</td>
-                  <td style={T.td}>{cellInp(r.description, v => updateRow(setter, isPartA, idx, "description", v))}</td>
-                  <td style={T.td}>{cellInp(r.unit, v => updateRow(setter, isPartA, idx, "unit", v), "text", "center")}</td>
-                  <td style={T.td}>{cellInp(r.qty, v => updateRow(setter, isPartA, idx, "qty", v), "number", "right")}</td>
-                  <td style={T.td}>{cellInp(r.rate, v => updateRow(setter, isPartA, idx, "rate", v), "number", "right")}</td>
-                  <td style={{ ...T.td, textAlign: "right", fontWeight: 600, color: "#cbd5e1" }}>{fmt(c.contract)}</td>
-                  <td style={T.td}>{cellInp(r.prevPct, v => updateRow(setter, isPartA, idx, "prevPct", v), "number", "right")}</td>
-                  <td style={{ ...T.td, textAlign: "right", color: "#94a3b8" }}>{fmt(c.prevAmt)}</td>
-                  <td style={T.td}>{cellInp(r.toDatePct, v => updateRow(setter, isPartA, idx, "toDatePct", v), "number", "right")}</td>
-                  <td style={{ ...T.td, textAlign: "right", color: "#38bdf8" }}>{fmt(c.toDateAmt)}</td>
-                  <td style={{ ...T.td, textAlign: "right", fontWeight: 700, color: "#10b981" }}>{fmt(c.thisClaim)}</td>
-                  <td style={{ ...T.td, textAlign: "center" }}>
+                  <td style={cellTd}>{cellInp(r.item, v => updateRow(setter, isPartA, idx, "item", v), "text", "left", 56)}</td>
+                  <td style={cellTd}>{cellInp(r.description, v => updateRow(setter, isPartA, idx, "description", v), "text", "left", 190)}</td>
+                  <td style={cellTd}>{cellInp(r.unit, v => updateRow(setter, isPartA, idx, "unit", v), "text", "center", 52)}</td>
+                  <td style={cellTd}>{cellInp(r.qty, v => updateRow(setter, isPartA, idx, "qty", v), "number", "right", 72)}</td>
+                  <td style={cellTd}>{cellInp(r.rate, v => updateRow(setter, isPartA, idx, "rate", v), "number", "right", 76)}</td>
+                  <td style={{ ...cellTd, textAlign: "right", fontWeight: 600, color: "#cbd5e1", whiteSpace: "nowrap" }}>{fmt(c.contract)}</td>
+                  <td style={cellTd}>{cellInp(dispPrevQty, v => updateRow(setter, isPartA, idx, "prevQty", v), "number", "right", 64)}</td>
+                  <td style={cellTd}>{cellInp(r.prevPct !== undefined ? r.prevPct : c.prevPct, v => updateRow(setter, isPartA, idx, "prevPct", v), "number", "right", 58)}</td>
+                  <td style={{ ...cellTd, textAlign: "right", color: "#94a3b8", whiteSpace: "nowrap" }}>{fmt(c.prevAmt)}</td>
+                  <td style={cellTd}>{cellInp(dispThisQty, v => updateRow(setter, isPartA, idx, "thisClaimQty", v), "number", "right", 64, { borderColor: "#059669" })}</td>
+                  <td style={cellTd}>{cellInp(dispThisPct, v => updateRow(setter, isPartA, idx, "thisClaimPct", v), "number", "right", 58, { borderColor: "#059669" })}</td>
+                  <td style={{ ...cellTd, textAlign: "right", fontWeight: 700, color: "#10b981", whiteSpace: "nowrap" }}>{fmt(c.thisClaim)}</td>
+                  <td style={cellTd}>{cellInp(dispToDateQty, v => updateRow(setter, isPartA, idx, "toDateQty", v), "number", "right", 64, { borderColor: "#0284c7" })}</td>
+                  <td style={cellTd}>{cellInp(dispToDatePct, v => updateRow(setter, isPartA, idx, "toDatePct", v), "number", "right", 58, { borderColor: "#0284c7" })}</td>
+                  <td style={{ ...cellTd, textAlign: "right", fontWeight: 700, color: "#38bdf8", whiteSpace: "nowrap" }}>{fmt(c.toDateAmt)}</td>
+                  <td style={{ ...cellTd, textAlign: "center" }}>
                     <button
                       type="button"
                       onClick={() => removeRow(setter, isPartA, idx)}
@@ -263,14 +323,18 @@ const MonthlyClaimSheet = ({ project, claim: initialClaim, onClaimUpdated, onExp
             })}
           </tbody>
           <tfoot>
-            <tr style={{ background: "#002060", color: "#fff", fontWeight: 700 }}>
-              <td colSpan={5} style={{ padding: "8px 10px" }}>{subLabel}</td>
-              <td style={{ padding: "8px 6px", textAlign: "right" }}>{fmt(subTotals.contract)}</td>
+            <tr style={{ background: "#111827", color: "#f8fafc", fontWeight: 700, borderTop: "1px solid #334155" }}>
+              <td colSpan={5} style={{ padding: "10px 12px" }}>{subLabel}</td>
+              <td style={{ padding: "10px 8px", textAlign: "right" }}>{fmt(subTotals.contract)}</td>
               <td></td>
-              <td style={{ padding: "8px 6px", textAlign: "right" }}>{fmt(subTotals.prevAmt)}</td>
               <td></td>
-              <td style={{ padding: "8px 6px", textAlign: "right" }}>{fmt(subTotals.toDateAmt)}</td>
-              <td style={{ padding: "8px 6px", textAlign: "right", color: "#fbbf24" }}>{fmt(subTotals.thisClaim)}</td>
+              <td style={{ padding: "10px 8px", textAlign: "right", color: "#94a3b8" }}>{fmt(subTotals.prevAmt)}</td>
+              <td></td>
+              <td></td>
+              <td style={{ padding: "10px 8px", textAlign: "right", color: "#34d399", fontWeight: 800 }}>{fmt(subTotals.thisClaim)}</td>
+              <td></td>
+              <td></td>
+              <td style={{ padding: "10px 8px", textAlign: "right", color: "#38bdf8" }}>{fmt(subTotals.toDateAmt)}</td>
               <td></td>
             </tr>
           </tfoot>
@@ -319,45 +383,56 @@ const MonthlyClaimSheet = ({ project, claim: initialClaim, onClaimUpdated, onExp
       <Alert msg={err} type="error" />
       <Alert msg={ok}  type="success" />
 
-      {/* Company header */}
-      <div style={{ background: "#002060", color: "#fff", textAlign: "center", padding: "12px 16px", borderRadius: "8px 8px 0 0" }}>
-        <div style={{ fontSize: 15, fontWeight: 800 }}>POWERQ MAX ENGINEERING PTE LTD</div>
-        <div style={{ fontSize: 11, color: "#cbd5e1", marginTop: 2 }}>
-          10 Jalan Besar, #15-02, Sim Lim Tower, Singapore 208787
+      {/* Live Claim KPI Cards */}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: 14, marginBottom: 16 }}>
+        <div style={{ ...T.card, padding: "14px 16px" }}>
+          <div style={{ fontSize: 11, color: "#94a3b8", fontWeight: 600, textTransform: "uppercase" }}>Total Contract + VO</div>
+          <div style={{ fontSize: 20, fontWeight: 800, color: "#f8fafc", marginTop: 4 }}>{fmt(grossContract)}</div>
         </div>
-        <div style={{ fontSize: 10, color: "#b0c8f0", marginTop: 2 }}>
-          Tel: +65 9860 4001 &nbsp;|&nbsp; Email: powerqmaxengineering@gmail.com
+        <div style={{ ...T.card, padding: "14px 16px" }}>
+          <div style={{ fontSize: 11, color: "#94a3b8", fontWeight: 600, textTransform: "uppercase" }}>Previous Cumulative</div>
+          <div style={{ fontSize: 20, fontWeight: 800, color: "#94a3b8", marginTop: 4 }}>{fmt(grossPrev)}</div>
         </div>
-        <div style={{ fontSize: 10, color: "#b0c8f0", marginTop: 1 }}>
-          UEN: 202649167W &nbsp;|&nbsp; BCA Registered Contractor
+        <div style={{ ...T.card, padding: "14px 16px" }}>
+          <div style={{ fontSize: 11, color: "#94a3b8", fontWeight: 600, textTransform: "uppercase" }}>Gross This Claim</div>
+          <div style={{ fontSize: 20, fontWeight: 800, color: "#38bdf8", marginTop: 4 }}>{fmt(grossThisClaim)}</div>
         </div>
-        <div style={{ fontSize: 13, fontWeight: 700, marginTop: 8, letterSpacing: 1 }}>PROGRESS CLAIM</div>
+        <div style={{ ...T.card, padding: "14px 16px", border: "1px solid rgba(16,185,129,0.35)" }}>
+          <div style={{ fontSize: 11, color: "#94a3b8", fontWeight: 600, textTransform: "uppercase" }}>Amount Due (incl. GST)</div>
+          <div style={{ fontSize: 20, fontWeight: 900, color: "#34d399", marginTop: 4 }}>{fmt(amountDue)}</div>
+        </div>
       </div>
 
       {/* Info block */}
-      <div style={{ ...T.card, borderRadius: "0 0 8px 8px", padding: 14, marginBottom: 16 }}>
-        <div style={{ display: "grid", gridTemplateColumns: "1.3fr 1fr", gap: 16, fontSize: 12 }}>
-          <div style={{ display: "grid", gridTemplateColumns: "110px 1fr", rowGap: 6 }}>
-            <span style={{ color: "#94a3b8", fontWeight: 600 }}>Client</span>
-            <span style={{ color: "#fff", fontWeight: 600 }}>{project.clientName || "—"}</span>
-            <span style={{ color: "#94a3b8", fontWeight: 600 }}>Address</span>
-            <span>{addrLine || "—"}</span>
-            <span style={{ color: "#94a3b8", fontWeight: 600 }}>Tel / Email</span>
-            <span>{telEmail || "—"}</span>
-            <span style={{ color: "#94a3b8", fontWeight: 600 }}>Attention</span>
-            <span>{attnLine || "—"}</span>
-            <span style={{ color: "#94a3b8", fontWeight: 600 }}>Project</span>
-            <span style={{ color: "#38bdf8", fontWeight: 600 }}>{project.projectName || "—"}</span>
-          </div>
-          <div style={{ display: "grid", gridTemplateColumns: "120px 1fr", rowGap: 6 }}>
-            <span style={{ color: "#94a3b8", fontWeight: 600 }}>Claim Ref</span>
-            <span style={{ color: "#38bdf8", fontWeight: 700 }}>{claim.claimReference || claim.claimNumber || "—"}</span>
-            <span style={{ color: "#94a3b8", fontWeight: 600 }}>Claim Date</span>
-            <span>{claim.claimDate || "—"}</span>
-            <span style={{ color: "#94a3b8", fontWeight: 600 }}>Period</span>
-            <span>{claim.claimMonth || claim.startMonth || (claim.claimDate ? String(claim.claimDate).slice(0, 7) : "—")}</span>
-            <span style={{ color: "#94a3b8", fontWeight: 600 }}>Quotation / PO</span>
-            <span>{quotPo || "—"}</span>
+      <div style={{ ...T.card, marginBottom: 18 }}>
+        <div style={{ background: "#111827", borderBottom: "1px solid #334155", padding: "11px 16px", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+          <span style={{ fontSize: 12.5, fontWeight: 700, color: "#f8fafc" }}>CLIENT & CLAIM HEADER</span>
+          <span style={{ fontSize: 11, color: "#64748b" }}>POWERQ MAX ENGINEERING PTE LTD</span>
+        </div>
+        <div style={{ padding: 16 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "1.3fr 1fr", gap: 16, fontSize: 12.5 }}>
+            <div style={{ display: "grid", gridTemplateColumns: "110px 1fr", rowGap: 7 }}>
+              <span style={{ color: "#94a3b8", fontWeight: 600 }}>Client</span>
+              <span style={{ color: "#f8fafc", fontWeight: 700 }}>{project.clientName || "—"}</span>
+              <span style={{ color: "#94a3b8", fontWeight: 600 }}>Address</span>
+              <span>{addrLine || "—"}</span>
+              <span style={{ color: "#94a3b8", fontWeight: 600 }}>Tel / Email</span>
+              <span>{telEmail || "—"}</span>
+              <span style={{ color: "#94a3b8", fontWeight: 600 }}>Attention</span>
+              <span>{attnLine || "—"}</span>
+              <span style={{ color: "#94a3b8", fontWeight: 600 }}>Project</span>
+              <span style={{ color: "#38bdf8", fontWeight: 600 }}>{project.projectName || "—"}</span>
+            </div>
+            <div style={{ display: "grid", gridTemplateColumns: "120px 1fr", rowGap: 7 }}>
+              <span style={{ color: "#94a3b8", fontWeight: 600 }}>Claim Ref</span>
+              <span style={{ color: "#38bdf8", fontWeight: 700 }}>{claim.claimReference || claim.claimNumber || "—"}</span>
+              <span style={{ color: "#94a3b8", fontWeight: 600 }}>Claim Date</span>
+              <span>{claim.claimDate || "—"}</span>
+              <span style={{ color: "#94a3b8", fontWeight: 600 }}>Period</span>
+              <span>{claim.claimMonth || claim.startMonth || (claim.claimDate ? String(claim.claimDate).slice(0, 7) : "—")}</span>
+              <span style={{ color: "#94a3b8", fontWeight: 600 }}>Quotation / PO</span>
+              <span>{quotPo || "—"}</span>
+            </div>
           </div>
         </div>
       </div>
@@ -383,8 +458,8 @@ const MonthlyClaimSheet = ({ project, claim: initialClaim, onClaimUpdated, onExp
       )}
 
       {/* CLAIM SUMMARY */}
-      <div style={{ ...T.card, marginBottom: 16 }}>
-        <div style={{ background: "#002060", color: "#fff", padding: "7px 14px", fontSize: 12, fontWeight: 700 }}>
+      <div style={{ ...T.card, marginBottom: 18 }}>
+        <div style={{ background: "#111827", borderBottom: "1px solid #334155", color: "#f8fafc", padding: "11px 16px", fontSize: 12.5, fontWeight: 700 }}>
           CLAIM SUMMARY
         </div>
         <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
@@ -441,9 +516,9 @@ const MonthlyClaimSheet = ({ project, claim: initialClaim, onClaimUpdated, onExp
               </td>
               <td style={{ ...T.td, textAlign: "right" }}>{claim.gstRegistered ? fmt(gstThisClaim) : "—"}</td>
             </tr>
-            <tr style={{ background: "#002060", color: "#fff", fontWeight: 800, fontSize: 13 }}>
-              <td colSpan={4} style={{ padding: "10px 10px" }}>AMOUNT DUE THIS CLAIM (S$)</td>
-              <td style={{ padding: "10px 10px", textAlign: "right", color: "#fbbf24" }}>{fmt(amountDue)}</td>
+            <tr style={{ background: "rgba(16,185,129,0.12)", borderTop: "1px solid rgba(16,185,129,0.35)", color: "#f8fafc", fontWeight: 800, fontSize: 14 }}>
+              <td colSpan={4} style={{ padding: "12px 12px" }}>AMOUNT DUE THIS CLAIM (S$)</td>
+              <td style={{ padding: "12px 12px", textAlign: "right", color: "#34d399" }}>{fmt(amountDue)}</td>
             </tr>
           </tbody>
         </table>
@@ -454,9 +529,9 @@ const MonthlyClaimSheet = ({ project, claim: initialClaim, onClaimUpdated, onExp
         <div style={{ fontSize: 12, fontWeight: 700, color: "#93c5fd", marginBottom: 6 }}>Payment</div>
         <div style={{ fontSize: 11, color: "#cbd5e1", marginBottom: 8 }}>
           Payment Terms: <b>{claim.paymentTermsDays || 30} days</b> &nbsp;|&nbsp;
-          Bank: <b>{claim.bankName || "—"}</b> &nbsp;|&nbsp;
-          Account No.: <b>{claim.accountNo || "—"}</b> &nbsp;|&nbsp;
-          PayNow (UEN): <b>{claim.paynowUen || "202649167W"}</b>
+          Bank: <b>{claim.bankName || DEFAULT_INVOICE_PAYMENT.bankName}</b> &nbsp;|&nbsp;
+          Account No.: <b>{claim.accountNo || DEFAULT_INVOICE_PAYMENT.accountNo}</b> &nbsp;|&nbsp;
+          PayNow (UEN): <b>{claim.paynowUen || DEFAULT_INVOICE_PAYMENT.paynowUen}</b>
         </div>
         <div style={{ fontSize: 11, color: "#94a3b8", fontStyle: "italic", marginBottom: 16 }}>
           This is a payment claim made under the Building and Construction Industry Security of Payment Act 2004.
@@ -477,8 +552,11 @@ const MonthlyClaimSheet = ({ project, claim: initialClaim, onClaimUpdated, onExp
             </div>
             <div style={{ borderBottom: "1px solid #475569", marginBottom: 4 }} />
             <div style={{ fontSize: 10, color: "#64748b", marginBottom: 8 }}>Signature / Company Stamp</div>
-            <div style={{ fontSize: 11, color: "#94a3b8" }}>
-              Name: {claim.signatoryName || "_________________________"} &nbsp;&nbsp; Date: {claim.claimDate || "_____________"}
+            <div style={{ fontSize: 11, color: "#94a3b8", lineHeight: 1.6 }}>
+              <div>
+                Name: {claim.signatoryName || "_________________________"}{claim.signatoryDesignation ? ` (${claim.signatoryDesignation})` : ""}
+              </div>
+              <div>Date: {claim.claimDate || "_____________"}</div>
             </div>
           </div>
           <div style={{ border: "1px solid #334155", borderRadius: 6, padding: 12 }}>
@@ -488,8 +566,31 @@ const MonthlyClaimSheet = ({ project, claim: initialClaim, onClaimUpdated, onExp
             <div style={{ height: 68, marginBottom: 4 }} />
             <div style={{ borderBottom: "1px solid #475569", marginBottom: 4 }} />
             <div style={{ fontSize: 10, color: "#64748b", marginBottom: 8 }}>Signature / Company Stamp</div>
-            <div style={{ fontSize: 11, color: "#94a3b8" }}>
-              Name: ___________________ &nbsp;&nbsp; Company: {project.clientName || "_____________"} &nbsp;&nbsp; Date: _____________
+            <div style={{ fontSize: 11, color: "#94a3b8", display: "grid", gap: 6 }}>
+              <div>Company: <span style={{ color: "#e2e8f0" }}>{project.clientName || "_____________"}</span></div>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                <input
+                  type="text"
+                  placeholder="Confirmed by (Name)"
+                  value={claim.confirmedByName || ""}
+                  onChange={e => {
+                    const next = { ...claim, confirmedByName: e.target.value };
+                    setClaim(next);
+                    onClaimUpdated?.(next);
+                  }}
+                  style={{ ...T.input, padding: "4px 6px", fontSize: 11 }}
+                />
+                <input
+                  type="date"
+                  value={claim.confirmedDate || ""}
+                  onChange={e => {
+                    const next = { ...claim, confirmedDate: e.target.value };
+                    setClaim(next);
+                    onClaimUpdated?.(next);
+                  }}
+                  style={{ ...T.input, padding: "4px 6px", fontSize: 11 }}
+                />
+              </div>
             </div>
           </div>
         </div>

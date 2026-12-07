@@ -4,6 +4,7 @@ import * as XLSX from 'xlsx';
 import { saveAs } from 'file-saver';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import { extractSgDigits } from '../utils/sgPhone';
 import { 
   Search, 
   Eye, 
@@ -107,7 +108,7 @@ const VisitBillPage = () => {
   });
   const [sortBy, setSortBy] = useState('newest');
 
-  const API_BASE_URL = 'http://127.0.0.1:5001/api';
+  const API_BASE_URL = `${process.env.REACT_APP_API_URL || 'http://127.0.0.1:5000'}/api`;
 
   // Create axios instance with credentials
   const api = axios.create({
@@ -123,7 +124,6 @@ const VisitBillPage = () => {
     cash: { icon: <DollarSign size={14} />, color: '#059669', label: 'Cash' },
     card: { icon: <CreditCard size={14} />, color: '#3b82f6', label: 'Card' },
     upi: { icon: <Smartphone size={14} />, color: '#8b5cf6', label: 'UPI' },
-    cheque: { icon: <FileText size={14} />, color: '#f59e0b', label: 'Cheque' },
     mixed: { icon: <Filter size={14} />, color: '#6b7280', label: 'Mixed' }
   };
 
@@ -542,12 +542,12 @@ const VisitBillPage = () => {
     // Show sending status
     setWhatsappStatus(prev => ({ ...prev, [bill.id]: 'sending' }));
 
-    // Clean phone number (remove non-digits)
-    const cleanPhone = bill.customerPhone.replace(/\D/g, '');
+    // Clean phone number (extract 8 SG digits)
+    const cleanPhone = extractSgDigits(bill.customerPhone);
     
     // Check if phone number is valid
-    if (cleanPhone.length < 10) {
-      showMessage("error", "❌ Please enter a valid 10-digit phone number");
+    if (cleanPhone.length < 8) {
+      showMessage("error", "❌ Please enter a valid 8-digit Singapore phone number (+65)");
       setWhatsappStatus(prev => ({ ...prev, [bill.id]: 'error' }));
       setTimeout(() => {
         setWhatsappStatus(prev => ({ ...prev, [bill.id]: null }));
@@ -555,8 +555,8 @@ const VisitBillPage = () => {
       return;
     }
 
-    // Format phone number for WhatsApp (add country code if not present)
-    const whatsappNumber = cleanPhone.length === 10 ? `91${cleanPhone}` : cleanPhone;
+    // Format phone number for WhatsApp with +65
+    const whatsappNumber = `65${cleanPhone}`;
 
     // Create message with company details
     const dueAmount = (bill.total || 0) - (bill.paidAmount || 0);
@@ -1850,7 +1850,6 @@ const VisitBillPage = () => {
           <option value="all">All Methods</option>
           <option value="cash">Cash</option>
           <option value="upi">UPI</option>
-          <option value="cheque">Cheque</option>
           <option value="mixed">Mixed</option>
         </select>
 

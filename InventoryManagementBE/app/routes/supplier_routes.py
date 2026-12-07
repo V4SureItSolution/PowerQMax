@@ -1,6 +1,7 @@
 from flask import Blueprint, request, jsonify, make_response, send_from_directory
+from flask_cors import CORS
 from app import db
-from app.models.supplier import Supplier, Item
+from app.models.supplier import Supplier, Item, ensure_supplier_schema
 from datetime import datetime
 import traceback
 import os
@@ -8,6 +9,7 @@ from werkzeug.utils import secure_filename
 import uuid
 
 supplier_bp = Blueprint('supplier', __name__)
+CORS(supplier_bp, supports_credentials=True)
 
 # File upload configuration - Use absolute path
 # Get the directory where this file is located
@@ -398,12 +400,15 @@ def create_supplier():
             print("Error: Company is required")
             return jsonify({"error": "Company is required"}), 400
         
+        ensure_supplier_schema(db.engine)
         # Create new supplier
         new_supplier = Supplier(
             name=data['name'].strip(),
             company=data['company'].strip(),
             email=data.get('email', '').strip() if data.get('email') else None,
             phone=data.get('phone', '').strip() if data.get('phone') else None,
+            hp=data.get('hp', '').strip() if data.get('hp') else None,
+            website=data.get('website', '').strip() if data.get('website') else None,
             address=data.get('address', '').strip() if data.get('address') else None,
             category=data.get('category', 'General').strip() if data.get('category') else 'General'
         )
@@ -446,6 +451,7 @@ def update_supplier(supplier_id):
         print(f"Update supplier data: {data}")
         
         # Update fields
+        ensure_supplier_schema(db.engine)
         if data.get('name'):
             supplier.name = data['name'].strip()
         if data.get('company'):
@@ -454,6 +460,10 @@ def update_supplier(supplier_id):
             supplier.email = data['email'].strip() if data['email'] else None
         if 'phone' in data:
             supplier.phone = data['phone'].strip() if data['phone'] else None
+        if 'hp' in data:
+            supplier.hp = data['hp'].strip() if data['hp'] else None
+        if 'website' in data:
+            supplier.website = data['website'].strip() if data['website'] else None
         if 'address' in data:
             supplier.address = data['address'].strip() if data['address'] else None
         if 'category' in data:
@@ -490,7 +500,21 @@ def delete_supplier(supplier_id):
         supplier = Supplier.query.get(supplier_id)
         if not supplier:
             return jsonify({"error": "Supplier not found"}), 404
-        
+
+        # Clear / clean up foreign key references before deleting the supplier
+        try:
+            from app.models.purchase_order import PurchaseOrder
+            PurchaseOrder.query.filter_by(supplier_id=supplier_id).update({'supplier_id': None})
+        except Exception as po_ex:
+            print(f"Supplier delete PO detach warning: {po_ex}")
+
+        try:
+            from app.models.payment import SupplierPayment
+            SupplierPayment.query.filter_by(supplier_id=supplier_id).delete()
+        except Exception as pay_ex:
+            print(f"Supplier delete Payment cleanup warning: {pay_ex}")
+
+        Item.query.filter_by(supplier_id=supplier_id).delete()
         db.session.delete(supplier)
         db.session.commit()
         

@@ -27,7 +27,7 @@ const SupplierDuplicatePage = () => {
   const [itemsPerPage] = useState(10);
 
   // Base URL for API
-  const BASE_URL = 'http://127.0.0.1:5001';
+  const BASE_URL = process.env.REACT_APP_API_URL || 'http://127.0.0.1:5000';
 
   // Check authentication status on mount
   useEffect(() => {
@@ -130,6 +130,8 @@ const SupplierDuplicatePage = () => {
           company: supplier.company,
           address: supplier.address,
           phone: supplier.phone,
+          hp: supplier.hp || '',
+          website: supplier.website || '',
           count: 0,
           suppliers: [],
           totalItems: 0
@@ -167,14 +169,16 @@ const SupplierDuplicatePage = () => {
         case 'address':
           return group.address?.toLowerCase().includes(term);
         case 'phone':
-          return group.phone?.toLowerCase().includes(term);
+          return group.phone?.toLowerCase().includes(term) || group.hp?.toLowerCase().includes(term);
         case 'all':
         default:
           return (
             (group.name?.toLowerCase().includes(term)) ||
             (group.company?.toLowerCase().includes(term)) ||
             (group.address?.toLowerCase().includes(term)) ||
-            (group.phone?.toLowerCase().includes(term))
+            (group.phone?.toLowerCase().includes(term)) ||
+            (group.hp?.toLowerCase().includes(term)) ||
+            (group.website?.toLowerCase().includes(term))
           );
       }
     });
@@ -828,7 +832,7 @@ const SupplierDuplicatePage = () => {
             <option value="name">Name</option>
             <option value="company">Company</option>
             <option value="address">Address</option>
-            <option value="phone">Phone</option>
+            <option value="phone">Tel</option>
           </select>
         </div>
         <button
@@ -871,7 +875,9 @@ const SupplierDuplicatePage = () => {
                     <th style={styles.th}>Name</th>
                     <th style={styles.th}>Company</th>
                     <th style={styles.th}>Address</th>
-                    <th style={styles.th}>Phone</th>
+                    <th style={styles.th}>Tel</th>
+                    <th style={styles.th}>H/P</th>
+                    <th style={styles.th}>Website</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -885,6 +891,8 @@ const SupplierDuplicatePage = () => {
                       </td>
                       <td style={styles.td}>{group.address || '—'}</td>
                       <td style={styles.td}>{group.phone || '—'}</td>
+                      <td style={styles.td}>{group.hp || '—'}</td>
+                      <td style={styles.td}>{group.website || '—'}</td>
                     </tr>
                   ))}
                 </tbody>

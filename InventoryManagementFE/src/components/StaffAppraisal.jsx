@@ -1,10 +1,16 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useMemo } from "react";
 import axios from "axios";
+import {
+  Award, Plus, RefreshCw, Search, ArrowLeft, Eye, Pencil, Save, FileText,
+  Printer, Trash2, Send, CheckCircle, User, Star, Target, MessageSquare,
+  Briefcase, Clock, Info, TrendingUp
+} from "lucide-react";
+import { ActionGroup, ActionBtn } from "./ActionMenu";
 import { generateAppraisalPDF } from "./generateStaffAppraisalPDF";
 import { POWERQ_LOGO_BASE64, BCA_LOGO_BASE64 } from "../assets/invoiceLogos";
 import { COMPANY_STAMP_CSS, DOC_PRINT_SCRIPT, renderCompanyStamp, printDocumentHtml } from "../assets/companyStampHelper";
 
-const API = process.env.REACT_APP_API_URL || "http://127.0.0.1:5001";
+const API = process.env.REACT_APP_API_URL || "http://127.0.0.1:5000";
 
 const APPRAISAL_TYPES = ["Annual", "Mid-year", "Probation", "Ad-hoc"];
 
@@ -30,15 +36,16 @@ const today = () => new Date().toISOString().split("T")[0];
 
 /* ─────────────── Style tokens ─────────────── */
 const T = {
-  page:   { padding: 24, backgroundColor: "#0f172a", minHeight: "100vh", color: "#e2e8f0", fontFamily: "Inter,system-ui,sans-serif" },
-  card:   { backgroundColor: "#1e293b", border: "1px solid #334155", borderRadius: 10, overflow: "hidden" },
-  th:     { padding: "7px 10px", backgroundColor: "#111827", color: "#94a3b8", fontSize: 10, fontWeight: 600, textTransform: "uppercase", borderBottom: "1px solid #334155", whiteSpace: "nowrap" },
-  td:     { padding: "5px 8px", borderBottom: "1px solid #1e293b", color: "#e2e8f0", fontSize: 12 },
-  input:  { width: "100%", backgroundColor: "#0f172a", border: "1px solid #334155", borderRadius: 5, padding: "5px 8px", color: "#fff", fontSize: 12, boxSizing: "border-box", outline: "none" },
-  label:  { display: "block", fontSize: 10, color: "#94a3b8", marginBottom: 3, fontWeight: 600, textTransform: "uppercase" },
-  btn:    (bg) => ({ padding: "7px 14px", borderRadius: 7, fontSize: 12, fontWeight: 600, cursor: "pointer", border: "none", backgroundColor: bg, color: "#fff", display: "inline-flex", alignItems: "center", gap: 5 }),
-  badge:  (s) => ({ padding: "2px 10px", borderRadius: 10, fontSize: 11, fontWeight: 600, background: `${STATUS_COLOR[s] || "#94a3b8"}22`, color: STATUS_COLOR[s] || "#94a3b8", border: `1px solid ${STATUS_COLOR[s] || "#94a3b8"}44`, textTransform: "capitalize" }),
-  section:(title) => ({ background: "#1a3a6e", color: "#fff", padding: "5px 14px", fontWeight: 700, fontSize: 12 }),
+  page:   { padding: "24px 28px", backgroundColor: "#0f172a", minHeight: "100vh", color: "#e2e8f0", fontFamily: "'Inter',system-ui,sans-serif", boxSizing: "border-box" },
+  card:   { backgroundColor: "#1e293b", border: "1px solid #334155", borderRadius: 12, overflow: "hidden" },
+  sectionHead: { padding: "12px 16px", backgroundColor: "#111827", borderBottom: "1px solid #334155", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 },
+  th:     { padding: "11px 12px", backgroundColor: "#111827", color: "#94a3b8", fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.45px", borderBottom: "1px solid #334155", whiteSpace: "nowrap", textAlign: "left" },
+  td:     { padding: "10px 12px", borderBottom: "1px solid #334155", color: "#e2e8f0", fontSize: 13 },
+  cellTd: { padding: "7px 9px", borderBottom: "1px solid #334155", color: "#e2e8f0", fontSize: 12.5 },
+  input:  { width: "100%", backgroundColor: "#0f172a", border: "1px solid #334155", borderRadius: 8, padding: "7px 10px", color: "#f8fafc", fontSize: 12.5, boxSizing: "border-box", outline: "none" },
+  label:  { display: "block", fontSize: 10.5, color: "#94a3b8", marginBottom: 4, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.4px" },
+  btn:    (bg, border = "none", color = "#fff") => ({ padding: "8px 14px", borderRadius: 8, fontSize: 12.5, fontWeight: 600, cursor: "pointer", border, backgroundColor: bg, color, display: "inline-flex", alignItems: "center", gap: 6 }),
+  badge:  (s) => ({ display: "inline-flex", alignItems: "center", gap: 5, padding: "3px 10px", borderRadius: 999, fontSize: 11, fontWeight: 700, background: `${STATUS_COLOR[s] || "#94a3b8"}20`, color: STATUS_COLOR[s] || "#94a3b8", border: `1px solid ${STATUS_COLOR[s] || "#94a3b8"}44`, textTransform: "capitalize" }),
 };
 
 const Field = ({ label, children }) => (
@@ -60,6 +67,9 @@ const StaffAppraisal = () => {
   const [saving, setSaving]       = useState(false);
   const [err, setErr]             = useState("");
   const [ok, setOk]               = useState("");
+  const [searchTerm, setSearchTerm]     = useState("");
+  const [typeFilter, setTypeFilter]     = useState("all");
+  const [statusFilter, setStatusFilter] = useState("all");
 
   const user = JSON.parse(localStorage.getItem("user") || "{}");
 
@@ -82,6 +92,35 @@ const StaffAppraisal = () => {
   }, []);
 
   useEffect(() => { load(); }, [load]);
+
+  const filteredList = useMemo(() => {
+    return list.filter((a) => {
+      if (typeFilter !== "all" && (a.appraisalType || "") !== typeFilter) return false;
+      if (statusFilter !== "all" && (a.status || "draft").toLowerCase() !== statusFilter) return false;
+      if (searchTerm.trim()) {
+        const q = searchTerm.trim().toLowerCase();
+        const hit =
+          (a.appraisalRef || "").toLowerCase().includes(q) ||
+          (a.employeeName || "").toLowerCase().includes(q) ||
+          (a.designation || "").toLowerCase().includes(q) ||
+          (a.department || "").toLowerCase().includes(q) ||
+          (a.overallRating || "").toLowerCase().includes(q);
+        if (!hit) return false;
+      }
+      return true;
+    });
+  }, [list, typeFilter, statusFilter, searchTerm]);
+
+  const kpiStats = useMemo(() => {
+    const totalCount = list.length;
+    const scored = list.filter((a) => parseFloat(a.overallScore) > 0);
+    const avgScore = scored.length > 0
+      ? scored.reduce((s, a) => s + (parseFloat(a.overallScore) || 0), 0) / scored.length
+      : 0;
+    const pendingCount = list.filter((a) => (a.status || "draft") !== "approved").length;
+    const approvedCount = list.filter((a) => a.status === "approved").length;
+    return { totalCount, avgScore, pendingCount, approvedCount };
+  }, [list]);
 
   /* ── Open / fetch full record ── */
   const openEdit = async (id, isViewOnly = false) => {
@@ -270,42 +309,94 @@ const StaffAppraisal = () => {
     const overall = parseFloat(editForm.overallScore) || 0;
     const band = getRatingBand(overall);
 
+    const handleEmployeeSelect = (nameVal) => {
+      const matched = employees.find((e) => (e.name || e.full_name || "").toLowerCase() === (nameVal || "").trim().toLowerCase());
+      setEditForm((p) => ({
+        ...p,
+        employeeName: nameVal,
+        employeeCode: matched?.employee_code || matched?.employeeCode || p.employeeCode,
+        designation: matched?.designation || matched?.role || p.designation,
+        department: matched?.department || p.department,
+        dateJoined: matched?.date_joined || matched?.dateJoined || p.dateJoined,
+      }));
+    };
+
     return (
       <div style={T.page}>
         {/* ── Toolbar ── */}
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16, flexWrap: "wrap", gap: 8 }}>
-          <div>
-            <div style={{ fontSize: 18, fontWeight: 700, color: "#fff" }}>Staff Appraisal — {editForm.appraisalRef}</div>
-            <div style={{ fontSize: 12, color: "#94a3b8" }}>
-              {editForm.employeeName} · <span style={T.badge(editForm.status)}>{editForm.status}</span>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16, flexWrap: "wrap", gap: 12 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+            <button style={T.btn("#1e293b", "1px solid #334155", "#cbd5e1")} onClick={() => { setEditForm(null); setViewOnly(false); }}>
+              <ArrowLeft size={15} /> Back to Appraisals
+            </button>
+            <div>
+              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                <span style={{ fontSize: 20, fontWeight: 800, color: "#f8fafc" }}>Staff Appraisal — {editForm.appraisalRef}</span>
+                <span style={T.badge(editForm.status)}>{editForm.status}</span>
+              </div>
+              <div style={{ fontSize: 12, color: "#94a3b8" }}>
+                {editForm.employeeName || "Unassigned Employee"} · {editForm.appraisalType || "Annual"}
+              </div>
             </div>
           </div>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <button style={T.btn("#334155")} onClick={() => { setEditForm(null); setViewOnly(false); }}>← Back</button>
-            {viewOnly && isEditableStatus && <button style={T.btn("#0f766e")} onClick={() => setViewOnly(false)}>✏️ Edit</button>}
-            {canEdit && <button style={T.btn("#2563eb")} onClick={save} disabled={saving}>{saving ? "Saving..." : "💾 Save"}</button>}
-            <button style={T.btn("#dc2626")} onClick={() => generateAppraisalPDF(editForm)}>📄 Export PDF</button>
-            <button style={T.btn("#7c3aed")} onClick={() => handlePrintAppraisal(editForm)}>🖨️ Print</button>
-            <button style={T.btn("#991b1b")} onClick={() => deleteAppraisal(editForm)}>🗑️ Delete</button>
-            {editForm.status === "draft" && <button style={T.btn("#0891b2")} onClick={() => workflow("submit")}>Submit</button>}
-            {editForm.status === "submitted" && <button style={T.btn("#7c3aed")} onClick={() => workflow("approve")}>✓ Approve</button>}
+            {viewOnly && isEditableStatus && <button style={T.btn("#0f766e")} onClick={() => setViewOnly(false)}><Pencil size={14} /> Edit</button>}
+            {canEdit && <button style={T.btn("#2563eb")} onClick={save} disabled={saving}><Save size={14} /> {saving ? "Saving..." : "Save"}</button>}
+            <button style={T.btn("#dc2626")} onClick={() => generateAppraisalPDF(editForm)}><FileText size={14} /> Export PDF</button>
+            <button style={T.btn("#7c3aed")} onClick={() => handlePrintAppraisal(editForm)}><Printer size={14} /> Print</button>
+            <button style={T.btn("rgba(239,68,68,0.12)", "1px solid rgba(239,68,68,0.35)", "#f87171")} onClick={() => deleteAppraisal(editForm)}><Trash2 size={14} /> Delete</button>
+            {editForm.status === "draft" && <button style={T.btn("#0891b2")} onClick={() => workflow("submit")}><Send size={14} /> Submit</button>}
+            {editForm.status === "submitted" && <button style={T.btn("#10b981")} onClick={() => workflow("approve")}><CheckCircle size={14} /> Approve</button>}
           </div>
         </div>
 
-        {err && <div style={{ background: "rgba(239,68,68,0.15)", border: "1px solid rgba(239,68,68,0.3)", color: "#f87171", padding: "8px 14px", borderRadius: 8, marginBottom: 12, fontSize: 12 }}>{err}</div>}
-        {ok  && <div style={{ background: "rgba(16,185,129,0.15)", border: "1px solid rgba(16,185,129,0.3)", color: "#34d399", padding: "8px 14px", borderRadius: 8, marginBottom: 12, fontSize: 12 }}>{ok}</div>}
+        {err && <div style={{ background: "rgba(239,68,68,0.14)", border: "1px solid rgba(239,68,68,0.35)", color: "#fca5a5", padding: "10px 14px", borderRadius: 8, marginBottom: 12, fontSize: 13 }}>{err}</div>}
+        {ok  && <div style={{ background: "rgba(16,185,129,0.14)", border: "1px solid rgba(16,185,129,0.35)", color: "#6ee7b7", padding: "10px 14px", borderRadius: 8, marginBottom: 12, fontSize: 13 }}>{ok}</div>}
 
-        {/* ── Company header ── */}
-        <div style={{ background: "#002060", color: "#fff", textAlign: "center", padding: "8px 16px", borderRadius: "6px 6px 0 0" }}>
-          <div style={{ fontSize: 14, fontWeight: 800 }}>POWERQ MAX ENGINEERING PTE LTD</div>
-          <div style={{ fontSize: 10, color: "#b0c8f0" }}>10 Jalan Besar, #15-02, Sim Lim Tower, Singapore 208787 | UEN: 202649167W</div>
-          <div style={{ fontSize: 13, fontWeight: 700, marginTop: 4 }}>STAFF PERFORMANCE APPRAISAL</div>
+        {/* ── Live Score Summary Strip ── */}
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: 14, marginBottom: 16 }}>
+          <div style={{ ...T.card, padding: "14px 16px" }}>
+            <div style={{ fontSize: 11, color: "#94a3b8", fontWeight: 600, textTransform: "uppercase" }}>Part A — Core Competencies (70%)</div>
+            <div style={{ fontSize: 22, fontWeight: 800, color: "#38bdf8", marginTop: 4 }}>{fmt2(editForm.partAScore)} / 5.00</div>
+          </div>
+          <div style={{ ...T.card, padding: "14px 16px" }}>
+            <div style={{ fontSize: 11, color: "#94a3b8", fontWeight: 600, textTransform: "uppercase" }}>Part B — Goals & KPIs (30%)</div>
+            <div style={{ fontSize: 22, fontWeight: 800, color: "#a78bfa", marginTop: 4 }}>{fmt2(editForm.partBScore)} / 5.00</div>
+          </div>
+          <div style={{ ...T.card, padding: "14px 16px", border: `1px solid ${band.color}55` }}>
+            <div style={{ fontSize: 11, color: "#94a3b8", fontWeight: 600, textTransform: "uppercase" }}>Overall Weighted Score</div>
+            <div style={{ fontSize: 22, fontWeight: 900, color: band.color, marginTop: 4 }}>{fmt2(overall)} / 5.00</div>
+          </div>
+          <div style={{ ...T.card, padding: "14px 16px", background: `${band.color}14`, border: `1px solid ${band.color}55` }}>
+            <div style={{ fontSize: 11, color: "#94a3b8", fontWeight: 600, textTransform: "uppercase" }}>Performance Rating</div>
+            <div style={{ fontSize: 18, fontWeight: 800, color: band.color, marginTop: 6 }}>{band.label}</div>
+          </div>
         </div>
 
-        {/* ── HEADER FIELDS ── */}
-        <div style={{ ...T.card, borderRadius: "0 0 0 0", padding: 16, marginBottom: 0 }}>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 12 }}>
-            <Field label="Employee Name">{inp("employeeName")}</Field>
+        {/* ── EMPLOYEE & APPRAISAL DETAILS ── */}
+        <div style={{ ...T.card, marginBottom: 16 }}>
+          <div style={T.sectionHead}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, fontWeight: 700, color: "#f8fafc" }}>
+              <User size={15} color="#38bdf8" /> Employee & Appraisal Details
+            </div>
+            <span style={{ fontSize: 11, color: "#64748b" }}>POWERQ MAX ENGINEERING PTE LTD</span>
+          </div>
+          <div style={{ padding: 16, display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 12 }}>
+            <Field label="Employee Name">
+              <input
+                list="sa-employee-list"
+                style={T.input}
+                value={editForm.employeeName ?? ""}
+                onChange={(e) => handleEmployeeSelect(e.target.value)}
+                readOnly={!canEdit}
+                placeholder="Type or select employee"
+              />
+              <datalist id="sa-employee-list">
+                {employees.map((emp) => (
+                  <option key={emp.id} value={emp.name || emp.full_name || ""} />
+                ))}
+              </datalist>
+            </Field>
             <Field label="Employee ID">{inp("employeeCode")}</Field>
             <Field label="Designation">{inp("designation")}</Field>
             <Field label="Department">{inp("department")}</Field>
@@ -324,145 +415,141 @@ const StaffAppraisal = () => {
         </div>
 
         {/* ══ PART A — Core Competencies ══ */}
-        <div style={T.section()}>PART A — CORE COMPETENCIES (Weight: 70% of Overall Score)</div>
-        <div style={{ ...T.card, borderRadius: 0, overflowX: "auto" }}>
-          <table style={{ width: "100%", borderCollapse: "collapse" }}>
-            <thead>
-              <tr>
-                {["#", "Competency", "Weight %", "What 'Good' Looks Like", "Self Rating (1–5)", "Supervisor Rating (1–5)", "Weighted Score"].map((h) => (
-                  <th key={h} style={T.th}>{h}</th>
+        <div style={{ ...T.card, marginBottom: 16 }}>
+          <div style={T.sectionHead}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, fontWeight: 700, color: "#f8fafc" }}>
+              <Star size={15} color="#38bdf8" /> PART A — CORE COMPETENCIES (Weight: 70% of Overall Score)
+            </div>
+            <span style={{ fontSize: 12, fontWeight: 700, color: "#10b981" }}>Score: {fmt2(editForm.partAScore)} / 5.00</span>
+          </div>
+          <div style={{ overflowX: "auto" }}>
+            <table style={{ width: "100%", borderCollapse: "collapse" }}>
+              <thead>
+                <tr>
+                  {["#", "Competency", "Weight %", "What 'Good' Looks Like", "Self Rating (1–5)", "Supervisor Rating (1–5)", "Weighted Score"].map((h) => (
+                    <th key={h} style={{ ...T.th, textAlign: h === "Weighted Score" ? "right" : (h === "#" || h === "Weight %") ? "center" : "left" }}>{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {(editForm.partAItems || []).map((item, idx) => (
+                  <tr key={item.id} style={{ background: idx % 2 === 0 ? "transparent" : "rgba(255,255,255,0.015)" }}>
+                    <td style={{ ...T.cellTd, textAlign: "center", color: "#64748b", width: 28 }}>{item.itemNo}</td>
+                    <td style={{ ...T.cellTd, fontWeight: 600, color: "#93c5fd", minWidth: 165 }}>{item.competency}</td>
+                    <td style={{ ...T.cellTd, textAlign: "center", color: "#fbbf24", fontWeight: 700, width: 76 }}>{item.weight}%</td>
+                    <td style={{ ...T.cellTd, color: "#94a3b8", fontSize: 11.5, minWidth: 210 }}>{item.goodLooksLike}</td>
+                    <td style={{ ...T.cellTd, width: 115 }}>
+                      <select style={{ ...T.input, width: 92 }} value={item.selfRating || ""} disabled={!canEdit}
+                        onChange={(e) => setPartA(idx, "selfRating", parseFloat(e.target.value) || 0)}>
+                        <option value="">—</option>
+                        {[1, 2, 3, 4, 5].map((v) => <option key={v} value={v}>{v}</option>)}
+                      </select>
+                    </td>
+                    <td style={{ ...T.cellTd, width: 135 }}>
+                      <select style={{ ...T.input, width: 92 }} value={item.supervisorRating || ""} disabled={!canEdit}
+                        onChange={(e) => setPartA(idx, "supervisorRating", parseFloat(e.target.value) || 0)}>
+                        <option value="">—</option>
+                        {[1, 2, 3, 4, 5].map((v) => <option key={v} value={v}>{v}</option>)}
+                      </select>
+                    </td>
+                    <td style={{ ...T.cellTd, textAlign: "right", fontWeight: 800, color: "#34d399", width: 110 }}>
+                      {fmt2(item.weightedScore)}
+                    </td>
+                  </tr>
                 ))}
-              </tr>
-            </thead>
-            <tbody>
-              {(editForm.partAItems || []).map((item, idx) => (
-                <tr key={item.id} style={{ background: idx % 2 === 0 ? "transparent" : "rgba(255,255,255,0.02)" }}>
-                  <td style={{ ...T.td, textAlign: "center", color: "#64748b", width: 24 }}>{item.itemNo}</td>
-                  <td style={{ ...T.td, fontWeight: 600, color: "#93c5fd", minWidth: 160 }}>{item.competency}</td>
-                  <td style={{ ...T.td, textAlign: "center", color: "#f59e0b", width: 70 }}>{item.weight}%</td>
-                  <td style={{ ...T.td, color: "#64748b", fontSize: 11, minWidth: 200 }}>{item.goodLooksLike}</td>
-                  <td style={{ ...T.td, width: 110 }}>
-                    <select style={{ ...T.input, width: 90 }} value={item.selfRating || ""} disabled={!canEdit}
-                      onChange={(e) => setPartA(idx, "selfRating", parseFloat(e.target.value) || 0)}>
-                      <option value="">—</option>
-                      {[1, 2, 3, 4, 5].map((v) => <option key={v} value={v}>{v}</option>)}
-                    </select>
-                  </td>
-                  <td style={{ ...T.td, width: 130 }}>
-                    <select style={{ ...T.input, width: 90 }} value={item.supervisorRating || ""} disabled={!canEdit}
-                      onChange={(e) => setPartA(idx, "supervisorRating", parseFloat(e.target.value) || 0)}>
-                      <option value="">—</option>
-                      {[1, 2, 3, 4, 5].map((v) => <option key={v} value={v}>{v}</option>)}
-                    </select>
-                  </td>
-                  <td style={{ ...T.td, textAlign: "right", fontWeight: 700, color: "#10b981", width: 100 }}>
-                    {fmt2(item.weightedScore)}
+              </tbody>
+              <tfoot>
+                <tr style={{ background: "#111827" }}>
+                  <td colSpan={6} style={{ padding: "10px 12px", fontWeight: 700, color: "#f8fafc", fontSize: 12.5, textAlign: "right" }}>Part A Score (out of 5)</td>
+                  <td style={{ padding: "10px 12px", textAlign: "right", fontWeight: 800, color: "#10b981", fontSize: 14 }}>
+                    {fmt2(editForm.partAScore)}
                   </td>
                 </tr>
-              ))}
-            </tbody>
-            <tfoot>
-              <tr style={{ background: "#1e293b" }}>
-                <td colSpan={6} style={{ padding: "7px 10px", fontWeight: 700, color: "#fff", fontSize: 12 }}>Part A Score (out of 5)</td>
-                <td style={{ padding: "7px 8px", textAlign: "right", fontWeight: 800, color: "#10b981", fontSize: 14 }}>
-                  {fmt2(editForm.partAScore)}
-                </td>
-              </tr>
-            </tfoot>
-          </table>
+              </tfoot>
+            </table>
+          </div>
         </div>
 
         {/* ══ PART B — Goals / KPIs ══ */}
-        <div style={{ ...T.section(), marginTop: 12 }}>PART B — GOALS / KPIs (Weight: 30% of Overall Score)</div>
-        <div style={{ ...T.card, borderRadius: 0, overflowX: "auto" }}>
-          <table style={{ width: "100%", borderCollapse: "collapse" }}>
-            <thead>
-              <tr>
-                {["#", "Goal / KPI", "Result Achieved", "Weight %", "Target", "Rating (1–5)", "Weighted Score"].map((h) => (
-                  <th key={h} style={T.th}>{h}</th>
+        <div style={{ ...T.card, marginBottom: 16 }}>
+          <div style={T.sectionHead}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, fontWeight: 700, color: "#f8fafc" }}>
+              <Target size={15} color="#a78bfa" /> PART B — GOALS / KPIs (Weight: 30% of Overall Score)
+            </div>
+            <span style={{ fontSize: 12, fontWeight: 700, color: "#a78bfa" }}>Score: {fmt2(editForm.partBScore)} / 5.00</span>
+          </div>
+          <div style={{ overflowX: "auto" }}>
+            <table style={{ width: "100%", borderCollapse: "collapse" }}>
+              <thead>
+                <tr>
+                  {["#", "Goal / KPI", "Result Achieved", "Weight %", "Target", "Rating (1–5)", "Weighted Score"].map((h) => (
+                    <th key={h} style={{ ...T.th, textAlign: h === "Weighted Score" ? "right" : h === "#" ? "center" : "left" }}>{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {(editForm.partBItems || []).map((item, idx) => (
+                  <tr key={item.id} style={{ background: idx % 2 === 0 ? "transparent" : "rgba(255,255,255,0.015)" }}>
+                    <td style={{ ...T.cellTd, textAlign: "center", color: "#64748b", width: 28 }}>{item.itemNo}</td>
+                    <td style={T.cellTd}>
+                      <input style={{ ...T.input, minWidth: 165 }} value={item.goal || ""} readOnly={!canEdit}
+                        onChange={(e) => setPartB(idx, "goal", e.target.value)} placeholder="Goal / KPI" />
+                    </td>
+                    <td style={T.cellTd}>
+                      <input style={{ ...T.input, minWidth: 155 }} value={item.resultAchieved || ""} readOnly={!canEdit}
+                        onChange={(e) => setPartB(idx, "resultAchieved", e.target.value)} placeholder="Outcome" />
+                    </td>
+                    <td style={{ ...T.cellTd, width: 88 }}>
+                      <input type="number" min={0} max={100} style={{ ...T.input, width: 76 }} value={item.weight || ""} readOnly={!canEdit}
+                        onChange={(e) => setPartB(idx, "weight", e.target.value)} />
+                    </td>
+                    <td style={{ ...T.cellTd, width: 125 }}>
+                      <input style={{ ...T.input, width: 115 }} value={item.target || ""} readOnly={!canEdit}
+                        onChange={(e) => setPartB(idx, "target", e.target.value)} placeholder="Target" />
+                    </td>
+                    <td style={{ ...T.cellTd, width: 110 }}>
+                      <select style={{ ...T.input, width: 92 }} value={item.rating || ""} disabled={!canEdit}
+                        onChange={(e) => setPartB(idx, "rating", parseFloat(e.target.value) || 0)}>
+                        <option value="">—</option>
+                        {[1, 2, 3, 4, 5].map((v) => <option key={v} value={v}>{v}</option>)}
+                      </select>
+                    </td>
+                    <td style={{ ...T.cellTd, textAlign: "right", fontWeight: 800, color: "#34d399", width: 110 }}>
+                      {fmt2(item.weightedScore)}
+                    </td>
+                  </tr>
                 ))}
-              </tr>
-            </thead>
-            <tbody>
-              {(editForm.partBItems || []).map((item, idx) => (
-                <tr key={item.id} style={{ background: idx % 2 === 0 ? "transparent" : "rgba(255,255,255,0.02)" }}>
-                  <td style={{ ...T.td, textAlign: "center", color: "#64748b", width: 24 }}>{item.itemNo}</td>
-                  <td style={T.td}>
-                    <input style={{ ...T.input, minWidth: 160 }} value={item.goal || ""} readOnly={!canEdit}
-                      onChange={(e) => setPartB(idx, "goal", e.target.value)} />
-                  </td>
-                  <td style={T.td}>
-                    <input style={{ ...T.input, minWidth: 150 }} value={item.resultAchieved || ""} readOnly={!canEdit}
-                      onChange={(e) => setPartB(idx, "resultAchieved", e.target.value)} />
-                  </td>
-                  <td style={{ ...T.td, width: 80 }}>
-                    <input type="number" min={0} max={100} style={{ ...T.input, width: 70 }} value={item.weight || ""} readOnly={!canEdit}
-                      onChange={(e) => setPartB(idx, "weight", e.target.value)} />
-                  </td>
-                  <td style={{ ...T.td, width: 120 }}>
-                    <input style={{ ...T.input, width: 110 }} value={item.target || ""} readOnly={!canEdit}
-                      onChange={(e) => setPartB(idx, "target", e.target.value)} />
-                  </td>
-                  <td style={{ ...T.td, width: 110 }}>
-                    <select style={{ ...T.input, width: 90 }} value={item.rating || ""} disabled={!canEdit}
-                      onChange={(e) => setPartB(idx, "rating", parseFloat(e.target.value) || 0)}>
-                      <option value="">—</option>
-                      {[1, 2, 3, 4, 5].map((v) => <option key={v} value={v}>{v}</option>)}
-                    </select>
-                  </td>
-                  <td style={{ ...T.td, textAlign: "right", fontWeight: 700, color: "#10b981", width: 100 }}>
-                    {fmt2(item.weightedScore)}
+              </tbody>
+              <tfoot>
+                <tr style={{ background: "#111827" }}>
+                  <td colSpan={6} style={{ padding: "10px 12px", fontWeight: 700, color: "#f8fafc", fontSize: 12.5, textAlign: "right" }}>Part B Score (out of 5)</td>
+                  <td style={{ padding: "10px 12px", textAlign: "right", fontWeight: 800, color: "#a78bfa", fontSize: 14 }}>
+                    {fmt2(editForm.partBScore)}
                   </td>
                 </tr>
-              ))}
-            </tbody>
-            <tfoot>
-              <tr style={{ background: "#1e293b" }}>
-                <td colSpan={6} style={{ padding: "7px 10px", fontWeight: 700, color: "#fff", fontSize: 12 }}>Part B Score (out of 5)</td>
-                <td style={{ padding: "7px 8px", textAlign: "right", fontWeight: 800, color: "#10b981", fontSize: 14 }}>
-                  {fmt2(editForm.partBScore)}
-                </td>
-              </tr>
-            </tfoot>
-          </table>
+              </tfoot>
+            </table>
+          </div>
         </div>
 
-        {/* ── Overall score ── */}
-        <div style={{ ...T.card, borderRadius: 0, padding: 16, marginTop: 0 }}>
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 12 }}>
-            <div style={{ display: "flex", gap: 24, flexWrap: "wrap" }}>
-              <div>
-                <div style={{ fontSize: 10, color: "#94a3b8", fontWeight: 600, textTransform: "uppercase" }}>Part A (70%)</div>
-                <div style={{ fontSize: 20, fontWeight: 800, color: "#38bdf8" }}>{fmt2(editForm.partAScore)}</div>
-              </div>
-              <div style={{ color: "#334155", fontSize: 24, alignSelf: "center" }}>+</div>
-              <div>
-                <div style={{ fontSize: 10, color: "#94a3b8", fontWeight: 600, textTransform: "uppercase" }}>Part B (30%)</div>
-                <div style={{ fontSize: 20, fontWeight: 800, color: "#a78bfa" }}>{fmt2(editForm.partBScore)}</div>
-              </div>
-              <div style={{ color: "#334155", fontSize: 24, alignSelf: "center" }}>=</div>
-              <div>
-                <div style={{ fontSize: 10, color: "#94a3b8", fontWeight: 600, textTransform: "uppercase" }}>Overall Score</div>
-                <div style={{ fontSize: 24, fontWeight: 900, color: band.color }}>{fmt2(overall)} / 5.00</div>
-              </div>
-            </div>
-            <div style={{ background: `${band.color}22`, border: `2px solid ${band.color}`, borderRadius: 8, padding: "10px 20px", textAlign: "center" }}>
-              <div style={{ fontSize: 10, color: "#94a3b8", fontWeight: 600 }}>OVERALL RATING</div>
-              <div style={{ fontSize: 16, fontWeight: 800, color: band.color }}>{band.label}</div>
-            </div>
-          </div>
-          <div style={{ marginTop: 12, fontSize: 11, color: "#64748b" }}>
-            Rating bands: &nbsp;
+        {/* ── Rating Bands Reference ── */}
+        <div style={{ ...T.card, padding: "12px 16px", marginBottom: 16, display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}>
+          <span style={{ fontSize: 12, fontWeight: 700, color: "#94a3b8" }}>Rating Scale Reference:</span>
+          <div style={{ display: "flex", gap: 14, flexWrap: "wrap", fontSize: 12 }}>
             {[{ min: 4.5, l: "Outstanding" }, { min: 3.5, l: "Exceeds" }, { min: 2.5, l: "Meets" }, { min: 1.5, l: "Needs Improvement" }, { min: 0, l: "Unsatisfactory" }].map((b, i) => (
-              <span key={i} style={{ marginRight: 12 }}><b style={{ color: getRatingBand(b.min).color }}>{b.min}+</b> = {b.l}</span>
+              <span key={i} style={{ color: "#cbd5e1" }}><b style={{ color: getRatingBand(b.min).color }}>{b.min}+</b> {b.l}</span>
             ))}
           </div>
         </div>
 
         {/* ══ PART C ══ */}
-        <div style={{ ...T.section(), marginTop: 12 }}>PART C — QUALITATIVE ASSESSMENT</div>
-        <div style={{ ...T.card, borderRadius: 0, padding: 16 }}>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
+        <div style={{ ...T.card, marginBottom: 16 }}>
+          <div style={T.sectionHead}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, fontWeight: 700, color: "#f8fafc" }}>
+              <MessageSquare size={15} color="#fbbf24" /> PART C — QUALITATIVE ASSESSMENT
+            </div>
+          </div>
+          <div style={{ padding: 16, display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
             <Field label="Key Strengths">{ta("keyStrengths", 3)}</Field>
             <Field label="Areas for Improvement">{ta("areasImprovement", 3)}</Field>
             <Field label="Training / Development Needed">{ta("trainingNeeded", 3)}</Field>
@@ -474,9 +561,13 @@ const StaffAppraisal = () => {
         </div>
 
         {/* ══ PART D ══ */}
-        <div style={{ ...T.section(), marginTop: 12 }}>PART D — MANAGEMENT RECOMMENDATION</div>
-        <div style={{ ...T.card, borderRadius: 0, padding: 16 }}>
-          <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr 1fr", gap: 14 }}>
+        <div style={{ ...T.card, marginBottom: 16 }}>
+          <div style={T.sectionHead}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, fontWeight: 700, color: "#f8fafc" }}>
+              <Briefcase size={15} color="#34d399" /> PART D — MANAGEMENT RECOMMENDATION
+            </div>
+          </div>
+          <div style={{ padding: 16, display: "grid", gridTemplateColumns: "2fr 1fr 1fr", gap: 14 }}>
             <Field label="Recommendation">{ta("recommendation", 3)}</Field>
             <Field label="Increment / Bonus (amount or %)">{inp("incrementBonus")}</Field>
             <Field label="Effective Date">{inp("effectiveDate", "date")}</Field>
@@ -484,13 +575,13 @@ const StaffAppraisal = () => {
         </div>
 
         {/* ── Signatures ── */}
-        <div style={{ ...T.card, padding: 16, marginTop: 12, borderRadius: 8 }}>
-          <div style={{ display: "flex", gap: 16 }}>
+        <div style={{ ...T.card, padding: 16 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 14 }}>
             {["Employee", "Appraiser / Supervisor", "Management"].map((title) => (
-              <div key={title} style={{ flex: 1, border: "1px solid #334155", borderRadius: 6, padding: "10px 12px" }}>
-                <div style={{ fontWeight: 700, color: "#93c5fd", fontSize: 11, marginBottom: 20 }}>{title}</div>
-                <div style={{ borderBottom: "1px solid #475569", marginBottom: 4 }}>&nbsp;</div>
-                <div style={{ fontSize: 10, color: "#64748b" }}>Signature</div>
+              <div key={title} style={{ border: "1px solid #334155", background: "#0f172a", borderRadius: 8, padding: "12px 14px" }}>
+                <div style={{ fontWeight: 700, color: "#93c5fd", fontSize: 11.5, marginBottom: 20 }}>{title}</div>
+                <div style={{ borderBottom: "1px solid #475569", marginBottom: 6 }}>&nbsp;</div>
+                <div style={{ fontSize: 10.5, color: "#64748b" }}>Signature</div>
                 <div style={{ fontSize: 11, color: "#94a3b8", marginTop: 6 }}>Name: _____________ &nbsp; Date: _____________</div>
               </div>
             ))}
@@ -503,55 +594,157 @@ const StaffAppraisal = () => {
   /* ══════════════ LIST VIEW ══════════════ */
   return (
     <div style={T.page}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
-        <div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: "#fff" }}>Staff Appraisals</div>
-          <div style={{ fontSize: 12, color: "#94a3b8" }}>Performance Appraisal Register</div>
+      {/* Header */}
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 18, flexWrap: "wrap", gap: 14 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+          <div style={{ width: 44, height: 44, borderRadius: 12, background: "linear-gradient(135deg, #2563eb, #7c3aed)", display: "flex", alignItems: "center", justifyContent: "center", color: "#fff", boxShadow: "0 6px 18px rgba(37,99,235,0.3)" }}>
+            <Award size={22} />
+          </div>
+          <div>
+            <h1 style={{ margin: 0, fontSize: 24, fontWeight: 800, color: "#f8fafc" }}>Staff Appraisals</h1>
+            <p style={{ margin: "3px 0 0", fontSize: 13, color: "#94a3b8" }}>Performance review, competency scoring & management evaluation</p>
+          </div>
         </div>
-        <button style={T.btn("#2563eb")} onClick={createNew} disabled={saving}>+ New Appraisal</button>
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+          <button style={T.btn("#1e293b", "1px solid #334155", "#cbd5e1")} onClick={load}>
+            <RefreshCw size={14} /> Refresh
+          </button>
+          <button style={T.btn("#2563eb")} onClick={createNew} disabled={saving}>
+            <Plus size={15} /> {saving ? "Creating..." : "New Appraisal"}
+          </button>
+        </div>
       </div>
 
-      {err && <div style={{ background: "rgba(239,68,68,0.15)", border: "1px solid rgba(239,68,68,0.3)", color: "#f87171", padding: "8px 14px", borderRadius: 8, marginBottom: 12, fontSize: 12 }}>{err}</div>}
-      {ok  && <div style={{ background: "rgba(16,185,129,0.15)", border: "1px solid rgba(16,185,129,0.3)", color: "#34d399", padding: "8px 14px", borderRadius: 8, marginBottom: 12, fontSize: 12 }}>{ok}</div>}
+      {/* Workflow banner */}
+      <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 14px", borderRadius: 10, background: "rgba(56,189,248,0.08)", border: "1px solid rgba(56,189,248,0.28)", color: "#bae6fd", fontSize: 12.5, marginBottom: 18 }}>
+        <Info size={16} color="#38bdf8" style={{ flexShrink: 0 }} />
+        <span><strong>Evaluation Workflow:</strong> Draft → Submitted → Approved. Scores are weighted automatically across Part A Core Competencies (70%) and Part B Goals / KPIs (30%).</span>
+      </div>
 
+      {err && <div style={{ background: "rgba(239,68,68,0.14)", border: "1px solid rgba(239,68,68,0.35)", color: "#fca5a5", padding: "10px 14px", borderRadius: 8, marginBottom: 14, fontSize: 13 }}>{err}</div>}
+      {ok  && <div style={{ background: "rgba(16,185,129,0.14)", border: "1px solid rgba(16,185,129,0.35)", color: "#6ee7b7", padding: "10px 14px", borderRadius: 8, marginBottom: 14, fontSize: 13 }}>{ok}</div>}
+
+      {/* KPI Cards */}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: 14, marginBottom: 18 }}>
+        <div style={{ ...T.card, padding: "16px 18px", display: "flex", alignItems: "center", gap: 14 }}>
+          <div style={{ width: 46, height: 46, borderRadius: 12, background: "rgba(59,130,246,0.14)", color: "#60a5fa", display: "flex", alignItems: "center", justifyContent: "center" }}><Award size={21} /></div>
+          <div>
+            <div style={{ fontSize: 11, color: "#94a3b8", fontWeight: 600, textTransform: "uppercase" }}>Total Appraisals</div>
+            <div style={{ fontSize: 22, fontWeight: 800, color: "#f8fafc", marginTop: 2 }}>{kpiStats.totalCount}</div>
+            <div style={{ fontSize: 11, color: "#64748b" }}>{filteredList.length} shown</div>
+          </div>
+        </div>
+        <div style={{ ...T.card, padding: "16px 18px", display: "flex", alignItems: "center", gap: 14 }}>
+          <div style={{ width: 46, height: 46, borderRadius: 12, background: "rgba(167,139,250,0.14)", color: "#a78bfa", display: "flex", alignItems: "center", justifyContent: "center" }}><TrendingUp size={21} /></div>
+          <div>
+            <div style={{ fontSize: 11, color: "#94a3b8", fontWeight: 600, textTransform: "uppercase" }}>Average Score</div>
+            <div style={{ fontSize: 22, fontWeight: 800, color: "#a78bfa", marginTop: 2 }}>{fmt2(kpiStats.avgScore)} / 5</div>
+            <div style={{ fontSize: 11, color: "#64748b" }}>Across scored reviews</div>
+          </div>
+        </div>
+        <div style={{ ...T.card, padding: "16px 18px", display: "flex", alignItems: "center", gap: 14 }}>
+          <div style={{ width: 46, height: 46, borderRadius: 12, background: "rgba(245,158,11,0.14)", color: "#fbbf24", display: "flex", alignItems: "center", justifyContent: "center" }}><Clock size={21} /></div>
+          <div>
+            <div style={{ fontSize: 11, color: "#94a3b8", fontWeight: 600, textTransform: "uppercase" }}>In Progress</div>
+            <div style={{ fontSize: 22, fontWeight: 800, color: "#fbbf24", marginTop: 2 }}>{kpiStats.pendingCount}</div>
+            <div style={{ fontSize: 11, color: "#64748b" }}>Draft or submitted</div>
+          </div>
+        </div>
+        <div style={{ ...T.card, padding: "16px 18px", display: "flex", alignItems: "center", gap: 14 }}>
+          <div style={{ width: 46, height: 46, borderRadius: 12, background: "rgba(16,185,129,0.14)", color: "#34d399", display: "flex", alignItems: "center", justifyContent: "center" }}><CheckCircle size={21} /></div>
+          <div>
+            <div style={{ fontSize: 11, color: "#94a3b8", fontWeight: 600, textTransform: "uppercase" }}>Approved Reviews</div>
+            <div style={{ fontSize: 22, fontWeight: 800, color: "#34d399", marginTop: 2 }}>{kpiStats.approvedCount}</div>
+            <div style={{ fontSize: 11, color: "#64748b" }}>Finalized by management</div>
+          </div>
+        </div>
+      </div>
+
+      {/* Filter Bar */}
+      <div style={{ ...T.card, padding: "14px 16px", marginBottom: 16, display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+        <div style={{ position: "relative", flex: "1 1 260px", minWidth: 220 }}>
+          <Search size={15} color="#64748b" style={{ position: "absolute", left: 12, top: "50%", transform: "translateY(-50%)" }} />
+          <input
+            style={{ ...T.input, paddingLeft: 36 }}
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            placeholder="Search by Ref, Employee, Designation, Department..."
+          />
+        </div>
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <span style={{ fontSize: 12, color: "#94a3b8", fontWeight: 600 }}>Type:</span>
+          <select style={{ ...T.input, width: 140 }} value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)}>
+            <option value="all">All Types</option>
+            {APPRAISAL_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
+          </select>
+        </div>
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <span style={{ fontSize: 12, color: "#94a3b8", fontWeight: 600 }}>Status:</span>
+          <select style={{ ...T.input, width: 140 }} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+            <option value="all">All Statuses</option>
+            <option value="draft">Draft</option>
+            <option value="submitted">Submitted</option>
+            <option value="approved">Approved</option>
+          </select>
+        </div>
+      </div>
+
+      {/* Table */}
       <div style={T.card}>
         {loading ? (
-          <div style={{ padding: 40, textAlign: "center", color: "#94a3b8" }}>Loading...</div>
-        ) : list.length === 0 ? (
-          <div style={{ padding: 40, textAlign: "center", color: "#94a3b8" }}>No appraisals yet.</div>
+          <div style={{ padding: 48, textAlign: "center", color: "#94a3b8" }}>Loading appraisals...</div>
+        ) : filteredList.length === 0 ? (
+          <div style={{ padding: 48, textAlign: "center", color: "#94a3b8" }}>No appraisals match your filter.</div>
         ) : (
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
-            <thead>
-              <tr>
-                {["Ref", "Employee", "Designation", "Type", "Period", "Overall Score", "Rating", "Status", "Actions"].map((h) => (
-                  <th key={h} style={T.th}>{h}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {list.map((a) => {
-                const band = getRatingBand(parseFloat(a.overallScore) || 0);
-                return (
-                  <tr key={a.id}>
-                    <td style={{ ...T.td, color: "#38bdf8", fontWeight: 600 }}>{a.appraisalRef}</td>
-                    <td style={T.td}>{a.employeeName}</td>
-                    <td style={{ ...T.td, color: "#94a3b8" }}>{a.designation}</td>
-                    <td style={{ ...T.td, color: "#a78bfa" }}>{a.appraisalType}</td>
-                    <td style={{ ...T.td, color: "#94a3b8" }}>{a.periodFrom} → {a.periodTo}</td>
-                    <td style={{ ...T.td, fontWeight: 800, color: band.color, textAlign: "center" }}>{fmt2(a.overallScore)}</td>
-                    <td style={{ ...T.td, color: band.color, fontWeight: 600 }}>{a.overallRating || "—"}</td>
-                    <td style={T.td}><span style={T.badge(a.status)}>{a.status}</span></td>
-                    <td style={{ ...T.td, display: "flex", gap: 6, flexWrap: "wrap" }}>
-                      <button style={T.btn("#334155")} onClick={() => openEdit(a.id, true)}>👁️ View</button>
-                      <button style={T.btn("#0f766e")} onClick={() => openEdit(a.id, false)}>✏️ Edit</button>
-                      <button style={T.btn("#7c3aed")} onClick={() => handlePrintFromList(a.id)}>🖨️ Print</button>
-                      <button style={T.btn("#dc2626")} onClick={() => deleteAppraisal(a)}>🗑️ Delete</button>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+          <div style={{ overflowX: "auto" }}>
+            <table style={{ width: "100%", borderCollapse: "collapse" }}>
+              <thead>
+                <tr>
+                  <th style={T.th}>Ref</th>
+                  <th style={T.th}>Employee</th>
+                  <th style={T.th}>Type</th>
+                  <th style={T.th}>Period</th>
+                  <th style={{ ...T.th, textAlign: "center" }}>Score</th>
+                  <th style={T.th}>Rating</th>
+                  <th style={T.th}>Status</th>
+                  <th style={{ ...T.th, textAlign: "center" }}>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredList.map((a) => {
+                  const band = getRatingBand(parseFloat(a.overallScore) || 0);
+                  return (
+                    <tr key={a.id}>
+                      <td style={{ ...T.td, color: "#38bdf8", fontWeight: 700, whiteSpace: "nowrap" }}>{a.appraisalRef}</td>
+                      <td style={T.td}>
+                        <div style={{ fontWeight: 600, color: "#f8fafc" }}>{a.employeeName || "—"}</div>
+                        {(a.designation || a.department) && (
+                          <div style={{ fontSize: 11, color: "#94a3b8" }}>{[a.designation, a.department].filter(Boolean).join(" · ")}</div>
+                        )}
+                      </td>
+                      <td style={T.td}>
+                        <span style={{ padding: "2px 9px", borderRadius: 999, fontSize: 11, fontWeight: 600, background: "rgba(167,139,250,0.14)", color: "#c4b5fd", border: "1px solid rgba(167,139,250,0.3)" }}>
+                          {a.appraisalType || "Annual"}
+                        </span>
+                      </td>
+                      <td style={{ ...T.td, color: "#94a3b8", whiteSpace: "nowrap" }}>{a.periodFrom || "—"} → {a.periodTo || "—"}</td>
+                      <td style={{ ...T.td, fontWeight: 800, color: band.color, textAlign: "center" }}>{fmt2(a.overallScore)}</td>
+                      <td style={{ ...T.td, color: band.color, fontWeight: 600 }}>{a.overallRating || "—"}</td>
+                      <td style={T.td}><span style={T.badge(a.status)}>{a.status}</span></td>
+                      <td style={{ ...T.td, textAlign: "center" }}>
+                        <ActionGroup align="center">
+                          <ActionBtn variant="view" onClick={() => openEdit(a.id, true)} title="View Appraisal"><Eye size={15} /></ActionBtn>
+                          <ActionBtn variant="edit" onClick={() => openEdit(a.id, false)} title="Edit Appraisal"><Pencil size={15} /></ActionBtn>
+                          <ActionBtn variant="print" onClick={() => handlePrintFromList(a.id)} title="Print Appraisal"><Printer size={15} /></ActionBtn>
+                          <ActionBtn variant="delete" onClick={() => deleteAppraisal(a)} title="Delete Appraisal"><Trash2 size={15} /></ActionBtn>
+                        </ActionGroup>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         )}
       </div>
     </div>

@@ -1,2 +1,5 @@
+import React from "react";
 import BOQModule from "./boq/BOQModule";
-export default BOQModule;
+
+const ProgressClaim = (props) => <BOQModule {...props} />;
+export default ProgressClaim;

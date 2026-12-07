@@ -6,13 +6,14 @@ import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { POWERQ_LOGO_BASE64, BCA_LOGO_BASE64 } from "../assets/invoiceLogos";
 import { COMPANY_STAMP_CSS, renderCompanyStampHeading, renderCompanyStamp, renderDocumentFooterHtml, DOC_PRINT_SCRIPT, printDocumentHtml } from "../assets/companyStampHelper";
-import { Eye, Pencil, Printer, Trash2 } from "lucide-react";
+import { Eye, Pencil, Printer, Trash2, FileText, FileSpreadsheet, Plus, CheckCircle, Clock, Wallet, Info } from "lucide-react";
 import { ActionGroup, ActionBtn } from "./ActionMenu";
+import { SgPhoneInput, isValidSgPhone } from "../utils/sgPhone";
 
 const QuotationPage = () => {
   // Create axios instance with credentials
   const api = axios.create({
-    baseURL: 'http://127.0.0.1:5001/api',
+    baseURL: `${process.env.REACT_APP_API_URL || 'http://127.0.0.1:5000'}/api`,
     withCredentials: true,
     headers: {
       'Content-Type': 'application/json'
@@ -78,7 +79,7 @@ const QuotationPage = () => {
   const [modalStep, setModalStep] = useState(1);
 
   // Form data
-  const [customer, setCustomer] = useState({ name: "", phone: "", email: "", address: "", gstin: "", attn: "" });
+  const [customer, setCustomer] = useState({ name: "", phone: "", email: "", address: "", gstin: "", attn: "", designation: "" });
   const [project, setProject] = useState("");
   const [preparedBy, setPreparedBy] = useState("");
   const [search, setSearch] = useState("");
@@ -405,7 +406,7 @@ const QuotationPage = () => {
         (q.customerName || '').substring(0, 20),
         q.customerPhone || '',
         q.validUntil ? new Date(q.validUntil).toLocaleDateString() : '',
-        Number(q.total || 0).toFixed(2)
+        `$${Number(q.total || 0).toFixed(2)}`
       ]);
 
       const startY = filterY + 22;
@@ -493,8 +494,8 @@ const QuotationPage = () => {
   const validateCustomerForm = () => {
     const errors = {};
     if (!customer.name.trim()) errors.name = "Customer name is required";
-    if (!customer.phone.trim()) errors.phone = "Phone number is required";
-    else if (!/^\d{10}$/.test(customer.phone)) errors.phone = "Phone must be exactly 10 digits";
+    if (!customer.phone.trim()) errors.phone = "Tel is required";
+    else if (!isValidSgPhone(customer.phone, { required: true })) errors.phone = "Tel must be 8 digits (+65)";
 
     if (customer.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customer.email)) {
       errors.email = "Invalid email format";
@@ -519,7 +520,7 @@ const QuotationPage = () => {
   // Reset form
   const resetForm = () => {
     setEditingQuotationId(null);
-    setCustomer({ name: "", phone: "", email: "", address: "", gstin: "", attn: "" });
+    setCustomer({ name: "", phone: "", email: "", address: "", gstin: "", attn: "", designation: "" });
     setProject("");
     setPreparedBy("");
     setItems([]);
@@ -548,8 +549,9 @@ const QuotationPage = () => {
     let q = quotation;
     try {
       const res = await api.get(`/quotation/${quotation.id}`);
-      if (res.data?.quotation) {
-        q = res.data.quotation;
+      const fetched = res.data?.quotation || res.data;
+      if (fetched?.id) {
+        q = fetched;
       }
     } catch (e) {
       console.warn("Could not fetch detailed quotation, using table data", e);
@@ -562,6 +564,7 @@ const QuotationPage = () => {
       address: q.customerAddress || q.customer_address || "",
       gstin: q.customerGstin || q.customer_gstin || "",
       attn: q.attn || "",
+      designation: q.designation || "",
     });
 
     setProject(q.project || "");
@@ -580,7 +583,7 @@ const QuotationPage = () => {
     setQuotationDate(formatDateYMD(q.quotationDate || q.quotation_date) || new Date().toISOString().split("T")[0]);
     setValidUntil(formatDateYMD(q.validUntil || q.valid_until) || new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split("T")[0]);
     setDiscount(q.discountRate !== undefined ? q.discountRate : (q.discount || 0));
-    setDiscountType(q.discountType || "%");
+    setDiscountType(q.discountType === "percentage" ? "percentage" : "fixed");
     setNotes(q.notes || "");
 
     const loadedItems = (q.items || []).map((it, idx) => ({
@@ -757,6 +760,7 @@ const QuotationPage = () => {
     const payload = {
       customerName: customer.name.trim(),
       attn: (customer.attn || '').trim(),
+      designation: (customer.designation || '').trim(),
       customerPhone: customer.phone.trim(),
       customerEmail: customer.email.trim() || '',
       customerAddress: customer.address.trim() || '',
@@ -897,8 +901,8 @@ const QuotationPage = () => {
             <td class="col-desc">${desc}</td>
             <td class="col-qty">${qty}</td>
             <td class="col-unit">${unit}</td>
-            <td class="col-price">${price}</td>
-            <td class="col-amount">${amount}</td>
+            <td class="col-price">$${price}</td>
+            <td class="col-amount">$${amount}</td>
           </tr>
         `;
       }
@@ -1241,9 +1245,13 @@ const QuotationPage = () => {
                 <td class="meta-label">Attn:</td>
                 <td class="meta-val">${quotation.attn || ''}</td>
               </tr>
+              ${quotation.designation ? `<tr>
+                <td class="meta-label">Designation:</td>
+                <td class="meta-val">${quotation.designation}</td>
+              </tr>` : ''}
               <tr>
-                <td class="meta-label">Address:</td>
-                <td class="meta-val">${quotation.customerAddress || quotation.customer_address || ''}</td>
+                <td class="meta-label" style="vertical-align: top; padding-top: 3px;">Address:</td>
+                <td class="meta-val" style="vertical-align: top; line-height: 1.3;">${(quotation.customerAddress || quotation.customer_address || '').replace(/\r?\n/g, '<br/>')}</td>
               </tr>
               <tr>
                 <td class="meta-label">Tel:</td>
@@ -1301,7 +1309,7 @@ const QuotationPage = () => {
             <tr>
               <td class="gst-note-cell">Not GST-registered &ndash; no GST charged.</td>
               <td class="total-label-cell">TOTAL</td>
-              <td class="total-value-cell">${totalAmount}</td>
+              <td class="total-value-cell">$${totalAmount}</td>
             </tr>
           </table>
 
@@ -1366,34 +1374,62 @@ const QuotationPage = () => {
     );
   }
 
+  const listStats = (() => {
+    const rows = Array.isArray(quotations) ? quotations : [];
+    const totalCount = pagination.total || rows.length;
+    const totalValue = rows.reduce((s, q) => s + (parseFloat(q.total) || 0), 0);
+    const approved = rows.filter((q) => (q.approvalStatus || "").toLowerCase() === "approved");
+    const approvedValue = approved.reduce((s, q) => s + (parseFloat(q.total) || 0), 0);
+    const pendingCount = rows.filter((q) => (q.approvalStatus || "pending").toLowerCase() === "pending").length;
+    return { totalCount, totalValue, approvedCount: approved.length, approvedValue, pendingCount };
+  })();
+
   return (
     <div style={styles.container}>
-      {/* Header with Create Button and Export Buttons - Logo/Title on Left */}
+      {/* Header with Create Button and Export Buttons */}
       <div style={styles.header}>
-        <div style={styles.headerLeft}>
-          <h2 style={styles.title}>Quotations</h2>
+        <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+          <div style={{
+            width: "44px",
+            height: "44px",
+            borderRadius: "12px",
+            background: "linear-gradient(135deg, #2563eb, #0284c7)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            color: "#ffffff",
+            boxShadow: "0 6px 18px rgba(37,99,235,0.3)",
+          }}>
+            <FileText size={22} />
+          </div>
+          <div>
+            <h2 style={styles.title}>Quotations</h2>
+            <p style={{ margin: "3px 0 0", fontSize: "13px", color: "#94a3b8" }}>
+              Prepare customer quotations, manage approvals &amp; feed downstream orders
+            </p>
+          </div>
         </div>
         <div style={styles.headerButtons}>
           <button
-            style={styles.exportButton}
+            style={{ ...styles.exportButton, backgroundColor: "#1e293b", border: "1px solid #334155", color: "#cbd5e1" }}
             onClick={handleExportExcel}
             title="Export to Excel"
           >
-            📊 Excel
+            <FileSpreadsheet size={15} /> Excel
           </button>
           <button
-            style={styles.exportButton}
+            style={{ ...styles.exportButton, backgroundColor: "#1e293b", border: "1px solid #334155", color: "#cbd5e1" }}
             onClick={handleExportPDF}
             title="Export to PDF"
           >
-            📄 PDF
+            <FileText size={15} /> PDF
           </button>
           <button
-            style={styles.exportButton}
+            style={{ ...styles.exportButton, backgroundColor: "#7c3aed" }}
             onClick={handlePrintQuotationsList}
             title="Print Quotations Report"
           >
-            🖨️ Print
+            <Printer size={15} /> Print
           </button>
           <button
             style={styles.createButton}
@@ -1402,8 +1438,76 @@ const QuotationPage = () => {
               setShowModal(true);
             }}
           >
-            + Create New Quotation
+            <Plus size={16} /> New Quotation
           </button>
+        </div>
+      </div>
+
+      {/* Workflow Banner */}
+      <div style={{
+        display: "flex",
+        alignItems: "center",
+        gap: "10px",
+        padding: "10px 14px",
+        borderRadius: "10px",
+        background: "rgba(56,189,248,0.08)",
+        border: "1px solid rgba(56,189,248,0.28)",
+        color: "#bae6fd",
+        fontSize: "12.5px",
+        marginBottom: "18px",
+      }}>
+        <Info size={16} color="#38bdf8" style={{ flexShrink: 0 }} />
+        <span>
+          <strong>Workflow:</strong> Create Quotation → Approve → Convert to Invoice or enter the Quotation No. inside Delivery Order, Purchase Order &amp; Progress Claim to autofill items.
+        </span>
+      </div>
+
+      {/* KPI Summary Cards */}
+      <div style={{
+        display: "grid",
+        gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))",
+        gap: "14px",
+        marginBottom: "18px",
+      }}>
+        <div style={styles.kpiCard}>
+          <div style={{ ...styles.kpiIcon, backgroundColor: "rgba(59,130,246,0.14)", color: "#60a5fa" }}>
+            <FileText size={20} />
+          </div>
+          <div>
+            <div style={styles.kpiLabel}>Total Quotations</div>
+            <div style={styles.kpiVal}>{listStats.totalCount}</div>
+            <div style={styles.kpiSub}>{filteredQuotations.length} displayed</div>
+          </div>
+        </div>
+        <div style={styles.kpiCard}>
+          <div style={{ ...styles.kpiIcon, backgroundColor: "rgba(56,189,248,0.14)", color: "#38bdf8" }}>
+            <Wallet size={20} />
+          </div>
+          <div>
+            <div style={styles.kpiLabel}>Quoted Value</div>
+            <div style={{ ...styles.kpiVal, color: "#38bdf8" }}>${listStats.totalValue.toLocaleString("en-SG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
+            <div style={styles.kpiSub}>Current list total</div>
+          </div>
+        </div>
+        <div style={styles.kpiCard}>
+          <div style={{ ...styles.kpiIcon, backgroundColor: "rgba(16,185,129,0.14)", color: "#34d399" }}>
+            <CheckCircle size={20} />
+          </div>
+          <div>
+            <div style={styles.kpiLabel}>Approved</div>
+            <div style={{ ...styles.kpiVal, color: "#34d399" }}>{listStats.approvedCount}</div>
+            <div style={styles.kpiSub}>${listStats.approvedValue.toLocaleString("en-SG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} approved</div>
+          </div>
+        </div>
+        <div style={styles.kpiCard}>
+          <div style={{ ...styles.kpiIcon, backgroundColor: "rgba(245,158,11,0.14)", color: "#fbbf24" }}>
+            <Clock size={20} />
+          </div>
+          <div>
+            <div style={styles.kpiLabel}>Pending Approval</div>
+            <div style={{ ...styles.kpiVal, color: "#fbbf24" }}>{listStats.pendingCount}</div>
+            <div style={styles.kpiSub}>Awaiting confirmation</div>
+          </div>
         </div>
       </div>
 
@@ -1486,37 +1590,37 @@ const QuotationPage = () => {
       )}
 
       {/* Quotations Table */}
-      <div style={styles.tableContainer}>
+      <div style={styles.listTableContainer}>
         {quotationsLoading ? (
           <div style={styles.loadingState}>Loading quotations...</div>
         ) : filteredQuotations.length === 0 ? (
           <div style={styles.emptyState}>
-            <p>No quotations found. Click "Create New Quotation" to get started.</p>
+            <p>No quotations found. Click &ldquo;New Quotation&rdquo; to get started.</p>
           </div>
         ) : (
           <>
             <table style={styles.table}>
               <thead>
                 <tr>
-                  <th style={styles.th}>Quotation #</th>
-                  <th style={styles.th}>Date</th>
-                  <th style={styles.th}>Customer</th>
-                  <th style={styles.th}>Phone</th>
-                  <th style={styles.th}>Valid Until</th>
-                  <th style={styles.th}>Total ($)</th>
-                  <th style={styles.th}>Approval Status</th>
-                  <th style={styles.th}>Actions</th>
+                  <th style={styles.listTh}>Quotation #</th>
+                  <th style={styles.listTh}>Date</th>
+                  <th style={styles.listTh}>Customer</th>
+                  <th style={styles.listTh}>Phone</th>
+                  <th style={styles.listTh}>Valid Until</th>
+                  <th style={{ ...styles.listTh, textAlign: "right" }}>Total ($)</th>
+                  <th style={styles.listTh}>Approval Status</th>
+                  <th style={{ ...styles.listTh, textAlign: "center" }}>Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {filteredQuotations.map((quotation) => (
                   <tr key={quotation.id}>
-                    <td style={styles.td}>{quotation.quotationNumber}</td>
-                    <td style={styles.td}>{new Date(quotation.quotationDate).toLocaleDateString()}</td>
-                    <td style={styles.td}>{quotation.customerName}</td>
-                    <td style={styles.td}>{quotation.customerPhone}</td>
-                    <td style={styles.td}>{new Date(quotation.validUntil).toLocaleDateString()}</td>
-                    <td style={styles.td}>${quotation.total?.toFixed(2)}</td>
+                    <td style={{ ...styles.td, padding: "12px 14px", color: "#38bdf8", fontWeight: "700" }}>{quotation.quotationNumber}</td>
+                    <td style={{ ...styles.td, padding: "12px 14px", color: "#cbd5e1" }}>{new Date(quotation.quotationDate).toLocaleDateString()}</td>
+                    <td style={{ ...styles.td, padding: "12px 14px", fontWeight: "600", color: "#f8fafc" }}>{quotation.customerName}</td>
+                    <td style={{ ...styles.td, padding: "12px 14px", color: "#94a3b8" }}>{quotation.customerPhone}</td>
+                    <td style={{ ...styles.td, padding: "12px 14px", color: "#cbd5e1" }}>{new Date(quotation.validUntil).toLocaleDateString()}</td>
+                    <td style={{ ...styles.td, padding: "12px 14px", textAlign: "right", fontWeight: "700", color: "#34d399" }}>${quotation.total?.toFixed(2)}</td>
                     <td style={styles.td}>
                       <span
                         style={{
@@ -1646,9 +1750,12 @@ const QuotationPage = () => {
                     <div style={styles.viewCard}>
                       <p><strong>{viewingQuotation.customerName}</strong></p>
                       {viewingQuotation.attn && <p><strong>Attn:</strong> {viewingQuotation.attn}</p>}
+                      {viewingQuotation.designation && <p><strong>Designation:</strong> {viewingQuotation.designation}</p>}
                       <p>Tel: {viewingQuotation.customerPhone}</p>
                       {viewingQuotation.customerEmail && <p>Email: {viewingQuotation.customerEmail}</p>}
-                      {viewingQuotation.customerAddress && <p>Address: {viewingQuotation.customerAddress}</p>}
+                      {viewingQuotation.customerAddress && (
+                        <p style={{ whiteSpace: 'pre-line' }}>Address: {viewingQuotation.customerAddress}</p>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -1811,16 +1918,22 @@ const QuotationPage = () => {
                     </div>
 
                     <div style={styles.formField}>
-                      <label style={styles.label}>Phone / Tel *</label>
+                      <label style={styles.label}>Designation</label>
                       <input
-                        style={{ ...styles.input, borderColor: customerErrors.phone ? '#ef4444' : '#334155' }}
+                        style={styles.input}
+                        value={customer.designation || ''}
+                        onChange={(e) => setCustomer({ ...customer, designation: e.target.value })}
+                        placeholder="e.g. Project Manager / Director"
+                      />
+                    </div>
+
+                    <div style={styles.formField}>
+                      <label style={styles.label}>Tel (+65) *</label>
+                      <SgPhoneInput
                         value={customer.phone}
-                        onChange={(e) => {
-                          const val = e.target.value.replace(/\D/g, '');
-                          if (val.length <= 10) setCustomer({ ...customer, phone: val });
-                        }}
-                        placeholder="10-digit phone number"
-                        maxLength={10}
+                        onChange={(val) => setCustomer({ ...customer, phone: val })}
+                        placeholder="8 digits (e.g. 98604001)"
+                        style={{ borderColor: customerErrors.phone ? '#ef4444' : '#334155' }}
                       />
                       {customerErrors.phone && (
                         <span style={styles.errorText}>{customerErrors.phone}</span>
@@ -1841,13 +1954,14 @@ const QuotationPage = () => {
                       )}
                     </div>
 
-                    <div style={styles.formField}>
+                    <div style={{ ...styles.formField, gridColumn: '1 / -1' }}>
                       <label style={styles.label}>Address</label>
-                      <input
-                        style={styles.input}
+                      <textarea
+                        rows={3}
+                        style={{ ...styles.input, resize: 'vertical', minHeight: '72px', lineHeight: '1.45' }}
                         value={customer.address}
                         onChange={(e) => setCustomer({ ...customer, address: e.target.value })}
-                        placeholder="Enter address"
+                        placeholder={"Address Line 1\nAddress Line 2\nPostal Code / Country"}
                       />
                     </div>
 
@@ -2197,30 +2311,87 @@ const QuotationPage = () => {
 
 const styles = {
   container: {
-    padding: "30px",
-    color: "#fff",
+    padding: "24px 28px",
+    color: "#f8fafc",
     fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
-    backgroundColor: "#0b1120",
+    backgroundColor: "#0f172a",
     minHeight: "100vh",
+    boxSizing: "border-box",
   },
   header: {
     display: "flex",
     justifyContent: "space-between",
     alignItems: "center",
-    marginBottom: "24px",
+    marginBottom: "18px",
+    flexWrap: "wrap",
+    gap: "12px",
   },
   headerLeft: {
     flex: 1,
   },
   headerButtons: {
     display: "flex",
-    gap: "10px",
+    gap: "8px",
+    flexWrap: "wrap",
   },
   title: {
-    fontSize: "28px",
-    fontWeight: "600",
-    color: "#fff",
+    fontSize: "24px",
+    fontWeight: "800",
+    color: "#f8fafc",
     margin: 0,
+  },
+  kpiCard: {
+    backgroundColor: "#1e293b",
+    border: "1px solid #334155",
+    borderRadius: "12px",
+    padding: "16px 18px",
+    display: "flex",
+    alignItems: "center",
+    gap: "14px",
+  },
+  kpiIcon: {
+    width: "44px",
+    height: "44px",
+    borderRadius: "12px",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+  },
+  kpiLabel: {
+    fontSize: "11px",
+    color: "#94a3b8",
+    fontWeight: "600",
+    textTransform: "uppercase",
+    letterSpacing: "0.4px",
+  },
+  kpiVal: {
+    fontSize: "21px",
+    fontWeight: "800",
+    color: "#f8fafc",
+    marginTop: "2px",
+  },
+  kpiSub: {
+    fontSize: "11px",
+    color: "#64748b",
+  },
+  listTableContainer: {
+    backgroundColor: "#1e293b",
+    borderRadius: "12px",
+    border: "1px solid #334155",
+    overflowX: "auto",
+  },
+  listTh: {
+    padding: "12px 14px",
+    backgroundColor: "#111827",
+    color: "#94a3b8",
+    fontSize: "11px",
+    fontWeight: "700",
+    textTransform: "uppercase",
+    letterSpacing: "0.45px",
+    borderBottom: "1px solid #334155",
+    textAlign: "left",
+    whiteSpace: "nowrap",
   },
   authMessage: {
     background: "#1e293b",
@@ -2231,41 +2402,39 @@ const styles = {
     margin: "100px auto",
   },
   createButton: {
-    background: "#3b82f6",
+    background: "#2563eb",
     color: "#fff",
-    padding: "12px 24px",
+    padding: "9px 16px",
     border: "none",
     borderRadius: "8px",
-    fontSize: "16px",
+    fontSize: "13px",
     fontWeight: "600",
     cursor: "pointer",
-    transition: "background-color 0.2s",
-    ":hover": {
-      backgroundColor: "#2563eb",
-    },
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "6px",
   },
   exportButton: {
     background: "#10b981",
     color: "#fff",
-    padding: "12px 20px",
+    padding: "9px 14px",
     border: "none",
     borderRadius: "8px",
-    fontSize: "14px",
+    fontSize: "12.5px",
     fontWeight: "600",
     cursor: "pointer",
-    transition: "background-color 0.2s",
-    ":hover": {
-      backgroundColor: "#059669",
-    },
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "6px",
   },
   filterBar: {
     display: "grid",
     gridTemplateColumns: "2fr 1fr 1fr 1fr auto",
     gap: "12px",
-    marginBottom: "20px",
-    padding: "16px",
+    marginBottom: "16px",
+    padding: "14px 16px",
     backgroundColor: "#1e293b",
-    borderRadius: "8px",
+    borderRadius: "12px",
     border: "1px solid #334155",
   },
   searchBox: {

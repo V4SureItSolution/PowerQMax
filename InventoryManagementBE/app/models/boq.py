@@ -158,6 +158,8 @@ class ProgressClaimHeader(db.Model):
     paynow_uen                = db.Column(db.String(50))
     signatory_name            = db.Column(db.String(100))
     signatory_designation     = db.Column(db.String(100))
+    confirmed_by_name         = db.Column(db.String(100))
+    confirmed_date            = db.Column(db.Date)
     contract_works_json       = db.Column(db.Text)
     variation_orders_json     = db.Column(db.Text)
 
@@ -222,6 +224,8 @@ class ProgressClaimHeader(db.Model):
             'paynowUen': self.paynow_uen,
             'signatoryName': self.signatory_name,
             'signatoryDesignation': self.signatory_designation,
+            'confirmedByName': getattr(self, 'confirmed_by_name', None),
+            'confirmedDate': self.confirmed_date.isoformat() if getattr(self, 'confirmed_date', None) else None,
             'contractWorks': self.contract_works_json,
             'variationOrders': self.variation_orders_json,
             # Commercial
@@ -379,6 +383,7 @@ class ClaimRegisterEntry(db.Model):
     date_paid       = db.Column(db.Date)
     outstanding     = db.Column(db.Float, default=0)          # total_claimed - amount_paid
     remarks         = db.Column(db.Text)
+    is_manual       = db.Column(db.Boolean, default=False)
     created_at      = db.Column(db.DateTime, default=datetime.utcnow)
     updated_at      = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
@@ -399,6 +404,7 @@ class ClaimRegisterEntry(db.Model):
             'datePaid': self.date_paid.isoformat() if self.date_paid else None,
             'outstanding': self.outstanding,
             'remarks': self.remarks,
+            'isManual': bool(getattr(self, 'is_manual', False)),
         }
 
 
@@ -467,6 +473,18 @@ def ensure_boq_schema(engine=None):
                         except Exception as col_err:
                             print(f"Column {col_name} may already exist: {col_err}")
 
+        # Add missing columns to pc_register
+        if 'pc_register' in inspector.get_table_names():
+            existing_reg_cols = {c['name'] for c in inspector.get_columns('pc_register')}
+            if 'is_manual' not in existing_reg_cols:
+                with target_engine.connect() as conn:
+                    try:
+                        conn.execute(text('ALTER TABLE pc_register ADD COLUMN is_manual TINYINT(1) DEFAULT 0'))
+                        conn.commit()
+                        print("Added column pc_register.is_manual")
+                    except Exception as col_err:
+                        print(f"Column pc_register.is_manual may already exist: {col_err}")
+
         # Add missing columns to pc_headers
         if 'pc_headers' in inspector.get_table_names():
             existing_cols = {c['name'] for c in inspector.get_columns('pc_headers')}
@@ -487,6 +505,8 @@ def ensure_boq_schema(engine=None):
                 ('paynow_uen',              'VARCHAR(50)'),
                 ('signatory_name',          'VARCHAR(100)'),
                 ('signatory_designation',   'VARCHAR(100)'),
+                ('confirmed_by_name',       'VARCHAR(100)'),
+                ('confirmed_date',          'DATE'),
                 ('contract_works_json',     'LONGTEXT'),
                 ('variation_orders_json',   'LONGTEXT'),
             ]
@@ -499,5 +519,17 @@ def ensure_boq_schema(engine=None):
                             print(f"Added column pc_headers.{col_name}")
                         except Exception as col_err:
                             print(f"Column {col_name} may already exist: {col_err}")
+
+        # Add missing columns to pc_register
+        if 'pc_register' in inspector.get_table_names():
+            existing_reg_cols = {c['name'] for c in inspector.get_columns('pc_register')}
+            if 'is_manual' not in existing_reg_cols:
+                with target_engine.connect() as conn:
+                    try:
+                        conn.execute(text('ALTER TABLE pc_register ADD COLUMN is_manual TINYINT(1) DEFAULT 0'))
+                        conn.commit()
+                        print("Added column pc_register.is_manual")
+                    except Exception as col_err:
+                        print(f"Column pc_register.is_manual may already exist: {col_err}")
     except Exception as e:
         print(f"Error in ensure_boq_schema: {e}")

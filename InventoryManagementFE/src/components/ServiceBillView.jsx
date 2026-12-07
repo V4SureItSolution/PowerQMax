@@ -27,8 +27,9 @@ import {
 } from "react-icons/fa";
 import { Eye, Printer, Pencil, Trash2 } from "lucide-react";
 import { ActionGroup, ActionBtn } from "./ActionMenu";
+import { SgPhoneInput, isValidSgPhone } from "../utils/sgPhone";
 
-const API_BASE_URL = process.env.REACT_APP_API_URL || "http://127.0.0.1:5001";
+const API_BASE_URL = process.env.REACT_APP_API_URL || "http://127.0.0.1:5000";
 
 const formatSGD = (amount) => {
   const num = parseFloat(amount) || 0;
@@ -408,8 +409,8 @@ const ServiceBillView = () => {
   };
 
   const handleEditSave = async () => {
-    if (editBill.customerPhone && editBill.customerPhone.length !== 10) {
-      alert("Phone number must be exactly 10 digits.");
+    if (editBill.customerPhone && !isValidSgPhone(editBill.customerPhone)) {
+      alert("Tel must be exactly 8 digits (+65).");
       return;
     }
     setEditLoading(true);
@@ -590,7 +591,7 @@ const ServiceBillView = () => {
         formatDate(b.billDate || b.bill_date || b.createdAt || b.created_at),
         b.paymentMethod || b.payment_method || "-",
         b.paymentStatus || b.payment_status || "Paid",
-        Number(b.totalAmount || b.total_amount || 0).toFixed(2),
+        `$${Number(b.totalAmount || b.total_amount || 0).toFixed(2)}`,
       ]);
 
       autoTable(doc, {
@@ -1138,25 +1139,26 @@ const ServiceBillView = () => {
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
               {[
                 { label: "Customer Name", key: "customerName", type: "text" },
-                { label: "Phone (10 digits)", key: "customerPhone", type: "text" },
+                { label: "Tel (+65, 8 digits)", key: "customerPhone", type: "sg_phone" },
                 { label: "Email", key: "customerEmail", type: "email" },
                 { label: "Address", key: "customerAddress", type: "text" },
               ].map(({ label, key, type }) => (
                 <div key={key}>
                   <label style={{ display: "block", fontSize: "12px", color: "#94a3b8", marginBottom: "6px" }}>{label}</label>
-                  <input
-                    type={type}
-                    style={{ width: "100%", backgroundColor: "#0f172a", border: "1px solid #334155", borderRadius: "8px", padding: "8px 12px", color: "#ffffff", fontSize: "13px", outline: "none", boxSizing: "border-box" }}
-                    value={editBill[key]}
-                    onChange={(e) => {
-                      if (key === "customerPhone") {
-                        const val = e.target.value.replace(/\D/g, "");
-                        if (val.length <= 10) setEditBill((prev) => ({ ...prev, [key]: val }));
-                      } else {
-                        setEditBill((prev) => ({ ...prev, [key]: e.target.value }));
-                      }
-                    }}
-                  />
+                  {type === "sg_phone" ? (
+                    <SgPhoneInput
+                      value={editBill[key]}
+                      onChange={(val) => setEditBill((prev) => ({ ...prev, [key]: val }))}
+                      placeholder="8-digit Tel"
+                    />
+                  ) : (
+                    <input
+                      type={type}
+                      style={{ width: "100%", backgroundColor: "#0f172a", border: "1px solid #334155", borderRadius: "8px", padding: "8px 12px", color: "#ffffff", fontSize: "13px", outline: "none", boxSizing: "border-box" }}
+                      value={editBill[key]}
+                      onChange={(e) => setEditBill((prev) => ({ ...prev, [key]: e.target.value }))}
+                    />
+                  )}
                 </div>
               ))}
               <div>

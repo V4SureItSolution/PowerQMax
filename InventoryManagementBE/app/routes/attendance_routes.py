@@ -824,50 +824,98 @@ def get_employee_monthly_overtime(emp_id):
             except:
                 month_num = sg_now().month
 
-        # Query all attendances for this employee in this month with overtime > 0
+        # Query all attendances for this employee in this month (to compute working days & OT)
+        import calendar
         from sqlalchemy import extract
-        attendances = Attendance.query.filter(
+        all_attendances = Attendance.query.filter(
             Attendance.employee_id == emp_id,
             extract('year', Attendance.date) == year_param,
             extract('month', Attendance.date) == month_num,
-            Attendance.overtime > 0
         ).order_by(Attendance.date.asc()).all()
 
-        # Exclude Sundays and Government Holidays (non-working days)
+        # Holidays in month
         holidays_in_month = Holiday.query.filter(
             extract('year', Holiday.date) == year_param,
             extract('month', Holiday.date) == month_num
         ).all()
         holiday_dates = {h.date for h in holidays_in_month}
 
+        _, num_days = calendar.monthrange(year_param, month_num)
+        working_dates = [
+            date(year_param, month_num, d)
+            for d in range(1, num_days + 1)
+            if date(year_param, month_num, d).weekday() != 6
+            and date(year_param, month_num, d) not in holiday_dates
+        ]
+        working_days_in_month = len(working_dates)
+        att_by_date = {a.date: a for a in all_attendances if a.date}
+
+        absent_days = sum(
+            1 for d in working_dates
+            if d in att_by_date and (att_by_date[d].status or '').lower() == 'absent'
+        )
+        leave_days = sum(
+            1 for d in working_dates
+            if d in att_by_date and (att_by_date[d].status or '').lower() == 'leave'
+        )
+        half_days = sum(
+            1 for d in working_dates
+            if d in att_by_date and (att_by_date[d].status or '').lower() == 'half-day'
+        )
+        days_worked = round(max(0.0, working_days_in_month - absent_days - leave_days - 0.5 * half_days), 1)
+        days_worked_monthly = round(max(0.0, working_days_in_month - absent_days - 0.5 * half_days), 1)
+
         daily_records = []
         total_standard_ot = 0.0
         total_sunday_ot = 0.0
+        sunday_days_worked = 0
 
-        for att in attendances:
+        for att in all_attendances:
             att_date = att.date
-            if att_date.weekday() == 6 or att_date in holiday_dates:
+            if not att_date or att_date in holiday_dates:
                 continue
             ot_hours = float(att.overtime or 0.0)
-            total_standard_ot += ot_hours
-            multiplier = 1.5
+            is_sunday = (att_date.weekday() == 6)
 
-            daily_records.append({
-                'date': att_date.isoformat(),
-                'day_name': att_date.strftime('%A'),
-                'hours': ot_hours,
-                'is_sunday': False,
-                'multiplier': multiplier,
-                'notes': att.notes or ''
-            })
+            if is_sunday:
+                st = (att.status or '').lower()
+                if st == 'present':
+                    sunday_days_worked += 1
+                if ot_hours > 0 or st == 'present':
+                    total_sunday_ot += ot_hours
+                    daily_records.append({
+                        'date': att_date.isoformat(),
+                        'day_name': att_date.strftime('%A'),
+                        'hours': ot_hours,
+                        'is_sunday': True,
+                        'multiplier': 2.0,
+                        'notes': att.notes or ''
+                    })
+            elif ot_hours > 0:
+                total_standard_ot += ot_hours
+                daily_records.append({
+                    'date': att_date.isoformat(),
+                    'day_name': att_date.strftime('%A'),
+                    'hours': ot_hours,
+                    'is_sunday': False,
+                    'multiplier': 1.5,
+                    'notes': att.notes or ''
+                })
 
         return jsonify({
             'success': True,
             'employee_id': emp_id,
             'month': month_param,
             'year': year_param,
+            'working_days_in_month': working_days_in_month,
+            'days_worked': days_worked,
+            'days_worked_monthly': days_worked_monthly,
+            'absent_days': absent_days,
+            'leave_days': leave_days,
+            'half_days': half_days,
+            'sunday_days_worked': sunday_days_worked,
             'total_standard_ot_hours': round(total_standard_ot, 2),
-            'total_sunday_ot_hours': 0.0,
+            'total_sunday_ot_hours': round(total_sunday_ot, 2),
             'holidays_excluded': [h.to_dict() for h in holidays_in_month],
             'record_count': len(daily_records),
             'daily_records': daily_records

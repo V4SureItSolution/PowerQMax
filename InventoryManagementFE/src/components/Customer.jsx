@@ -3,24 +3,16 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   FaUsers,
-  FaSearch,
   FaFileInvoice,
   FaPhone,
   FaEnvelope,
   FaMapMarkerAlt,
   FaTimes,
-  FaCalendarAlt,
-  FaTag,
-  FaCheckCircle,
-  FaSyncAlt,
-  FaBuilding,
-  FaStar,
-  FaUserTag
 } from 'react-icons/fa';
-import { Eye } from 'lucide-react';
+import { Eye, Users, Wallet, Building2, Star, RefreshCw, Info, Search } from 'lucide-react';
 import { ActionGroup, ActionBtn } from './ActionMenu';
 
-const API_BASE_URL = 'http://127.0.0.1:5001/api';
+const API_BASE_URL = `${process.env.REACT_APP_API_URL || 'http://127.0.0.1:5000'}/api`;
 
 const CustomerDetailsPage = () => {
   const navigate = useNavigate();
@@ -51,33 +43,47 @@ const CustomerDetailsPage = () => {
     try {
       setLoading(true);
       setError(null);
-      
-      // Fetch all bills with pagination to get all customers
-      let allBills = [];
-      let page = 1;
-      let hasMore = true;
-      
-      while (hasMore) {
-        const response = await fetch(`${API_BASE_URL}/billing/bills?page=${page}&per_page=100`);
-        
-        if (!response.ok) {
-          throw new Error('Failed to fetch bills');
+
+      // Fast single-query customer aggregation endpoint
+      try {
+        const fastRes = await fetch(`${API_BASE_URL}/billing/customers/summary`);
+        if (fastRes.ok) {
+          const fastData = await fastRes.json();
+          if (fastData && Array.isArray(fastData.customers)) {
+            setCustomers(fastData.customers);
+            setFilteredCustomers(fastData.customers);
+            return;
+          }
         }
-        
-        const data = await response.json();
-        allBills = [...allBills, ...data.bills];
-        
-        hasMore = page < data.pages;
-        page++;
+      } catch (_) {
+        // Fall through to parallel pagination fallback
       }
-      
-      // Extract unique customers by phone number or name combination
+
+      // Parallel fallback if backend hasn't been restarted yet
+      const firstRes = await fetch(`${API_BASE_URL}/billing/bills?page=1&per_page=100`);
+      if (!firstRes.ok) {
+        throw new Error('Failed to fetch bills');
+      }
+      const firstData = await firstRes.json();
+      let allBills = [...(firstData.bills || [])];
+      const totalPagesCount = firstData.pages || 1;
+
+      if (totalPagesCount > 1) {
+        const pageNums = [];
+        for (let p = 2; p <= totalPagesCount; p++) pageNums.push(p);
+        const restResponses = await Promise.all(
+          pageNums.map((p) =>
+            fetch(`${API_BASE_URL}/billing/bills?page=${p}&per_page=100`).then((r) => (r.ok ? r.json() : { bills: [] }))
+          )
+        );
+        restResponses.forEach((d) => {
+          if (Array.isArray(d.bills)) allBills = allBills.concat(d.bills);
+        });
+      }
+
       const customerMap = new Map();
-      
-      allBills.forEach(bill => {
-        // Use customer phone as primary key, fallback to name
-        const customerKey = bill.customer?.phone || bill.customer?.name || bill.customerName;
-        
+      allBills.forEach((bill) => {
+        const customerKey = bill.customer?.phone || bill.customerPhone || bill.customer?.name || bill.customerName;
         if (!customerMap.has(customerKey)) {
           customerMap.set(customerKey, {
             id: bill.id,
@@ -86,18 +92,19 @@ const CustomerDetailsPage = () => {
             customerEmail: bill.customer?.email || bill.customerEmail || '',
             customerAddress: bill.customer?.address || bill.customerAddress || '',
             customerCategory: bill.customer?.category || bill.customer?.type || bill.customerCategory || bill.customerType || 'regular',
-            billCount: 1
+            billCount: 1,
+            totalSpent: parseFloat(bill.total) || 0,
           });
         } else {
           const existing = customerMap.get(customerKey);
           existing.billCount += 1;
+          existing.totalSpent += parseFloat(bill.total) || 0;
         }
       });
-      
+
       const customersList = Array.from(customerMap.values());
       setCustomers(customersList);
       setFilteredCustomers(customersList);
-      
     } catch (err) {
       setError(err.message);
       console.error('Error fetching customers:', err);
@@ -157,38 +164,36 @@ const CustomerDetailsPage = () => {
     setSelectedCustomer(customer);
     setShowBillModal(true);
     setLoadingBills(true);
-    
+
     try {
-      // Fetch all bills for this customer
-      let allBills = [];
-      let page = 1;
-      let hasMore = true;
-      
-      while (hasMore) {
-        const response = await fetch(`${API_BASE_URL}/billing/bills?page=${page}&per_page=100`);
-        
-        if (!response.ok) {
-          throw new Error('Failed to fetch bills');
+      const qs = new URLSearchParams({
+        phone: customer.customerPhone || '',
+        name: customer.customerName || '',
+      }).toString();
+      const fastRes = await fetch(`${API_BASE_URL}/billing/customers/bills?${qs}`);
+      if (fastRes.ok) {
+        const fastData = await fastRes.json();
+        if (fastData && Array.isArray(fastData.bills)) {
+          setCustomerBills(fastData.bills);
+          return;
         }
-        
-        const data = await response.json();
-        
-        // Filter bills for this customer by phone number or name
-        const customerBillsData = data.bills.filter(bill => {
-          const billPhone = bill.customer?.phone || bill.customerPhone;
-          const billName = bill.customer?.name || bill.customerName;
-          
-          return (billPhone && billPhone === customer.customerPhone) ||
-                 (billName && billName === customer.customerName);
-        });
-        
-        allBills = [...allBills, ...customerBillsData];
-        
-        hasMore = page < data.pages;
-        page++;
       }
-      
-      setCustomerBills(allBills);
+
+      // Fallback using backend ?customer= filter
+      const response = await fetch(
+        `${API_BASE_URL}/billing/bills?page=1&per_page=100&customer=${encodeURIComponent(customer.customerName || '')}`
+      );
+      if (!response.ok) throw new Error('Failed to fetch bills');
+      const data = await response.json();
+      const matched = (data.bills || []).filter((bill) => {
+        const billPhone = bill.customer?.phone || bill.customerPhone;
+        const billName = bill.customer?.name || bill.customerName;
+        return (
+          (customer.customerPhone && billPhone === customer.customerPhone) ||
+          (billName && billName === customer.customerName)
+        );
+      });
+      setCustomerBills(matched);
     } catch (err) {
       console.error('Error fetching customer bills:', err);
       setError('Failed to fetch customer bills');
@@ -240,6 +245,7 @@ const CustomerDetailsPage = () => {
     regular: customers.filter(c => (c.customerCategory || 'regular').toLowerCase() === 'regular').length,
     corporate: customers.filter(c => (c.customerCategory || '').toLowerCase() === 'corporate').length,
     vip: customers.filter(c => ['vip', 'wholesale', 'internal'].includes((c.customerCategory || '').toLowerCase())).length,
+    totalRevenue: customers.reduce((s, c) => s + (parseFloat(c.totalSpent) || 0), 0),
   };
   
   if (loading) {
@@ -270,8 +276,11 @@ const CustomerDetailsPage = () => {
   return (
     <div style={{ 
       minHeight: '100vh',
-      color: '#ffffff',
-      padding: '0'
+      backgroundColor: '#0f172a',
+      color: '#f8fafc',
+      padding: '24px 28px',
+      fontFamily: "'Inter', system-ui, sans-serif",
+      boxSizing: 'border-box'
     }}>
       <style>{`
         @keyframes spin {
@@ -279,45 +288,29 @@ const CustomerDetailsPage = () => {
           100% { transform: rotate(360deg); }
         }
         @keyframes fadeIn {
-          from { opacity: 0; transform: translateY(20px); }
+          from { opacity: 0; transform: translateY(12px); }
           to { opacity: 1; transform: translateY(0); }
-        }
-        @keyframes slideIn {
-          from { transform: translateX(-100%); }
-          to { transform: translateX(0); }
         }
         .table-container {
           overflow-x: auto;
-          animation: fadeIn 0.5s ease;
-        }
-        .customer-row {
-          transition: all 0.3s ease;
         }
         .customer-row:hover {
-          transform: translateX(5px);
-          background: rgba(255, 255, 255, 0.15) !important;
+          background: rgba(255, 255, 255, 0.03) !important;
         }
         @media (max-width: 768px) {
           .filter-grid {
             grid-template-columns: 1fr !important;
           }
-          .stats-grid {
-            grid-template-columns: 1fr !important;
-          }
         }
         .modal-overlay {
           position: fixed;
-          top: 0;
-          left: 0;
-          right: 0;
-          bottom: 0;
-          background: rgba(0, 0, 0, 0.75);
+          inset: 0;
+          background: rgba(0, 0, 0, 0.78);
           backdrop-filter: blur(4px);
           display: flex;
           justify-content: center;
           align-items: center;
           z-index: 10000;
-          animation: fadeIn 0.25s ease;
         }
         .modal-content {
           background: #1e293b;
@@ -330,122 +323,128 @@ const CustomerDetailsPage = () => {
           box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
           color: #ffffff;
         }
-          overflow-y: auto;
-          animation: slideIn 0.4s ease;
-          box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
-        }
-        .modal-content::-webkit-scrollbar {
-          width: 8px;
-        }
-        .modal-content::-webkit-scrollbar-track {
-          background: #f1f1f1;
-          border-radius: 10px;
-        }
-        .modal-content::-webkit-scrollbar-thumb {
-          background: #888;
-          border-radius: 10px;
-        }
-        .modal-content::-webkit-scrollbar-thumb:hover {
-          background: #555;
-        }
         .badge {
           display: inline-flex;
           align-items: center;
-          padding: 4px 12px;
-          border-radius: 20px;
-          font-size: 12px;
-          font-weight: 600;
-          transition: all 0.3s ease;
-        }
-        .badge:hover {
-          transform: scale(1.05);
-        }
-        button {
-          transition: all 0.3s ease;
-        }
-        button:active {
-          transform: scale(0.95);
-        }
-        input, select {
-          transition: all 0.3s ease;
-        }
-        input:focus, select:focus {
-          transform: translateY(-2px);
-          box-shadow: 0 4px 12px rgba(59, 130, 246, 0.3);
+          padding: 3px 10px;
+          border-radius: 999px;
+          font-size: 11px;
+          font-weight: 700;
         }
       `}</style>
       
       <div>
-        {/* Header */}
+        {/* SaaS Header */}
         <div style={{ 
-          marginBottom: '20px',
+          marginBottom: '18px',
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
           flexWrap: 'wrap',
-          gap: '12px'
+          gap: '14px'
         }}>
-          <div>
-            <h1 style={{ 
-              fontSize: '22px', 
-              fontWeight: '700', 
-              color: '#ffffff', 
-              margin: 0,
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+            <div style={{
+              width: '44px',
+              height: '44px',
+              borderRadius: '12px',
+              background: 'linear-gradient(135deg, #2563eb, #0284c7)',
               display: 'flex',
               alignItems: 'center',
-              gap: '10px'
+              justifyContent: 'center',
+              color: '#ffffff',
+              boxShadow: '0 6px 18px rgba(37,99,235,0.3)'
             }}>
-              <FaUsers color="#3b82f6" /> Customer Details
-            </h1>
-            <p style={{ color: '#94a3b8', margin: '4px 0 0', fontSize: '13px' }}>
-              View and manage customer profiles, categories and transaction histories
-            </p>
+              <Users size={22} />
+            </div>
+            <div>
+              <h1 style={{ fontSize: '24px', fontWeight: '800', color: '#f8fafc', margin: 0 }}>
+                Customer Details
+              </h1>
+              <p style={{ color: '#94a3b8', margin: '3px 0 0', fontSize: '13px' }}>
+                Manage customer profiles, categories &amp; billing transaction histories
+              </p>
+            </div>
           </div>
           <button
             onClick={fetchAllCustomers}
             style={{
-              background: 'rgba(59, 130, 246, 0.15)',
-              color: '#60a5fa',
-              border: '1px solid rgba(59, 130, 246, 0.3)',
-              padding: '8px 16px',
+              background: '#1e293b',
+              color: '#cbd5e1',
+              border: '1px solid #334155',
+              padding: '9px 16px',
               borderRadius: '8px',
-              fontSize: '12px',
+              fontSize: '12.5px',
               fontWeight: '600',
               cursor: 'pointer',
               display: 'inline-flex',
               alignItems: 'center',
-              gap: '6px'
+              gap: '7px'
             }}
           >
-            <FaSyncAlt size={11} /> Refresh List
+            <RefreshCw size={14} /> Refresh
           </button>
         </div>
 
-        {/* Stats Grid */}
+        {/* Workflow Banner */}
+        <div style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: '10px',
+          padding: '10px 14px',
+          borderRadius: '10px',
+          background: 'rgba(56,189,248,0.08)',
+          border: '1px solid rgba(56,189,248,0.28)',
+          color: '#bae6fd',
+          fontSize: '12.5px',
+          marginBottom: '18px'
+        }}>
+          <Info size={16} color="#38bdf8" style={{ flexShrink: 0 }} />
+          <span>
+            <strong>Customer Directory:</strong> Aggregated directly from billing records. Click the eye icon on any customer row to inspect their complete bill history.
+          </span>
+        </div>
+
+        {/* KPI Cards */}
         <div style={{ 
           display: 'grid', 
-          gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', 
+          gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', 
           gap: '14px', 
-          marginBottom: '20px' 
+          marginBottom: '18px' 
         }}>
           {[
-            { label: 'Total Customers', value: stats.total, color: '#38bdf8', icon: <FaUsers /> },
-            { label: 'Regular Customers', value: stats.regular, color: '#60a5fa', icon: <FaUserTag /> },
-            { label: 'Corporate Clients', value: stats.corporate, color: '#34d399', icon: <FaBuilding /> },
-            { label: 'VIP / Other Tier', value: stats.vip, color: '#fbbf24', icon: <FaStar /> },
+            { label: 'Total Customers', value: stats.total, sub: `${filteredCustomers.length} displayed`, bg: 'rgba(59,130,246,0.14)', color: '#60a5fa', icon: <Users size={20} /> },
+            { label: 'Regular Clients', value: stats.regular, sub: 'Standard accounts', bg: 'rgba(56,189,248,0.14)', color: '#38bdf8', icon: <Star size={20} /> },
+            { label: 'Corporate & VIP', value: stats.corporate + stats.vip, sub: `${stats.corporate} Corporate · ${stats.vip} VIP/Other`, bg: 'rgba(16,185,129,0.14)', color: '#34d399', icon: <Building2 size={20} /> },
+            { label: 'Total Billed Volume', value: formatCurrency(stats.totalRevenue), sub: 'Across all bills', bg: 'rgba(167,139,250,0.14)', color: '#a78bfa', icon: <Wallet size={20} /> },
           ].map((s, idx) => (
             <div key={idx} style={{ 
               backgroundColor: '#1e293b', 
               border: '1px solid #334155', 
               borderRadius: '12px', 
               padding: '16px 18px',
-              boxShadow: '0 4px 16px rgba(0,0,0,0.2)'
+              display: 'flex',
+              alignItems: 'center',
+              gap: '14px'
             }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ fontSize: '12px', color: '#94a3b8', fontWeight: '500' }}>{s.label}</span>
-                <span style={{ color: s.color, fontSize: '16px' }}>{s.icon}</span>
+              <div style={{
+                width: '44px',
+                height: '44px',
+                borderRadius: '12px',
+                backgroundColor: s.bg,
+                color: s.color,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0
+              }}>
+                {s.icon}
               </div>
-              <div style={{ fontSize: '24px', fontWeight: '700', color: '#ffffff', marginTop: '6px' }}>{s.value}</div>
+              <div>
+                <div style={{ fontSize: '11px', color: '#94a3b8', fontWeight: '600', textTransform: 'uppercase', letterSpacing: '0.4px' }}>{s.label}</div>
+                <div style={{ fontSize: '21px', fontWeight: '800', color: s.color, marginTop: '2px' }}>{s.value}</div>
+                <div style={{ fontSize: '11px', color: '#64748b' }}>{s.sub}</div>
+              </div>
             </div>
           ))}
         </div>
@@ -455,46 +454,38 @@ const CustomerDetailsPage = () => {
           background: '#1e293b',
           borderRadius: '12px',
           border: '1px solid #334155',
-          padding: '16px 20px',
-          marginBottom: '20px',
-          boxShadow: '0 4px 16px rgba(0,0,0,0.2)'
+          padding: '14px 16px',
+          marginBottom: '16px'
         }}>
           <div className="filter-grid" style={{ 
             display: 'grid',
             gridTemplateColumns: '2fr 1fr',
-            gap: '16px',
+            gap: '14px',
             alignItems: 'center'
           }}>
-            <div>
-              <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', color: '#94a3b8', marginBottom: '6px' }}>
-                Search Customers
-              </label>
-              <div style={{ position: 'relative' }}>
-                <input
-                  type="text"
-                  placeholder="Search by name, phone, email, address..."
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  style={{
-                    width: '100%',
-                    padding: '9px 12px 9px 34px',
-                    background: '#0f172a',
-                    border: '1px solid #334155',
-                    borderRadius: '8px',
-                    outline: 'none',
-                    color: '#ffffff',
-                    fontSize: '13px',
-                    boxSizing: 'border-box'
-                  }}
-                />
-                <FaSearch style={{ position: 'absolute', left: '12px', top: '11px', color: '#64748b', fontSize: '12px' }} />
-              </div>
+            <div style={{ position: 'relative' }}>
+              <Search size={15} color="#64748b" style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)' }} />
+              <input
+                type="text"
+                placeholder="Search by customer name, phone, email, address..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                style={{
+                  width: '100%',
+                  padding: '9px 12px 9px 36px',
+                  background: '#0f172a',
+                  border: '1px solid #334155',
+                  borderRadius: '8px',
+                  outline: 'none',
+                  color: '#ffffff',
+                  fontSize: '13px',
+                  boxSizing: 'border-box'
+                }}
+              />
             </div>
             
-            <div>
-              <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', color: '#94a3b8', marginBottom: '6px' }}>
-                Customer Category
-              </label>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <span style={{ fontSize: '12px', color: '#94a3b8', fontWeight: '600', whiteSpace: 'nowrap' }}>Category:</span>
               <select
                 value={selectedCustomerCategory}
                 onChange={(e) => setSelectedCustomerCategory(e.target.value)}

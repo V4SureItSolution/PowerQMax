@@ -2,10 +2,11 @@ import React, { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
 import { Eye, Pencil, RotateCcw, Trash2 } from 'lucide-react';
 import { ActionGroup, ActionBtn } from './ActionMenu';
+import { SgPhoneInput, isValidSgPhone } from '../utils/sgPhone';
 
 // Configure axios instance with base URL
 const api = axios.create({
-  baseURL: 'http://127.0.0.1:5001/api',
+  baseURL: `${process.env.REACT_APP_API_URL || 'http://127.0.0.1:5000'}/api`,
   withCredentials: true,
   headers: {
     'Content-Type': 'application/json',
@@ -196,8 +197,8 @@ const Company = () => {
       showNotification('Please fill in Address', 'error');
       return;
     }
-    if (!companyInfo.phone || !companyInfo.phone.trim()) {
-      showNotification('Please fill in Phone Number', 'error');
+    if (!companyInfo.phone || !isValidSgPhone(companyInfo.phone, { required: true })) {
+      showNotification('Tel must be 8 digits (+65)', 'error');
       return;
     }
     
@@ -507,8 +508,8 @@ const Company = () => {
         showNotification('Please fill in Address', 'error');
         return;
       }
-      if (!companyInfo.phone || !companyInfo.phone.trim()) {
-        showNotification('Please fill in Phone Number', 'error');
+      if (!companyInfo.phone || !isValidSgPhone(companyInfo.phone, { required: true })) {
+        showNotification('Tel must be 8 digits (+65)', 'error');
         return;
       }
       setActiveTab('tax');
@@ -805,29 +806,25 @@ const Company = () => {
                     
                     <div className="form-row">
                       <div className="form-group">
-                        <label>Phone {!isViewing && '*'}</label>
-                        <input
-                          type="tel"
+                        <label>Tel (+65) {!isViewing && '*'}</label>
+                        <SgPhoneInput
                           name="phone"
                           value={companyInfo.phone}
-                          onChange={handleInputChange}
-                          placeholder="Enter phone number"
+                          onChange={(val) => handleInputChange({ target: { name: 'phone', value: val } })}
+                          placeholder="8-digit Tel (e.g. 98604001)"
                           required
                           disabled={isViewing}
-                          className={isViewing ? 'readonly-input' : ''}
                         />
                       </div>
                       
                       <div className="form-group">
-                        <label>Alternate Phone</label>
-                        <input
-                          type="tel"
+                        <label>Alternate Tel / H/P (+65)</label>
+                        <SgPhoneInput
                           name="alternate_phone"
                           value={companyInfo.alternate_phone}
-                          onChange={handleInputChange}
-                          placeholder="Enter alternate phone"
+                          onChange={(val) => handleInputChange({ target: { name: 'alternate_phone', value: val } })}
+                          placeholder="8-digit Alternate Tel"
                           disabled={isViewing}
-                          className={isViewing ? 'readonly-input' : ''}
                         />
                       </div>
                     </div>

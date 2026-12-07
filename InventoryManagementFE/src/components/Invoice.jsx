@@ -2,13 +2,14 @@ import React, { useState, useEffect, useRef } from "react";
 import axios from "axios";
 import { POWERQ_LOGO_BASE64, BCA_LOGO_BASE64 } from "../assets/invoiceLogos";
 import { COMPANY_STAMP_CSS, renderCompanyStampHeading, renderCompanyStamp, renderDocumentFooterHtml, DOC_PRINT_SCRIPT, printDocumentHtml } from "../assets/companyStampHelper";
-import { Eye, Pencil, Printer, Trash2, FilePlus } from "lucide-react";
+import { Eye, Pencil, Printer, Trash2, FilePlus, CheckCircle, Receipt, Plus, RefreshCw, Clock, Wallet, Info } from "lucide-react";
 import { ActionGroup, ActionBtn } from "./ActionMenu";
+import { SgPhoneInput, isValidSgPhone } from "../utils/sgPhone";
 
 const InvoicePage = ({ paidOnly = false }) => {
   // Create axios instance with credentials
   const api = axios.create({
-    baseURL: 'http://127.0.0.1:5001/api',
+    baseURL: `${process.env.REACT_APP_API_URL || 'http://127.0.0.1:5000'}/api`,
     withCredentials: true,
     headers: {
       'Content-Type': 'application/json',
@@ -528,8 +529,8 @@ const InvoicePage = ({ paidOnly = false }) => {
   const validateCustomerForm = () => {
     const errors = {};
     if (!customer.name.trim()) errors.name = "Customer name is required";
-    if (!customer.phone.trim()) errors.phone = "Phone number is required";
-    else if (!/^\d{8,15}$/.test(customer.phone.replace(/\D/g, ''))) errors.phone = "Phone must be 8-15 digits";
+    if (!customer.phone.trim()) errors.phone = "Tel is required";
+    else if (!isValidSgPhone(customer.phone, { required: true })) errors.phone = "Tel must be 8 digits (+65)";
 
     if (customer.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customer.email)) {
       errors.email = "Invalid email format";
@@ -959,6 +960,29 @@ const InvoicePage = ({ paidOnly = false }) => {
     }
   };
 
+  const handleMarkInvoicePaid = async (inv) => {
+    if (!inv || !inv.id) return;
+    try {
+      const res = await api.patch(`/invoice/${inv.id}/payment`, {
+        paymentStatus: "paid",
+        paymentMethod: inv.payment_method || inv.paymentMethod || "Bank Transfer",
+      });
+      if (res.data?.success) {
+        const invNum = inv.invoice_number || inv.invoiceNumber || `#${inv.id}`;
+        setSuccess(`Invoice ${invNum} marked as Paid — now included in GST Submission!`);
+        setTimeout(() => setSuccess(""), 4000);
+        if (viewingInvoice && viewingInvoice.id === inv.id && res.data.invoice) {
+          setViewingInvoice(res.data.invoice);
+        }
+        await fetchInvoices();
+        fetchDashboardStats();
+      }
+    } catch (err) {
+      setError(err.response?.data?.error || "Failed to mark invoice as paid");
+      setTimeout(() => setError(""), 4000);
+    }
+  };
+
   // Function to convert number to words
   const numberToWords = (num) => {
     const ones = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'];
@@ -1030,8 +1054,8 @@ const InvoicePage = ({ paidOnly = false }) => {
           <td class="col-desc">${desc}</td>
           <td class="col-qty">${qty}</td>
           <td class="col-unit">${unit}</td>
-          <td class="col-price">${price}</td>
-          <td class="col-amount">${amount}</td>
+          <td class="col-price">$${price}</td>
+          <td class="col-amount">$${amount}</td>
         </tr>
       `;
     }
@@ -1471,7 +1495,7 @@ const InvoicePage = ({ paidOnly = false }) => {
             <tr>
               <td class="gst-note-cell">Not GST-registered &ndash; no GST charged.</td>
               <td class="total-label-cell">TOTAL DUE</td>
-              <td class="total-value-cell">${totalAmount}</td>
+              <td class="total-value-cell">$${totalAmount}</td>
             </tr>
           </table>
 
@@ -1564,11 +1588,49 @@ const InvoicePage = ({ paidOnly = false }) => {
     );
   }
 
+  const invStats = (() => {
+    const rows = Array.isArray(invoices) ? invoices : [];
+    const totalCount = pagination.total || rows.length;
+    const totalBilled = rows.reduce((s, inv) => s + safeNumber(inv.total), 0);
+    const paidRows = rows.filter((inv) => (inv.payment_status || inv.paymentStatus || "").toLowerCase() === "paid");
+    const paidAmount = paidRows.reduce((s, inv) => s + safeNumber(inv.total), 0);
+    const unpaidRows = rows.filter((inv) => (inv.payment_status || inv.paymentStatus || "").toLowerCase() !== "paid");
+    const unpaidAmount = unpaidRows.reduce((s, inv) => s + safeNumber(inv.total), 0);
+    return {
+      totalCount,
+      totalBilled,
+      paidCount: paidRows.length,
+      paidAmount,
+      unpaidCount: unpaidRows.length,
+      unpaidAmount,
+    };
+  })();
+
   return (
     <div style={styles.container}>
-      {/* Header with Create Button */}
+      {/* Header */}
       <div style={styles.header}>
-        <h2 style={styles.title}>Invoices</h2>
+        <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+          <div style={{
+            width: "44px",
+            height: "44px",
+            borderRadius: "12px",
+            background: "linear-gradient(135deg, #2563eb, #0f766e)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            color: "#ffffff",
+            boxShadow: "0 6px 18px rgba(37,99,235,0.3)",
+          }}>
+            <Receipt size={22} />
+          </div>
+          <div>
+            <h2 style={styles.title}>{paidOnly ? "Paid Invoices" : "Invoices"}</h2>
+            <p style={{ margin: "3px 0 0", fontSize: "13px", color: "#94a3b8" }}>
+              Issue tax invoices, record payments &amp; sync paid GST into GST Submission
+            </p>
+          </div>
+        </div>
         <button
           style={styles.createButton}
           onClick={() => {
@@ -1576,8 +1638,76 @@ const InvoicePage = ({ paidOnly = false }) => {
             setShowModal(true);
           }}
         >
-          + Create New Invoice
+          <Plus size={16} /> New Invoice
         </button>
+      </div>
+
+      {/* Workflow Banner */}
+      <div style={{
+        display: "flex",
+        alignItems: "center",
+        gap: "10px",
+        padding: "10px 14px",
+        borderRadius: "10px",
+        background: "rgba(56,189,248,0.08)",
+        border: "1px solid rgba(56,189,248,0.28)",
+        color: "#bae6fd",
+        fontSize: "12.5px",
+        marginBottom: "18px",
+      }}>
+        <Info size={16} color="#38bdf8" style={{ flexShrink: 0 }} />
+        <span>
+          <strong>GST Sync Workflow:</strong> Unpaid/Partial invoices wait until collected. Click the green <strong>Mark Paid</strong> action button — once Paid, the invoice automatically enters <strong>GST Submission (Sales Output Tax)</strong>.
+        </span>
+      </div>
+
+      {/* KPI Summary Cards */}
+      <div style={{
+        display: "grid",
+        gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))",
+        gap: "14px",
+        marginBottom: "18px",
+      }}>
+        <div style={styles.kpiCard}>
+          <div style={{ ...styles.kpiIcon, backgroundColor: "rgba(59,130,246,0.14)", color: "#60a5fa" }}>
+            <Receipt size={20} />
+          </div>
+          <div>
+            <div style={styles.kpiLabel}>Total Invoices</div>
+            <div style={styles.kpiVal}>{invStats.totalCount}</div>
+            <div style={styles.kpiSub}>{filteredInvoices.length} displayed</div>
+          </div>
+        </div>
+        <div style={styles.kpiCard}>
+          <div style={{ ...styles.kpiIcon, backgroundColor: "rgba(56,189,248,0.14)", color: "#38bdf8" }}>
+            <Wallet size={20} />
+          </div>
+          <div>
+            <div style={styles.kpiLabel}>Total Billed</div>
+            <div style={{ ...styles.kpiVal, color: "#38bdf8" }}>${invStats.totalBilled.toLocaleString("en-SG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
+            <div style={styles.kpiSub}>Inclusive of GST</div>
+          </div>
+        </div>
+        <div style={styles.kpiCard}>
+          <div style={{ ...styles.kpiIcon, backgroundColor: "rgba(16,185,129,0.14)", color: "#34d399" }}>
+            <CheckCircle size={20} />
+          </div>
+          <div>
+            <div style={styles.kpiLabel}>Paid (In GST Return)</div>
+            <div style={{ ...styles.kpiVal, color: "#34d399" }}>${invStats.paidAmount.toLocaleString("en-SG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
+            <div style={styles.kpiSub}>{invStats.paidCount} settled</div>
+          </div>
+        </div>
+        <div style={styles.kpiCard}>
+          <div style={{ ...styles.kpiIcon, backgroundColor: "rgba(245,158,11,0.14)", color: "#fbbf24" }}>
+            <Clock size={20} />
+          </div>
+          <div>
+            <div style={styles.kpiLabel}>Unpaid / Pending</div>
+            <div style={{ ...styles.kpiVal, color: "#fbbf24" }}>${invStats.unpaidAmount.toLocaleString("en-SG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
+            <div style={styles.kpiSub}>{invStats.unpaidCount} awaiting payment</div>
+          </div>
+        </div>
       </div>
 
       {/* Error/Success Messages */}
@@ -1615,8 +1745,8 @@ const InvoicePage = ({ paidOnly = false }) => {
             onClick={() => setShowApprovedSection((v) => !v)}
           >
             <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-              <span style={{ fontSize: "16px" }}>✅</span>
-              <span style={{ fontWeight: "700", color: "#a78bfa", fontSize: "14px" }}>
+              <CheckCircle size={16} color="#a78bfa" />
+              <span style={{ fontWeight: "700", color: "#c4b5fd", fontSize: "13.5px" }}>
                 Approved Quotations — Ready to Convert to Invoice
               </span>
               <span style={{
@@ -1634,16 +1764,19 @@ const InvoicePage = ({ paidOnly = false }) => {
               <button
                 onClick={(e) => { e.stopPropagation(); fetchApprovedQuotations(); }}
                 style={{
-                  background: "rgba(124,58,237,0.3)",
-                  border: "1px solid rgba(124,58,237,0.5)",
-                  color: "#a78bfa",
+                  background: "rgba(124,58,237,0.22)",
+                  border: "1px solid rgba(124,58,237,0.45)",
+                  color: "#c4b5fd",
                   borderRadius: "6px",
-                  padding: "4px 10px",
+                  padding: "5px 10px",
                   fontSize: "12px",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "5px",
                   cursor: "pointer",
                 }}
               >
-                🔄 Refresh
+                <RefreshCw size={12} /> Refresh
               </button>
               <span style={{ color: "#a78bfa", fontSize: "18px" }}>
                 {showApprovedSection ? "▲" : "▼"}
@@ -1799,37 +1932,37 @@ const InvoicePage = ({ paidOnly = false }) => {
       )}
 
       {/* Invoices Table */}
-      <div style={styles.tableContainer}>
+      <div style={styles.listTableContainer}>
         {invoicesLoading ? (
           <div style={styles.loadingState}>Loading invoices...</div>
         ) : filteredInvoices.length === 0 ? (
           <div style={styles.emptyState}>
-            <p>No invoices found. Click "Create New Invoice" to get started.</p>
+            <p>No invoices found. Click &ldquo;New Invoice&rdquo; to get started.</p>
           </div>
         ) : (
           <>
             <table style={styles.table}>
               <thead>
                 <tr>
-                  <th style={styles.th}>Invoice #</th>
-                  <th style={styles.th}>Date</th>
-                  <th style={styles.th}>Customer</th>
-                  <th style={styles.th}>Phone</th>
-                  <th style={styles.th}>Due Date</th>
-                  <th style={styles.th}>Total ($)</th>
-                  <th style={styles.th}>Payment</th>
-                  <th style={styles.th}>Actions</th>
+                  <th style={styles.listTh}>Invoice #</th>
+                  <th style={styles.listTh}>Date</th>
+                  <th style={styles.listTh}>Customer</th>
+                  <th style={styles.listTh}>Phone</th>
+                  <th style={styles.listTh}>Due Date</th>
+                  <th style={{ ...styles.listTh, textAlign: "right" }}>Total ($)</th>
+                  <th style={styles.listTh}>Payment</th>
+                  <th style={{ ...styles.listTh, textAlign: "center" }}>Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {filteredInvoices.map((invoice) => (
                   <tr key={invoice.id}>
-                    <td style={styles.td}>{invoice.invoice_number || invoice.invoiceNumber}</td>
-                    <td style={styles.td}>{formatDate(invoice.invoice_date || invoice.invoiceDate)}</td>
-                    <td style={styles.td}>{invoice.customer_name || invoice.customerName}</td>
-                    <td style={styles.td}>{invoice.customer_phone || invoice.customerPhone}</td>
-                    <td style={styles.td}>{formatDate(invoice.due_date || invoice.dueDate)}</td>
-                    <td style={styles.td}>${safeNumber(invoice.total).toFixed(2)}</td>
+                    <td style={{ ...styles.td, padding: "12px 14px", color: "#38bdf8", fontWeight: "700" }}>{invoice.invoice_number || invoice.invoiceNumber}</td>
+                    <td style={{ ...styles.td, padding: "12px 14px", color: "#cbd5e1" }}>{formatDate(invoice.invoice_date || invoice.invoiceDate)}</td>
+                    <td style={{ ...styles.td, padding: "12px 14px", fontWeight: "600", color: "#f8fafc" }}>{invoice.customer_name || invoice.customerName}</td>
+                    <td style={{ ...styles.td, padding: "12px 14px", color: "#94a3b8" }}>{invoice.customer_phone || invoice.customerPhone}</td>
+                    <td style={{ ...styles.td, padding: "12px 14px", color: "#cbd5e1" }}>{formatDate(invoice.due_date || invoice.dueDate)}</td>
+                    <td style={{ ...styles.td, padding: "12px 14px", textAlign: "right", fontWeight: "700", color: "#34d399" }}>${safeNumber(invoice.total).toFixed(2)}</td>
                     <td style={styles.td}>
                       <span style={{
                         ...styles.statusBadge,
@@ -1848,6 +1981,15 @@ const InvoicePage = ({ paidOnly = false }) => {
                         >
                           <Eye size={15} />
                         </ActionBtn>
+                        {(invoice.payment_status || invoice.paymentStatus || '').toLowerCase() !== 'paid' && (
+                          <ActionBtn
+                            variant="approve"
+                            title="Mark as Paid (Send to GST Submission)"
+                            onClick={() => handleMarkInvoicePaid(invoice)}
+                          >
+                            <CheckCircle size={15} />
+                          </ActionBtn>
+                        )}
                         <ActionBtn
                           variant="edit"
                           title="Edit Invoice"
@@ -1955,7 +2097,6 @@ const InvoicePage = ({ paidOnly = false }) => {
                       <option value="cash">Cash</option>
                       <option value="paynow">PayNow</option>
                       <option value="bank_transfer">Bank Transfer</option>
-                      <option value="cheque">Cheque</option>
                       <option value="online">Online</option>
                     </select>
                   </div>
@@ -2101,6 +2242,21 @@ const InvoicePage = ({ paidOnly = false }) => {
               )}
 
               <div style={styles.viewActions}>
+                {(viewingInvoice.payment_status || viewingInvoice.paymentStatus || '').toLowerCase() !== 'paid' && (
+                  <button
+                    style={{
+                      ...styles.viewButton,
+                      backgroundColor: "rgba(16, 185, 129, 0.2)",
+                      color: "#34d399",
+                      border: "1px solid rgba(16, 185, 129, 0.4)",
+                      padding: "6px 14px",
+                      fontSize: "13px"
+                    }}
+                    onClick={() => handleMarkInvoicePaid(viewingInvoice)}
+                  >
+                    Mark as Paid (Send to GST)
+                  </button>
+                )}
                 <button
                   style={{
                     ...styles.viewButton,
@@ -2214,12 +2370,12 @@ const InvoicePage = ({ paidOnly = false }) => {
                     </div>
 
                     <div style={styles.formField}>
-                      <label style={styles.label}>Phone *</label>
-                      <input
-                        style={{ ...styles.input, borderColor: customerErrors.phone ? '#ef4444' : '#334155' }}
+                      <label style={styles.label}>Tel (+65) *</label>
+                      <SgPhoneInput
                         value={customer.phone}
-                        onChange={(e) => setCustomer({ ...customer, phone: e.target.value })}
-                        placeholder="e.g. 98604001 or +65 9860 4001"
+                        onChange={(val) => setCustomer({ ...customer, phone: val })}
+                        placeholder="8 digits (e.g. 98604001)"
+                        style={{ borderColor: customerErrors.phone ? '#ef4444' : '#334155' }}
                       />
                       {customerErrors.phone && (
                         <span style={styles.errorText}>{customerErrors.phone}</span>
@@ -2515,7 +2671,6 @@ const InvoicePage = ({ paidOnly = false }) => {
                             <option value="cash">Cash</option>
                             <option value="paynow">PayNow</option>
                             <option value="bank_transfer">Bank Transfer</option>
-                            <option value="cheque">Cheque</option>
                             <option value="online">Online</option>
                           </select>
                         </div>
@@ -2811,23 +2966,79 @@ const InvoicePage = ({ paidOnly = false }) => {
 
 const styles = {
   container: {
-    padding: "30px",
-    color: "#fff",
+    padding: "24px 28px",
+    color: "#f8fafc",
     fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
-    backgroundColor: "#0b1120",
+    backgroundColor: "#0f172a",
     minHeight: "100vh",
+    boxSizing: "border-box",
   },
   header: {
     display: "flex",
     justifyContent: "space-between",
     alignItems: "center",
-    marginBottom: "24px",
+    marginBottom: "18px",
+    flexWrap: "wrap",
+    gap: "12px",
   },
   title: {
-    fontSize: "28px",
-    fontWeight: "600",
-    color: "#fff",
+    fontSize: "24px",
+    fontWeight: "800",
+    color: "#f8fafc",
     margin: 0,
+  },
+  kpiCard: {
+    backgroundColor: "#1e293b",
+    border: "1px solid #334155",
+    borderRadius: "12px",
+    padding: "16px 18px",
+    display: "flex",
+    alignItems: "center",
+    gap: "14px",
+  },
+  kpiIcon: {
+    width: "44px",
+    height: "44px",
+    borderRadius: "12px",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+  },
+  kpiLabel: {
+    fontSize: "11px",
+    color: "#94a3b8",
+    fontWeight: "600",
+    textTransform: "uppercase",
+    letterSpacing: "0.4px",
+  },
+  kpiVal: {
+    fontSize: "21px",
+    fontWeight: "800",
+    color: "#f8fafc",
+    marginTop: "2px",
+  },
+  kpiSub: {
+    fontSize: "11px",
+    color: "#64748b",
+  },
+  listTableContainer: {
+    backgroundColor: "#1e293b",
+    borderRadius: "12px",
+    border: "1px solid #334155",
+    overflowX: "auto",
+  },
+  listTh: {
+    padding: "12px 14px",
+    backgroundColor: "#111827",
+    color: "#94a3b8",
+    fontSize: "11px",
+    fontWeight: "700",
+    textTransform: "uppercase",
+    letterSpacing: "0.45px",
+    borderBottom: "1px solid #334155",
+    textAlign: "left",
+    whiteSpace: "nowrap",
   },
   authMessage: {
     background: "#1e293b",
@@ -2838,27 +3049,26 @@ const styles = {
     margin: "100px auto",
   },
   createButton: {
-    background: "#3b82f6",
+    background: "#2563eb",
     color: "#fff",
-    padding: "12px 24px",
+    padding: "10px 18px",
     border: "none",
     borderRadius: "8px",
-    fontSize: "16px",
+    fontSize: "13px",
     fontWeight: "600",
     cursor: "pointer",
-    transition: "background-color 0.2s",
-    ":hover": {
-      backgroundColor: "#2563eb",
-    },
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "6px",
   },
   filterBar: {
     display: "grid",
     gridTemplateColumns: "2fr 1fr 1fr 1fr 1fr auto",
     gap: "12px",
-    marginBottom: "20px",
-    padding: "16px",
+    marginBottom: "16px",
+    padding: "14px 16px",
     backgroundColor: "#1e293b",
-    borderRadius: "8px",
+    borderRadius: "12px",
     border: "1px solid #334155",
   },
   searchBox: {
