@@ -266,21 +266,21 @@ const MonthlyClaimSheet = ({ project, claim: initialClaim, onClaimUpdated, onExp
               <th rowSpan={2} style={{ ...cellTh, minWidth: 78, textAlign: "right" }}>Qty</th>
               <th rowSpan={2} style={{ ...cellTh, minWidth: 82, textAlign: "right" }}>Rate (S$)</th>
               <th rowSpan={2} style={{ ...cellTh, minWidth: 100, textAlign: "right" }}>Contract Amount (S$)</th>
-              <th colSpan={3} style={{ ...cellTh, textAlign: "center" }}>Previous Cumulative</th>
-              <th colSpan={3} style={{ ...cellTh, textAlign: "center", color: "#34d399" }}>This Claim (Present)</th>
               <th colSpan={3} style={{ ...cellTh, textAlign: "center", color: "#38bdf8" }}>Cumulative To Date</th>
+              <th colSpan={3} style={{ ...cellTh, textAlign: "center" }}>Previous Claim</th>
+              <th colSpan={3} style={{ ...cellTh, textAlign: "center", color: "#34d399" }}>This Claim</th>
               <th rowSpan={2} style={{ ...cellTh, width: 34, textAlign: "center" }}></th>
             </tr>
             <tr>
+              <th style={{ ...cellTh, minWidth: 68, textAlign: "right", color: "#38bdf8" }}>Qty</th>
+              <th style={{ ...cellTh, minWidth: 62, textAlign: "right", color: "#38bdf8" }}>%</th>
+              <th style={{ ...cellTh, minWidth: 92, textAlign: "right", color: "#38bdf8" }}>Amount (S$)</th>
               <th style={{ ...cellTh, minWidth: 68, textAlign: "right" }}>Qty</th>
               <th style={{ ...cellTh, minWidth: 62, textAlign: "right" }}>%</th>
               <th style={{ ...cellTh, minWidth: 88, textAlign: "right" }}>Amount (S$)</th>
               <th style={{ ...cellTh, minWidth: 68, textAlign: "right", color: "#34d399" }}>Qty</th>
               <th style={{ ...cellTh, minWidth: 62, textAlign: "right", color: "#34d399" }}>%</th>
               <th style={{ ...cellTh, minWidth: 92, textAlign: "right", color: "#34d399" }}>Amount (S$)</th>
-              <th style={{ ...cellTh, minWidth: 68, textAlign: "right" }}>Qty</th>
-              <th style={{ ...cellTh, minWidth: 62, textAlign: "right" }}>%</th>
-              <th style={{ ...cellTh, minWidth: 92, textAlign: "right" }}>Amount (S$)</th>
             </tr>
           </thead>
           <tbody>
@@ -299,15 +299,15 @@ const MonthlyClaimSheet = ({ project, claim: initialClaim, onClaimUpdated, onExp
                   <td style={cellTd}>{cellInp(r.qty, v => updateRow(setter, isPartA, idx, "qty", v), "number", "right", 72)}</td>
                   <td style={cellTd}>{cellInp(r.rate, v => updateRow(setter, isPartA, idx, "rate", v), "number", "right", 76)}</td>
                   <td style={{ ...cellTd, textAlign: "right", fontWeight: 600, color: "#cbd5e1", whiteSpace: "nowrap" }}>{fmt(c.contract)}</td>
+                  <td style={cellTd}>{cellInp(dispToDateQty, v => updateRow(setter, isPartA, idx, "toDateQty", v), "number", "right", 64, { borderColor: "#0284c7" })}</td>
+                  <td style={cellTd}>{cellInp(dispToDatePct, v => updateRow(setter, isPartA, idx, "toDatePct", v), "number", "right", 58, { borderColor: "#0284c7" })}</td>
+                  <td style={{ ...cellTd, textAlign: "right", fontWeight: 700, color: "#38bdf8", whiteSpace: "nowrap" }}>{fmt(c.toDateAmt)}</td>
                   <td style={cellTd}>{cellInp(dispPrevQty, v => updateRow(setter, isPartA, idx, "prevQty", v), "number", "right", 64)}</td>
                   <td style={cellTd}>{cellInp(r.prevPct !== undefined ? r.prevPct : c.prevPct, v => updateRow(setter, isPartA, idx, "prevPct", v), "number", "right", 58)}</td>
                   <td style={{ ...cellTd, textAlign: "right", color: "#94a3b8", whiteSpace: "nowrap" }}>{fmt(c.prevAmt)}</td>
                   <td style={cellTd}>{cellInp(dispThisQty, v => updateRow(setter, isPartA, idx, "thisClaimQty", v), "number", "right", 64, { borderColor: "#059669" })}</td>
                   <td style={cellTd}>{cellInp(dispThisPct, v => updateRow(setter, isPartA, idx, "thisClaimPct", v), "number", "right", 58, { borderColor: "#059669" })}</td>
                   <td style={{ ...cellTd, textAlign: "right", fontWeight: 700, color: "#10b981", whiteSpace: "nowrap" }}>{fmt(c.thisClaim)}</td>
-                  <td style={cellTd}>{cellInp(dispToDateQty, v => updateRow(setter, isPartA, idx, "toDateQty", v), "number", "right", 64, { borderColor: "#0284c7" })}</td>
-                  <td style={cellTd}>{cellInp(dispToDatePct, v => updateRow(setter, isPartA, idx, "toDatePct", v), "number", "right", 58, { borderColor: "#0284c7" })}</td>
-                  <td style={{ ...cellTd, textAlign: "right", fontWeight: 700, color: "#38bdf8", whiteSpace: "nowrap" }}>{fmt(c.toDateAmt)}</td>
                   <td style={{ ...cellTd, textAlign: "center" }}>
                     <button
                       type="button"
@@ -328,13 +328,13 @@ const MonthlyClaimSheet = ({ project, claim: initialClaim, onClaimUpdated, onExp
               <td style={{ padding: "10px 8px", textAlign: "right" }}>{fmt(subTotals.contract)}</td>
               <td></td>
               <td></td>
+              <td style={{ padding: "10px 8px", textAlign: "right", color: "#38bdf8" }}>{fmt(subTotals.toDateAmt)}</td>
+              <td></td>
+              <td></td>
               <td style={{ padding: "10px 8px", textAlign: "right", color: "#94a3b8" }}>{fmt(subTotals.prevAmt)}</td>
               <td></td>
               <td></td>
               <td style={{ padding: "10px 8px", textAlign: "right", color: "#34d399", fontWeight: 800 }}>{fmt(subTotals.thisClaim)}</td>
-              <td></td>
-              <td></td>
-              <td style={{ padding: "10px 8px", textAlign: "right", color: "#38bdf8" }}>{fmt(subTotals.toDateAmt)}</td>
               <td></td>
             </tr>
           </tfoot>

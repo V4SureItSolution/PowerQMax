@@ -235,43 +235,81 @@ const GSTReturn = () => {
     { excl: 0, gstPaid: 0, claimable: 0, total: 0 }
   );
 
-  const handlePrintGSTReturn = () => {
+  const handlePrintGSTReturn = (scope = "all") => {
     const periodLabel = period === "All" ? "All Periods" : period;
     const netGst = f5?.box8_netGst || 0;
+
+    const escHtml = (v) =>
+      String(v ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+
+    const useSalesRows = scope === "sales" && tab === 1 && q ? filteredSales : salesRows;
+    const usePurchRows = scope === "purchases" && tab === 2 && q ? filteredPurch : purchRows;
+
+    const repSalesTotals = useSalesRows.reduce(
+      (a, r) => ({
+        excl: a.excl + (parseFloat(r.amountExclGst) || 0),
+        gst: a.gst + (parseFloat(r.gst) || 0),
+        total: a.total + (parseFloat(r.total) || 0),
+      }),
+      { excl: 0, gst: 0, total: 0 }
+    );
+
+    const repPurchTotals = usePurchRows.reduce(
+      (a, r) => ({
+        excl: a.excl + (parseFloat(r.amountExclGst) || 0),
+        gstPaid: a.gstPaid + (parseFloat(r.gstPaid) || 0),
+        claimable: a.claimable + (parseFloat(r.gstClaimable) || 0),
+        total: a.total + (parseFloat(r.total) || 0),
+      }),
+      { excl: 0, gstPaid: 0, claimable: 0, total: 0 }
+    );
+
     const salesHtml =
-      filteredSales
+      useSalesRows
         .map(
           (r, i) => `
       <tr>
         <td style="text-align:center;">${i + 1}</td>
-        <td>${fmtD(r.paymentDate || r.invoiceDate)}</td>
-        <td>${r.invoiceNo}</td>
-        <td>${r.customer || "-"}</td>
-        <td style="text-align:center;">${r.taxCode}</td>
-        <td style="text-align:right;">$${fmt(r.amountExclGst)}</td>
-        <td style="text-align:right;">$${fmt(r.gst)}</td>
-        <td style="text-align:right;">$${fmt(r.total)}</td>
+        <td style="white-space:nowrap;">${escHtml(fmtD(r.paymentDate || r.invoiceDate))}</td>
+        <td style="white-space:nowrap;">${escHtml(fmtD(r.invoiceDate))}</td>
+        <td style="white-space:nowrap;font-weight:700;color:#0b2f6b;">${escHtml(r.invoiceNo)}</td>
+        <td>${escHtml(r.customer || "-")}</td>
+        <td>${escHtml(r.project || "—")}</td>
+        <td style="text-align:center;">
+          <span class="tax-pill ${r.taxCode === "SR" ? "pill-green" : "pill-gray"}">${escHtml(r.taxCode || "-")}</span>
+        </td>
+        <td style="text-align:right;white-space:nowrap;">$${fmt(r.amountExclGst)}</td>
+        <td style="text-align:right;white-space:nowrap;">$${fmt(r.gst)}</td>
+        <td style="text-align:right;white-space:nowrap;font-weight:700;">$${fmt(r.total)}</td>
       </tr>`
         )
-        .join("") || `<tr><td colspan="8" style="text-align:center;">No paid invoices for this period</td></tr>`;
+        .join("") || `<tr><td colspan="10" style="text-align:center;">No paid invoices for this period</td></tr>`;
 
     const purchHtml =
-      filteredPurch
-        .map(
-          (r, i) => `
+      usePurchRows
+        .map((r, i) => {
+          const isClaimable = ["TX", "IM"].includes(r.taxCode);
+          return `
       <tr>
         <td style="text-align:center;">${i + 1}</td>
-        <td>${fmtD(r.billDate)}</td>
-        <td>${r.billNo || "-"}</td>
-        <td>${r.supplier || "-"}</td>
-        <td style="text-align:center;">${r.taxCode || "-"}</td>
-        <td style="text-align:right;">$${fmt(r.amountExclGst)}</td>
-        <td style="text-align:right;">$${fmt(r.gstPaid)}</td>
-        <td style="text-align:right;">$${fmt(r.gstClaimable)}</td>
-        <td style="text-align:right;">$${fmt(r.total)}</td>
-      </tr>`
-        )
-        .join("") || `<tr><td colspan="9" style="text-align:center;">No purchase bills for this period</td></tr>`;
+        <td style="white-space:nowrap;">${escHtml(fmtD(r.billDate))}</td>
+        <td style="white-space:nowrap;font-weight:700;color:#0b2f6b;">${escHtml(r.billNo || "-")}</td>
+        <td>${escHtml(r.supplier || "-")}</td>
+        <td>${escHtml(r.description || "—")}</td>
+        <td style="text-align:center;">
+          <span class="tax-pill ${isClaimable ? "pill-green" : "pill-gray"}">${escHtml(r.taxCode || "-")}</span>
+        </td>
+        <td style="text-align:right;white-space:nowrap;">$${fmt(r.amountExclGst)}</td>
+        <td style="text-align:right;white-space:nowrap;">$${fmt(r.gstPaid)}</td>
+        <td style="text-align:right;white-space:nowrap;font-weight:700;color:${isClaimable ? "#047857" : "#475569"};">$${fmt(r.gstClaimable)}</td>
+        <td style="text-align:right;white-space:nowrap;font-weight:700;">$${fmt(r.total)}</td>
+      </tr>`;
+        })
+        .join("") || `<tr><td colspan="10" style="text-align:center;">No purchase bills for this period</td></tr>`;
 
     const generatedOn = new Date().toLocaleDateString("en-GB", {
       day: "2-digit",
@@ -279,198 +317,298 @@ const GSTReturn = () => {
       year: "numeric",
     });
 
-    const html = `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><title>PowerQmax_GST_F5_${periodLabel}</title>
+    const headerHtml = (reportTitle, subMetaHtml) => `
+      <table class="header-table">
+        <tr>
+          <td class="header-left"><img src="${POWERQ_LOGO_BASE64}" alt="PowerQ Max Logo" /></td>
+          <td class="header-center">
+            <div class="company-name">POWERQ MAX ENGINEERING PTE LTD</div>
+            <div class="company-tags">
+              <span>Electrical</span> &bull;
+              <span>BMS</span> &bull;
+              <span>ELV &amp; Security</span> &bull;
+              <span>Fire Alarm</span> &bull;
+              <span>Renovation</span> &bull;
+              <span>IT</span>
+            </div>
+            <div class="company-info">Company Registration No. (UEN): 202649167W</div>
+            <div class="company-info">10 Jalan Besar, #15-02, Sim Lim Tower, Singapore 208787</div>
+            <div class="company-info"><strong>Tel:</strong> +65 9860 4001 &nbsp;|&nbsp; <strong>Email:</strong> powerqmaxengineering@gmail.com</div>
+          </td>
+          <td class="header-right"><img src="${BCA_LOGO_BASE64}" alt="BCA Logo" /></td>
+        </tr>
+      </table>
+      <div class="divider-container">
+        <div class="divider-thick"></div>
+        <div class="divider-gap"></div>
+        <div class="divider-thin"></div>
+      </div>
+      <div class="doc-title">${reportTitle}</div>
+      <div class="doc-sub">Accounting Period: <strong>${escHtml(periodLabel)}</strong> &nbsp;&bull;&nbsp; Standard GST Rate: <strong>${gstRate}%</strong> &nbsp;&bull;&nbsp; Report Date: <strong>${generatedOn}</strong></div>
+      ${subMetaHtml}`;
+
+    const footerSignHtml = (declText) => `
+      <div class="bottom-sign">
+        <div class="sign-note">
+          <strong>Declaration:</strong> ${declText}<br/>
+          Prepared By: POWERQ MAX ENGINEERING PTE LTD &nbsp;|&nbsp; Date: ${generatedOn}
+        </div>
+        <div class="stamp-wrap">${renderCompanyStamp()}</div>
+      </div>`;
+
+    const f5MetaStrip = `
+      <div class="meta-strip">
+        <span><strong>Paid Sales Invoices:</strong> ${useSalesRows.length} ($${fmt(repSalesTotals.total)})</span>
+        <span><strong>Purchase Bills:</strong> ${usePurchRows.length} ($${fmt(repPurchTotals.total)})</span>
+        <span><strong>${netGst >= 0 ? "Net Payable to IRAS" : "Net Refundable"}:</strong> $${fmt(Math.abs(netGst))}</span>
+      </div>`;
+
+    const salesMetaStrip = `
+      <div class="meta-strip">
+        <span><strong>Total Paid Invoices:</strong> ${useSalesRows.length}${scope === "sales" && tab === 1 && q ? ` (Filter: "${escHtml(search)}")` : ""}</span>
+        <span><strong>Excl. GST:</strong> $${fmt(repSalesTotals.excl)}</span>
+        <span><strong>Output Tax (GST):</strong> $${fmt(repSalesTotals.gst)}</span>
+        <span><strong>Total Incl. GST:</strong> $${fmt(repSalesTotals.total)}</span>
+      </div>`;
+
+    const purchMetaStrip = `
+      <div class="meta-strip">
+        <span><strong>Total Purchase Bills:</strong> ${usePurchRows.length}${scope === "purchases" && tab === 2 && q ? ` (Filter: "${escHtml(search)}")` : ""}</span>
+        <span><strong>Excl. GST:</strong> $${fmt(repPurchTotals.excl)}</span>
+        <span><strong>GST Paid:</strong> $${fmt(repPurchTotals.gstPaid)}</span>
+        <span><strong>Claimable Input Tax:</strong> $${fmt(repPurchTotals.claimable)}</span>
+        <span><strong>Total:</strong> $${fmt(repPurchTotals.total)}</span>
+      </div>`;
+
+    const f5TableHtml = `
+      <h3 style="margin-top:4px;">IRAS Form F5 Summary</h3>
+      <table class="rep">
+        <thead><tr><th style="width:70px;">Box</th><th>Description</th><th style="width:140px;text-align:right;">Amount (SGD)</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Box 1</strong></td><td>Total Value of Standard-Rated Supplies (Paid Invoices)</td><td style="text-align:right;">$${fmt(f5?.box1_stdRatedSupplies)}</td></tr>
+          <tr><td><strong>Box 2</strong></td><td>Total Value of Zero-Rated Supplies</td><td style="text-align:right;">$${fmt(f5?.box2_zeroRatedSupplies)}</td></tr>
+          <tr><td><strong>Box 3</strong></td><td>Total Value of Exempt Supplies</td><td style="text-align:right;">$${fmt(f5?.box3_exemptSupplies)}</td></tr>
+          <tr class="sub-row"><td><strong>Box 4</strong></td><td><strong>Total Supplies (Box 1 + Box 2 + Box 3)</strong></td><td style="text-align:right;"><strong>$${fmt(f5?.box4_totalSupplies)}</strong></td></tr>
+          <tr><td><strong>Box 5</strong></td><td>Total Value of Taxable Purchases</td><td style="text-align:right;">$${fmt(f5?.box5_taxablePurchases)}</td></tr>
+          <tr><td><strong>Box 6</strong></td><td>Output Tax Due (from Paid Invoices)</td><td style="text-align:right;">$${fmt(f5?.box6_outputTax)}</td></tr>
+          <tr><td><strong>Box 7</strong></td><td>Input Tax &amp; Refunds Claimed (Purchase Bills TX / IM)</td><td style="text-align:right;">$${fmt(f5?.box7_inputTax)}</td></tr>
+        </tbody>
+        <tfoot><tr>
+          <td>Box 8</td>
+          <td>Net GST ${netGst >= 0 ? "Payable to IRAS (Box 6 − Box 7)" : "Refundable from IRAS (Box 7 − Box 6)"}</td>
+          <td class="hi" style="text-align:right;">$${fmt(Math.abs(netGst))}</td>
+        </tr></tfoot>
+      </table>`;
+
+    const salesTableHtml = `
+      <h3>Paid Invoices — Output Tax Register (${useSalesRows.length})</h3>
+      <table class="rep">
+        <thead><tr>
+          <th style="width:28px;text-align:center;">No.</th>
+          <th style="width:66px;">Paid Date</th>
+          <th style="width:66px;">Inv Date</th>
+          <th style="width:78px;">Invoice #</th>
+          <th>Customer</th>
+          <th>PO Ref</th>
+          <th style="width:36px;text-align:center;">Code</th>
+          <th style="width:72px;text-align:right;">Excl. GST</th>
+          <th style="width:62px;text-align:right;">GST</th>
+          <th style="width:74px;text-align:right;">Total</th>
+        </tr></thead>
+        <tbody>${salesHtml}</tbody>
+        <tfoot><tr>
+          <td colspan="7">TOTAL PAID INVOICES (${useSalesRows.length})</td>
+          <td style="text-align:right;white-space:nowrap;">$${fmt(repSalesTotals.excl)}</td>
+          <td style="text-align:right;white-space:nowrap;">$${fmt(repSalesTotals.gst)}</td>
+          <td class="hi" style="text-align:right;white-space:nowrap;">$${fmt(repSalesTotals.total)}</td>
+        </tr></tfoot>
+      </table>`;
+
+    const purchTableHtml = `
+      <h3>Purchase Bills — Input Tax Register (${usePurchRows.length})</h3>
+      <table class="rep">
+        <thead><tr>
+          <th style="width:28px;text-align:center;">No.</th>
+          <th style="width:66px;">Bill Date</th>
+          <th style="width:78px;">Bill #</th>
+          <th>Supplier</th>
+          <th>Description</th>
+          <th style="width:36px;text-align:center;">Code</th>
+          <th style="width:68px;text-align:right;">Excl. GST</th>
+          <th style="width:62px;text-align:right;">GST Paid</th>
+          <th style="width:66px;text-align:right;">Claimable</th>
+          <th style="width:72px;text-align:right;">Total</th>
+        </tr></thead>
+        <tbody>${purchHtml}</tbody>
+        <tfoot><tr>
+          <td colspan="6">TOTAL PURCHASE BILLS (${usePurchRows.length})</td>
+          <td style="text-align:right;white-space:nowrap;">$${fmt(repPurchTotals.excl)}</td>
+          <td style="text-align:right;white-space:nowrap;">$${fmt(repPurchTotals.gstPaid)}</td>
+          <td style="text-align:right;white-space:nowrap;">$${fmt(repPurchTotals.claimable)}</td>
+          <td class="hi" style="text-align:right;white-space:nowrap;">$${fmt(repPurchTotals.total)}</td>
+        </tr></tfoot>
+      </table>`;
+
+    let bodySectionsHtml = "";
+    let docTitle = `PowerQmax_GST_F5_${periodLabel}`;
+
+    if (scope === "f5") {
+      docTitle = `PowerQmax_GST_F5_Summary_${periodLabel}`;
+      bodySectionsHtml = `
+        <div class="report-wrap">
+          ${headerHtml("IRAS GST F5 SUBMISSION SUMMARY", f5MetaStrip)}
+          ${f5TableHtml}
+          ${footerSignHtml("Prepared from paid sales invoices and recorded supplier purchase bills in accordance with IRAS GST F5 reporting.")}
+        </div>`;
+    } else if (scope === "sales") {
+      docTitle = `PowerQmax_GST_Paid_Invoices_${periodLabel}`;
+      bodySectionsHtml = `
+        <div class="report-wrap">
+          ${headerHtml("PAID INVOICES — OUTPUT TAX REGISTER", salesMetaStrip)}
+          ${salesTableHtml}
+          ${footerSignHtml("Output tax schedule listing all paid customer sales invoices included in the IRAS GST F5 return.")}
+        </div>`;
+    } else if (scope === "purchases") {
+      docTitle = `PowerQmax_GST_Purchase_Bills_${periodLabel}`;
+      bodySectionsHtml = `
+        <div class="report-wrap">
+          ${headerHtml("PURCHASE BILLS — INPUT TAX REGISTER", purchMetaStrip)}
+          ${purchTableHtml}
+          ${footerSignHtml("Input tax schedule listing all supplier purchase bills and claimable TX/IM GST for the IRAS GST F5 return.")}
+        </div>`;
+    } else {
+      docTitle = `PowerQmax_GST_Full_Return_${periodLabel}`;
+      bodySectionsHtml = `
+        <div class="report-wrap">
+          ${headerHtml("IRAS GST F5 SUBMISSION REPORT", f5MetaStrip)}
+          ${f5TableHtml}
+          <div class="page-brk"></div>
+          ${headerHtml("PAID INVOICES — OUTPUT TAX REGISTER", salesMetaStrip)}
+          ${salesTableHtml}
+          <div class="page-brk"></div>
+          ${headerHtml("PURCHASE BILLS — INPUT TAX REGISTER", purchMetaStrip)}
+          ${purchTableHtml}
+          ${footerSignHtml("Prepared from paid sales invoices and recorded supplier purchase bills in accordance with IRAS GST F5 reporting.")}
+        </div>`;
+    }
+
+    const html = `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><title>${escHtml(docTitle)}</title>
       <style>
+        ${COMPANY_STAMP_CSS}
         * {
           box-sizing: border-box;
           -webkit-print-color-adjust: exact !important;
           print-color-adjust: exact !important;
+          color-adjust: exact !important;
         }
-        @page { size: A4 portrait; margin: 10mm 12mm; }
+        @page { size: A4 portrait; margin: 10mm 11mm; }
         body {
           font-family: Arial, Helvetica, sans-serif;
           margin: 0;
-          padding: 4px 8px;
+          padding: 0 !important;
           color: #0f172a;
           background: #ffffff;
-          font-size: 10px;
+          font-size: 9.5px;
           line-height: 1.3;
         }
         .report-wrap { width: 100%; max-width: 780px; margin: 0 auto; }
+        .page-brk { page-break-before: always; break-before: page; padding-top: 2px; }
         /* Quotation-style Header */
         .header-table { width: 100%; border-collapse: collapse; table-layout: fixed; margin-bottom: 4px; }
-        .header-left { width: 120px; vertical-align: middle; text-align: left; }
-        .header-left img { width: 104px; height: auto; display: block; }
+        .header-left { width: 112px; vertical-align: middle; text-align: left; }
+        .header-left img { width: 98px; height: auto; display: block; }
         .header-center { text-align: center; vertical-align: middle; padding: 0 6px; }
-        .header-right { width: 120px; vertical-align: middle; text-align: right; }
-        .header-right img { width: 64px; height: auto; display: inline-block; }
-        .company-name { color: #0b2f6b; font-size: 13.5pt; font-weight: 800; letter-spacing: 0.3px; margin-bottom: 2px; text-transform: uppercase; }
-        .company-tags { color: #0284c7; font-size: 8.5pt; font-weight: 600; margin-bottom: 3px; }
+        .header-right { width: 112px; vertical-align: middle; text-align: right; }
+        .header-right img { width: 60px; height: auto; display: inline-block; }
+        .company-name { color: #0b2f6b !important; font-size: 13pt; font-weight: 800; letter-spacing: 0.3px; margin-bottom: 2px; text-transform: uppercase; }
+        .company-tags { color: #0284c7 !important; font-size: 8.2pt; font-weight: 600; margin-bottom: 2px; }
         .company-tags span { margin: 0 1px; }
-        .company-info { color: #555555; font-size: 8pt; line-height: 1.35; }
-        .company-info strong { color: #333333; }
-        .divider-container { margin: 6px 0 10px 0; width: 100%; }
+        .company-info { color: #475569 !important; font-size: 7.8pt; line-height: 1.35; }
+        .company-info strong { color: #1e293b !important; }
+        .divider-container { margin: 5px 0 8px 0; width: 100%; }
         .divider-thick { height: 2.5px; background-color: #0b2f6b !important; width: 100%; }
         .divider-gap { height: 2px; }
         .divider-thin { height: 1px; background-color: #38bdf8 !important; width: 100%; }
         /* Report Title */
-        .doc-title { text-align: center; color: #0b2f6b; font-size: 14pt; font-weight: 800; letter-spacing: 1.2px; margin: 2px 0 3px; text-transform: uppercase; }
-        .doc-sub { text-align: center; color: #475569; font-size: 8.5pt; margin-bottom: 10px; }
+        .doc-title { text-align: center; color: #0b2f6b !important; font-size: 13pt; font-weight: 800; letter-spacing: 1px; margin: 2px 0 3px; text-transform: uppercase; }
+        .doc-sub { text-align: center; color: #475569 !important; font-size: 8.2pt; margin-bottom: 8px; }
         .meta-strip {
           display: flex;
           justify-content: space-between;
-          background-color: #f1f5f9 !important;
-          border: 1px solid #cbd5e1;
+          flex-wrap: wrap;
+          gap: 8px;
+          background-color: #e8f0fc !important;
+          border: 1px solid #9db4d4;
           border-radius: 4px;
-          padding: 5px 10px;
-          font-size: 8.5pt;
-          color: #1e293b;
+          padding: 6px 10px;
+          font-size: 8.2pt;
+          color: #0b2f6b !important;
           margin-bottom: 10px;
         }
         /* Section Titles & Tables */
         h3 {
-          color: #0b2f6b;
-          font-size: 9.5pt;
+          color: #0b2f6b !important;
+          font-size: 9.2pt;
           font-weight: 800;
-          margin: 12px 0 5px 0;
+          margin: 10px 0 5px 0;
           padding-left: 7px;
           border-left: 3.5px solid #0284c7;
           text-transform: uppercase;
           letter-spacing: 0.4px;
         }
-        table.rep { width: 100%; border-collapse: collapse; margin-bottom: 10px; }
-        table.rep th, table.rep td { border: 1px solid #cbd5e1; padding: 4.5px 7px; font-size: 8.8pt; text-align: left; }
+        table.rep { width: 100%; border-collapse: collapse; margin-bottom: 10px; table-layout: auto; }
+        table.rep thead { display: table-header-group; }
+        table.rep tr { page-break-inside: avoid; break-inside: avoid; }
+        table.rep th, table.rep td {
+          border: 1px solid #9db4d4;
+          padding: 4.5px 6px;
+          font-size: 8pt;
+          text-align: left;
+          word-break: break-word;
+          vertical-align: middle;
+        }
         table.rep thead th {
           background-color: #0b2f6b !important;
           color: #ffffff !important;
           font-weight: 700;
-          border-color: #0b2f6b;
-          font-size: 8.5pt;
+          border-color: #1e3a6e;
+          font-size: 7.8pt;
         }
-        table.rep tbody tr:nth-child(even) td { background-color: #f8fafc !important; }
+        table.rep tbody tr:nth-child(even) td { background-color: #f8fafd !important; }
         table.rep tbody tr.sub-row td {
           background-color: #e0f2fe !important;
           color: #0b2f6b !important;
           font-weight: 700;
         }
+        table.rep tfoot { display: table-row-group; }
         table.rep tfoot td {
           background-color: #0b2f6b !important;
           color: #ffffff !important;
           font-weight: 800;
           border-color: #0b2f6b;
-          font-size: 9pt;
+          font-size: 8.2pt;
         }
         table.rep tfoot td.hi { color: #fde047 !important; }
+        .tax-pill { display: inline-block; padding: 1px 5px; border-radius: 8px; font-size: 7.2pt; font-weight: 700; }
+        .pill-green { background-color: #dcfce7 !important; color: #166534 !important; border: 1px solid #86efac; }
+        .pill-gray { background-color: #f1f5f9 !important; color: #475569 !important; border: 1px solid #cbd5e1; }
         .bottom-sign {
           display: flex;
           justify-content: space-between;
           align-items: flex-end;
           margin-top: 14px;
           padding-top: 8px;
-          border-top: 1px dashed #cbd5e1;
+          border-top: 1px dashed #9db4d4;
           page-break-inside: avoid;
+          break-inside: avoid;
         }
-        .sign-note { font-size: 8pt; color: #475569; max-width: 65%; line-height: 1.4; }
+        .sign-note { font-size: 8pt; color: #475569 !important; max-width: 65%; line-height: 1.4; }
         .stamp-wrap { flex-shrink: 0; transform: scale(0.85); transform-origin: bottom right; }
-        ${COMPANY_STAMP_CSS}
       </style></head><body>
-      <div class="report-wrap">
-        <table class="header-table">
-          <tr>
-            <td class="header-left"><img src="${POWERQ_LOGO_BASE64}" alt="PowerQ Max Logo" /></td>
-            <td class="header-center">
-              <div class="company-name">POWERQ MAX ENGINEERING PTE LTD</div>
-              <div class="company-tags">
-                <span>Electrical</span> &bull;
-                <span>BMS</span> &bull;
-                <span>ELV &amp; Security</span> &bull;
-                <span>Fire Alarm</span> &bull;
-                <span>Renovation</span> &bull;
-                <span>IT</span>
-              </div>
-              <div class="company-info">Company Registration No. (UEN): 202649167W</div>
-              <div class="company-info">10 Jalan Besar, #15-02, Sim Lim Tower, Singapore 208787</div>
-              <div class="company-info"><strong>Tel:</strong> +65 9860 4001 &nbsp;|&nbsp; <strong>Email:</strong> powerqmaxengineering@gmail.com</div>
-            </td>
-            <td class="header-right"><img src="${BCA_LOGO_BASE64}" alt="BCA Logo" /></td>
-          </tr>
-        </table>
-        <div class="divider-container">
-          <div class="divider-thick"></div>
-          <div class="divider-gap"></div>
-          <div class="divider-thin"></div>
-        </div>
-        <div class="doc-title">IRAS GST F5 SUBMISSION REPORT</div>
-        <div class="doc-sub">Accounting Period: <strong>${periodLabel}</strong> &nbsp;&bull;&nbsp; Standard GST Rate: <strong>${gstRate}%</strong> &nbsp;&bull;&nbsp; Report Date: <strong>${generatedOn}</strong></div>
-        <div class="meta-strip">
-          <span><strong>Paid Sales Invoices:</strong> ${filteredSales.length} ($${fmt(salesTotals.total)})</span>
-          <span><strong>Purchase Bills:</strong> ${filteredPurch.length} ($${fmt(purchTotals.total)})</span>
-          <span><strong>${netGst >= 0 ? "Net Payable to IRAS" : "Net Refundable"}:</strong> $${fmt(Math.abs(netGst))}</span>
-        </div>
-
-        <h3 style="margin-top:4px;">IRAS Form F5 Summary</h3>
-        <table class="rep">
-          <thead><tr><th style="width:70px;">Box</th><th>Description</th><th style="width:140px;text-align:right;">Amount (SGD)</th></tr></thead>
-          <tbody>
-            <tr><td><strong>Box 1</strong></td><td>Total Value of Standard-Rated Supplies (Paid Invoices)</td><td style="text-align:right;">$${fmt(f5?.box1_stdRatedSupplies)}</td></tr>
-            <tr><td><strong>Box 2</strong></td><td>Total Value of Zero-Rated Supplies</td><td style="text-align:right;">$${fmt(f5?.box2_zeroRatedSupplies)}</td></tr>
-            <tr><td><strong>Box 3</strong></td><td>Total Value of Exempt Supplies</td><td style="text-align:right;">$${fmt(f5?.box3_exemptSupplies)}</td></tr>
-            <tr class="sub-row"><td><strong>Box 4</strong></td><td><strong>Total Supplies (Box 1 + Box 2 + Box 3)</strong></td><td style="text-align:right;"><strong>$${fmt(f5?.box4_totalSupplies)}</strong></td></tr>
-            <tr><td><strong>Box 5</strong></td><td>Total Value of Taxable Purchases</td><td style="text-align:right;">$${fmt(f5?.box5_taxablePurchases)}</td></tr>
-            <tr><td><strong>Box 6</strong></td><td>Output Tax Due (from Paid Invoices)</td><td style="text-align:right;">$${fmt(f5?.box6_outputTax)}</td></tr>
-            <tr><td><strong>Box 7</strong></td><td>Input Tax &amp; Refunds Claimed (Purchase Bills TX / IM)</td><td style="text-align:right;">$${fmt(f5?.box7_inputTax)}</td></tr>
-          </tbody>
-          <tfoot><tr>
-            <td>Box 8</td>
-            <td>Net GST ${netGst >= 0 ? "Payable to IRAS (Box 6 − Box 7)" : "Refundable from IRAS (Box 7 − Box 6)"}</td>
-            <td class="hi" style="text-align:right;">$${fmt(Math.abs(netGst))}</td>
-          </tr></tfoot>
-        </table>
-
-        <h3>Paid Invoices — Output Tax Register</h3>
-        <table class="rep">
-          <thead><tr>
-            <th style="width:34px;text-align:center;">No.</th><th>Paid Date</th><th>Invoice #</th><th>Customer</th>
-            <th style="width:48px;text-align:center;">Code</th><th style="text-align:right;">Excl GST</th>
-            <th style="text-align:right;">GST</th><th style="text-align:right;">Total</th>
-          </tr></thead>
-          <tbody>${salesHtml}</tbody>
-          <tfoot><tr>
-            <td colspan="5">TOTAL PAID INVOICES (${filteredSales.length})</td>
-            <td style="text-align:right;">$${fmt(salesTotals.excl)}</td>
-            <td style="text-align:right;">$${fmt(salesTotals.gst)}</td>
-            <td class="hi" style="text-align:right;">$${fmt(salesTotals.total)}</td>
-          </tr></tfoot>
-        </table>
-
-        <h3>Purchase Bills — Input Tax Register</h3>
-        <table class="rep">
-          <thead><tr>
-            <th style="width:34px;text-align:center;">No.</th><th>Bill Date</th><th>Bill #</th><th>Supplier</th>
-            <th style="width:48px;text-align:center;">Code</th><th style="text-align:right;">Excl GST</th>
-            <th style="text-align:right;">GST Paid</th><th style="text-align:right;">Claimable</th><th style="text-align:right;">Total</th>
-          </tr></thead>
-          <tbody>${purchHtml}</tbody>
-          <tfoot><tr>
-            <td colspan="5">TOTAL PURCHASE BILLS (${filteredPurch.length})</td>
-            <td style="text-align:right;">$${fmt(purchTotals.excl)}</td>
-            <td style="text-align:right;">$${fmt(purchTotals.gstPaid)}</td>
-            <td style="text-align:right;">$${fmt(purchTotals.claimable)}</td>
-            <td class="hi" style="text-align:right;">$${fmt(purchTotals.total)}</td>
-          </tr></tfoot>
-        </table>
-
-        <div class="bottom-sign">
-          <div class="sign-note">
-            <strong>Declaration:</strong> Prepared from paid sales invoices and recorded supplier purchase bills in accordance with IRAS GST F5 reporting.<br/>
-            Prepared By: POWERQ MAX ENGINEERING PTE LTD &nbsp;|&nbsp; Date: ${generatedOn}
-          </div>
-          <div class="stamp-wrap">${renderCompanyStamp()}</div>
-        </div>
-      </div>
+      ${bodySectionsHtml}
       ${DOC_PRINT_SCRIPT}
       </body></html>`;
-    printDocumentHtml(html, `PowerQmax_GST_F5_${periodLabel}`);
+    printDocumentHtml(html, docTitle);
   };
 
   const styles = {
@@ -680,10 +818,32 @@ const GSTReturn = () => {
             <FaSyncAlt />
           </button>
           <button
-            style={{ ...styles.btnPrimary, backgroundColor: "#7c3aed" }}
-            onClick={handlePrintGSTReturn}
+            style={{ ...styles.btnPrimary, backgroundColor: "#0b2f6b", border: "1px solid #1d4ed8" }}
+            onClick={() => handlePrintGSTReturn("f5")}
+            title="Print F5 Summary Only"
           >
-            <FaPrint /> Print GST Return
+            <FaPrint /> Print F5 Summary
+          </button>
+          <button
+            style={{ ...styles.btnPrimary, backgroundColor: "#0284c7" }}
+            onClick={() => handlePrintGSTReturn("sales")}
+            title="Print Paid Invoices Register Only"
+          >
+            <FaPrint /> Print Paid Invoices
+          </button>
+          <button
+            style={{ ...styles.btnPrimary, backgroundColor: "#059669" }}
+            onClick={() => handlePrintGSTReturn("purchases")}
+            title="Print Purchase Bills Register Only"
+          >
+            <FaPrint /> Print Purchase Bills
+          </button>
+          <button
+            style={{ ...styles.btnPrimary, backgroundColor: "#7c3aed" }}
+            onClick={() => handlePrintGSTReturn("all")}
+            title="Print Complete GST Return (F5 + Paid Invoices + Purchase Bills)"
+          >
+            <FaPrint /> Print All
           </button>
         </div>
       </div>
@@ -917,7 +1077,16 @@ const GSTReturn = () => {
 
           {/* TAB 1: PAID INVOICES (OUTPUT TAX) */}
           {tab === 1 && (
-            <div style={styles.tableContainer}>
+            <div>
+              <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: "12px" }}>
+                <button
+                  style={{ ...styles.btnPrimary, backgroundColor: "#0284c7" }}
+                  onClick={() => handlePrintGSTReturn("sales")}
+                >
+                  <FaPrint /> Print Paid Invoices
+                </button>
+              </div>
+              <div style={styles.tableContainer}>
               <table style={styles.table}>
                 <thead>
                   <tr>
@@ -994,12 +1163,19 @@ const GSTReturn = () => {
                 )}
               </table>
             </div>
+            </div>
           )}
 
           {/* TAB 2: PURCHASE BILLS (INPUT TAX) */}
           {tab === 2 && (
             <div>
-              <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: "12px" }}>
+              <div style={{ display: "flex", justifyContent: "flex-end", gap: "10px", marginBottom: "12px" }}>
+                <button
+                  style={{ ...styles.btnPrimary, backgroundColor: "#059669" }}
+                  onClick={() => handlePrintGSTReturn("purchases")}
+                >
+                  <FaPrint /> Print Purchase Bills
+                </button>
                 <button style={styles.btnPrimary} onClick={() => navigate("/purchase-bills")}>
                   <FaPlus /> Manage / Add Purchase Bills
                 </button>

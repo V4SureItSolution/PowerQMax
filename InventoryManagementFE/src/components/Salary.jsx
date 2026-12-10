@@ -18,6 +18,8 @@ import {
 } from "react-icons/fa";
 import { Printer, CheckCircle, Pencil, Trash2 } from "lucide-react";
 import { ActionGroup, ActionBtn } from "./ActionMenu";
+import { POWERQ_LOGO_BASE64, BCA_LOGO_BASE64, COMPANY_STAMP_BASE64 } from "../assets/invoiceLogos";
+import { COMPANY_STAMP_CSS, DOC_PRINT_SCRIPT, printDocumentHtml } from "../assets/companyStampHelper";
 
 const API_BASE = `${process.env.REACT_APP_API_URL || "http://127.0.0.1:5000"}/api`;
 
@@ -463,41 +465,174 @@ const Salary = () => {
   const printPayslip = () => {
     const printContent = document.getElementById("payslip-printable-area");
     if (!printContent) return;
-    const printWindow = window.open("", "_blank");
-    printWindow.document.write(`
-      <html>
+    const empName = (selectedPayslip?.employee_name || "Employee").replace(/\s+/g, "_");
+    const periodTag = `${selectedPayslip?.month || ""}_${selectedPayslip?.year || ""}`.replace(/^_|_$/g, "");
+    const docTitle = `PowerQmax_Payslip_${empName}${periodTag ? `_${periodTag}` : ""}`;
+    const html = `<!DOCTYPE html>
+      <html lang="en">
         <head>
-          <title>Payslip - ${selectedPayslip?.employee_name || "Employee"}</title>
+          <meta charset="UTF-8" />
+          <title>${docTitle}</title>
           <style>
-            body { font-family: Arial, sans-serif; padding: 30px; color: #111; margin: 0; }
-            .header { text-align: center; border-bottom: 2px solid #2563eb; padding-bottom: 12px; margin-bottom: 20px; }
-            .company-name { font-size: 22px; font-weight: bold; color: #1e3a8a; }
-            .company-sub { font-size: 13px; color: #555; margin-top: 4px; }
-            .payslip-title { font-size: 18px; font-weight: bold; margin-top: 10px; text-transform: uppercase; letter-spacing: 1px; }
-            .grid-meta { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 20px; font-size: 13px; }
-            .meta-box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 12px; }
-            .table-sec { width: 100%; border-collapse: collapse; margin-bottom: 20px; font-size: 13px; }
-            .table-sec th, .table-sec td { border: 1px solid #cbd5e1; padding: 8px 12px; }
-            .table-sec th { background: #f1f5f9; text-align: left; }
-            .table-sec td.num { text-align: right; }
-            .net-box { background: #eff6ff; border: 2px solid #3b82f6; border-radius: 8px; padding: 16px; text-align: center; margin-bottom: 25px; }
-            .net-label { font-size: 14px; font-weight: bold; color: #1e40af; text-transform: uppercase; }
-            .net-amount { font-size: 28px; font-weight: 800; color: #1d4ed8; margin-top: 4px; }
-            .footer-sig { display: flex; justify-content: space-between; margin-top: 50px; padding-top: 20px; font-size: 13px; }
-            .sig-line { border-top: 1px solid #94a3b8; width: 200px; text-align: center; padding-top: 6px; }
+            ${COMPANY_STAMP_CSS}
+            * {
+              box-sizing: border-box;
+              -webkit-print-color-adjust: exact !important;
+              print-color-adjust: exact !important;
+              color-adjust: exact !important;
+            }
+            @page { size: A4 portrait; margin: 10mm 12mm; }
+            body {
+              font-family: Arial, Helvetica, sans-serif;
+              padding: 6px 8px !important;
+              color: #0f172a;
+              background: #ffffff;
+              margin: 0;
+              font-size: 11px;
+              line-height: 1.35;
+            }
+            .payslip-wrap { width: 100%; max-width: 760px; margin: 0 auto; }
+            .header-table { width: 100%; border-collapse: collapse; table-layout: fixed; margin-bottom: 4px; }
+            .header-left { width: 116px; vertical-align: middle; text-align: left; }
+            .header-left img { width: 102px; height: auto; display: block; }
+            .header-center { text-align: center; vertical-align: middle; padding: 0 6px; }
+            .header-right { width: 116px; vertical-align: middle; text-align: right; }
+            .header-right img { width: 62px; height: auto; display: inline-block; }
+            .company-name { color: #0b2f6b !important; font-size: 13.5pt; font-weight: 800; letter-spacing: 0.3px; margin-bottom: 2px; text-transform: uppercase; }
+            .company-tags { color: #0284c7 !important; font-size: 8.5pt; font-weight: 600; margin-bottom: 3px; }
+            .company-info { color: #475569 !important; font-size: 8pt; line-height: 1.35; }
+            .company-info strong { color: #1e293b !important; }
+            .divider-container { margin: 6px 0 8px 0; width: 100%; }
+            .divider-thick { height: 2.5px; background-color: #0b2f6b !important; width: 100%; }
+            .divider-gap { height: 2px; }
+            .divider-thin { height: 1px; background-color: #38bdf8 !important; width: 100%; }
+            .title-bar {
+              background: #0b2f6b !important;
+              color: #ffffff !important;
+              text-align: center;
+              padding: 7px 12px;
+              font-weight: 800;
+              font-size: 12.5px;
+              letter-spacing: 1px;
+              text-transform: uppercase;
+              border-radius: 3px;
+              margin-bottom: 12px;
+            }
+            .title-bar span { color: #bae6fd !important; font-weight: 600; font-size: 11px; margin-left: 8px; }
+            .grid-meta { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px; font-size: 11px; }
+            .meta-box {
+              background: #f8fafd !important;
+              border: 1px solid #9db4d4;
+              border-radius: 4px;
+              overflow: hidden;
+              padding: 0 !important;
+            }
+            .meta-hdr {
+              background: #e8f0fc !important;
+              color: #0b2f6b !important;
+              font-weight: 800;
+              font-size: 10px;
+              letter-spacing: 0.5px;
+              text-transform: uppercase;
+              padding: 5px 10px;
+              border-bottom: 1px solid #9db4d4;
+            }
+            .meta-body { padding: 8px 10px; }
+            .meta-row { display: flex; justify-content: space-between; gap: 8px; padding: 2.5px 0; border-bottom: 1px dashed #e2e8f0; }
+            .meta-row:last-child { border-bottom: none; }
+            .meta-lbl { font-weight: 700; color: #334155; white-space: nowrap; }
+            .meta-val { color: #0f172a; text-align: right; font-weight: 500; }
+            .status-pill {
+              display: inline-block;
+              padding: 1px 7px;
+              border-radius: 999px;
+              font-size: 10px;
+              font-weight: 700;
+            }
+            .table-sec { width: 100%; border-collapse: collapse; margin-bottom: 14px; font-size: 11.5px; }
+            .table-sec th, .table-sec td { border: 1px solid #9db4d4; padding: 7px 10px; }
+            .table-sec thead th {
+              background: #0b2f6b !important;
+              color: #ffffff !important;
+              font-weight: 700;
+              border-color: #1e3a6e;
+              font-size: 11px;
+            }
+            .table-sec tbody tr:nth-child(even) td { background: #f8fafd !important; }
+            .table-sec tr.subtotal-row td {
+              background: #dbe7f8 !important;
+              color: #0b2f6b !important;
+              font-weight: 800;
+            }
+            .col-earn { color: #065f46 !important; font-weight: 600; }
+            .col-ded { color: #b91c1c !important; font-weight: 600; }
+            .net-box {
+              background: #0b2f6b !important;
+              border: 2px solid #0284c7;
+              border-radius: 6px;
+              padding: 12px 18px;
+              display: flex;
+              justify-content: space-between;
+              align-items: center;
+              margin-bottom: 12px;
+            }
+            .net-label { font-size: 12.5px; font-weight: 800; color: #ffffff !important; text-transform: uppercase; letter-spacing: 0.6px; }
+            .net-sub { font-size: 10px; color: #bae6fd !important; margin-top: 2px; }
+            .net-amount { font-size: 22px; font-weight: 800; color: #fde047 !important; }
+            .cpf-note {
+              font-size: 10.5px;
+              color: #0b2f6b !important;
+              background: #f0f9ff !important;
+              border: 1px solid #bae6fd;
+              border-left: 3.5px solid #0284c7;
+              padding: 7px 10px;
+              border-radius: 3px;
+              margin-bottom: 14px;
+            }
+            .footer-sig {
+              display: grid;
+              grid-template-columns: 1fr 1fr;
+              gap: 24px;
+              margin-top: 18px;
+              page-break-inside: avoid;
+            }
+            .sig-card {
+              border: 1px solid #cbd5e1;
+              background: #fbfdff !important;
+              border-radius: 4px;
+              padding: 8px 12px;
+              text-align: center;
+              font-size: 10.5px;
+              color: #334155;
+            }
+            .sig-card strong { color: #0b2f6b !important; display: block; margin-bottom: 4px; }
+            .sig-space-box {
+              height: 62px;
+              display: flex;
+              align-items: flex-end;
+              justify-content: center;
+              border-bottom: 1px solid #64748b;
+              margin-bottom: 5px;
+              padding-bottom: 3px;
+            }
+            .sig-space-box img { width: 58px; height: 58px; object-fit: contain; mix-blend-mode: multiply; }
+            .doc-foot {
+              display: flex;
+              justify-content: space-between;
+              margin-top: 12px;
+              padding-top: 5px;
+              border-top: 1px solid #cbd5e1;
+              font-size: 9px;
+              color: #64748b;
+            }
           </style>
         </head>
         <body>
           ${printContent.innerHTML}
+          ${DOC_PRINT_SCRIPT}
         </body>
-      </html>
-    `);
-    printWindow.document.close();
-    printWindow.focus();
-    setTimeout(() => {
-      printWindow.print();
-      printWindow.close();
-    }, 400);
+      </html>`;
+    printDocumentHtml(html, docTitle);
   };
 
   const styles = {
@@ -1556,13 +1691,13 @@ const Salary = () => {
       {/* Printable Payslip Modal */}
       {showPayslipModal && selectedPayslip && (
         <div style={styles.modalOverlay}>
-          <div style={{ ...styles.modalCard, maxWidth: "680px", backgroundColor: "#ffffff", color: "#111827" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "16px" }}>
-              <div style={{ display: "flex", gap: "10px" }}>
+          <div style={{ ...styles.modalCard, maxWidth: "780px", backgroundColor: "#ffffff", color: "#0f172a" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px", paddingBottom: "10px", borderBottom: "1px solid #e2e8f0" }}>
+              <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
                 <button
                   onClick={printPayslip}
                   style={{
-                    backgroundColor: "#2563eb",
+                    backgroundColor: "#0b2f6b",
                     color: "#ffffff",
                     padding: "8px 16px",
                     borderRadius: "6px",
@@ -1587,149 +1722,258 @@ const Salary = () => {
             </div>
 
             {/* Printable Content Area */}
-            <div id="payslip-printable-area" style={{ padding: "10px" }}>
-              <div className="header" style={{ textAlign: "center", borderBottom: "2px solid #2563eb", paddingBottom: "12px", marginBottom: "20px" }}>
-                <div className="company-name" style={{ fontSize: "22px", fontWeight: "bold", color: "#1e3a8a" }}>
-                  PowerQ Max Engineering Pte Ltd
-                </div>
-                <div className="company-sub" style={{ fontSize: "12px", color: "#555", marginTop: "2px" }}>
-                  Singapore | Electrical & Engineering Solutions
-                </div>
-                <div className="payslip-title" style={{ fontSize: "16px", fontWeight: "bold", marginTop: "10px", textTransform: "uppercase", letterSpacing: "1px", color: "#334155" }}>
-                  Itemized Pay Slip
-                </div>
-              </div>
+            <div id="payslip-printable-area" style={{ padding: "8px", fontFamily: "Arial, Helvetica, sans-serif", color: "#0f172a" }}>
+              <div className="payslip-wrap" style={{ width: "100%", maxWidth: "760px", margin: "0 auto" }}>
+                {/* PowerQMax Corporate Header */}
+                <table className="header-table" style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed", marginBottom: "4px" }}>
+                  <tbody>
+                    <tr>
+                      <td className="header-left" style={{ width: "116px", verticalAlign: "middle", textAlign: "left", border: "none", padding: 0 }}>
+                        <img src={POWERQ_LOGO_BASE64} alt="PowerQ Max Logo" style={{ width: "102px", height: "auto", display: "block" }} />
+                      </td>
+                      <td className="header-center" style={{ textAlign: "center", verticalAlign: "middle", padding: "0 6px", border: "none" }}>
+                        <div className="company-name" style={{ color: "#0b2f6b", fontSize: "18px", fontWeight: "800", letterSpacing: "0.3px", marginBottom: "2px", textTransform: "uppercase" }}>
+                          POWERQ MAX ENGINEERING PTE LTD
+                        </div>
+                        <div className="company-tags" style={{ color: "#0284c7", fontSize: "11px", fontWeight: "600", marginBottom: "3px" }}>
+                          Electrical &bull; BMS &bull; ELV &amp; Security &bull; Fire Alarm &bull; Renovation &bull; IT
+                        </div>
+                        <div className="company-info" style={{ color: "#475569", fontSize: "10.5px", lineHeight: 1.35 }}>
+                          Company Registration No. (UEN): 202649167W
+                        </div>
+                        <div className="company-info" style={{ color: "#475569", fontSize: "10.5px", lineHeight: 1.35 }}>
+                          10 Jalan Besar, #15-02, Sim Lim Tower, Singapore 208787
+                        </div>
+                        <div className="company-info" style={{ color: "#475569", fontSize: "10.5px", lineHeight: 1.35 }}>
+                          <strong style={{ color: "#1e293b" }}>Tel:</strong> +65 9860 4001 &nbsp;|&nbsp; <strong style={{ color: "#1e293b" }}>Email:</strong> powerqmaxengineering@gmail.com
+                        </div>
+                      </td>
+                      <td className="header-right" style={{ width: "116px", verticalAlign: "middle", textAlign: "right", border: "none", padding: 0 }}>
+                        <img src={BCA_LOGO_BASE64} alt="BCA Logo" style={{ width: "62px", height: "auto", display: "inline-block" }} />
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
 
-              <div className="grid-meta" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "14px", marginBottom: "20px", fontSize: "13px" }}>
-                <div className="meta-box" style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: "6px", padding: "12px" }}>
-                  <div><strong>Employee Name:</strong> {selectedPayslip.employee_name || "Employee"}</div>
-                  <div style={{ marginTop: "4px" }}><strong>Employee ID:</strong> {selectedPayslip.employee_code || "—"}</div>
-                  <div style={{ marginTop: "4px" }}><strong>Designation:</strong> {selectedPayslip.designation || "Staff"}</div>
-                  <div style={{ marginTop: "4px" }}><strong>Department:</strong> {selectedPayslip.department || "General"}</div>
-                  <div style={{ marginTop: "4px" }}><strong>Wage Type:</strong> {(selectedPayslip.salary_type || "monthly") === "daily" ? "Daily Wages (8am–5pm Normal)" : "Monthly Salary (Day-Based)"}</div>
+                <div className="divider-container" style={{ margin: "6px 0 8px 0", width: "100%" }}>
+                  <div className="divider-thick" style={{ height: "2.5px", backgroundColor: "#0b2f6b", width: "100%" }} />
+                  <div className="divider-gap" style={{ height: "2px" }} />
+                  <div className="divider-thin" style={{ height: "1px", backgroundColor: "#38bdf8", width: "100%" }} />
                 </div>
-                <div className="meta-box" style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: "6px", padding: "12px" }}>
-                  <div><strong>Payment Period:</strong> {selectedPayslip.month} {selectedPayslip.year}</div>
-                  <div style={{ marginTop: "4px" }}><strong>Payment Mode:</strong> {selectedPayslip.payment_method}</div>
-                  <div style={{ marginTop: "4px" }}><strong>Payment Status:</strong> {selectedPayslip.payment_status}</div>
-                  <div style={{ marginTop: "4px" }}><strong>Payment Date:</strong> {selectedPayslip.payment_date || "—"}</div>
-                  <div style={{ marginTop: "4px" }}>
-                    <strong>Days / OT:</strong>{" "}
-                    {(selectedPayslip.salary_type || "monthly") === "daily"
-                      ? `${selectedPayslip.days_worked || 0}d @ ${formatSGD(selectedPayslip.base_rate)}/d | 1.5x After 5 PM / 2.0x Sunday`
-                      : `${selectedPayslip.working_days > 0 ? `${selectedPayslip.days_worked || 0}/${selectedPayslip.working_days} days` : "Full Month"} | 1.5x OT / 2.0x Sunday`}
+
+                <div className="title-bar" style={{ background: "#0b2f6b", color: "#ffffff", textAlign: "center", padding: "7px 12px", fontWeight: "800", fontSize: "13px", letterSpacing: "1px", textTransform: "uppercase", borderRadius: "3px", marginBottom: "14px" }}>
+                  ITEMIZED PAY SLIP
+                  <span style={{ color: "#bae6fd", fontWeight: "600", fontSize: "11px", marginLeft: "8px" }}>
+                    ({selectedPayslip.month} {selectedPayslip.year})
+                  </span>
+                </div>
+
+                {/* Employee & Payment Details */}
+                <div className="grid-meta" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", marginBottom: "16px", fontSize: "12px" }}>
+                  <div className="meta-box" style={{ background: "#f8fafd", border: "1px solid #9db4d4", borderRadius: "4px", overflow: "hidden" }}>
+                    <div className="meta-hdr" style={{ background: "#e8f0fc", color: "#0b2f6b", fontWeight: "800", fontSize: "10.5px", letterSpacing: "0.5px", textTransform: "uppercase", padding: "5px 10px", borderBottom: "1px solid #9db4d4" }}>
+                      Employee Information
+                    </div>
+                    <div className="meta-body" style={{ padding: "8px 10px" }}>
+                      <div className="meta-row" style={{ display: "flex", justifyContent: "space-between", padding: "3px 0", borderBottom: "1px dashed #e2e8f0" }}>
+                        <span className="meta-lbl" style={{ fontWeight: "700", color: "#334155" }}>Employee Name</span>
+                        <span className="meta-val" style={{ color: "#0b2f6b", fontWeight: "700" }}>{selectedPayslip.employee_name || "Employee"}</span>
+                      </div>
+                      <div className="meta-row" style={{ display: "flex", justifyContent: "space-between", padding: "3px 0", borderBottom: "1px dashed #e2e8f0" }}>
+                        <span className="meta-lbl" style={{ fontWeight: "700", color: "#334155" }}>Employee ID</span>
+                        <span className="meta-val" style={{ color: "#0f172a" }}>{selectedPayslip.employee_code || "—"}</span>
+                      </div>
+                      <div className="meta-row" style={{ display: "flex", justifyContent: "space-between", padding: "3px 0", borderBottom: "1px dashed #e2e8f0" }}>
+                        <span className="meta-lbl" style={{ fontWeight: "700", color: "#334155" }}>Designation</span>
+                        <span className="meta-val" style={{ color: "#0f172a" }}>{selectedPayslip.designation || "Staff"}</span>
+                      </div>
+                      <div className="meta-row" style={{ display: "flex", justifyContent: "space-between", padding: "3px 0", borderBottom: "1px dashed #e2e8f0" }}>
+                        <span className="meta-lbl" style={{ fontWeight: "700", color: "#334155" }}>Department</span>
+                        <span className="meta-val" style={{ color: "#0f172a" }}>{selectedPayslip.department || "General"}</span>
+                      </div>
+                      <div className="meta-row" style={{ display: "flex", justifyContent: "space-between", padding: "3px 0" }}>
+                        <span className="meta-lbl" style={{ fontWeight: "700", color: "#334155" }}>Wage Type</span>
+                        <span className="meta-val" style={{ color: "#0284c7", fontWeight: "600" }}>
+                          {(selectedPayslip.salary_type || "monthly") === "daily" ? "Daily Wages (8am–5pm)" : "Monthly Salary"}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="meta-box" style={{ background: "#f8fafd", border: "1px solid #9db4d4", borderRadius: "4px", overflow: "hidden" }}>
+                    <div className="meta-hdr" style={{ background: "#e8f0fc", color: "#0b2f6b", fontWeight: "800", fontSize: "10.5px", letterSpacing: "0.5px", textTransform: "uppercase", padding: "5px 10px", borderBottom: "1px solid #9db4d4" }}>
+                      Payment &amp; Attendance Summary
+                    </div>
+                    <div className="meta-body" style={{ padding: "8px 10px" }}>
+                      <div className="meta-row" style={{ display: "flex", justifyContent: "space-between", padding: "3px 0", borderBottom: "1px dashed #e2e8f0" }}>
+                        <span className="meta-lbl" style={{ fontWeight: "700", color: "#334155" }}>Payment Period</span>
+                        <span className="meta-val" style={{ color: "#0b2f6b", fontWeight: "700" }}>{selectedPayslip.month} {selectedPayslip.year}</span>
+                      </div>
+                      <div className="meta-row" style={{ display: "flex", justifyContent: "space-between", padding: "3px 0", borderBottom: "1px dashed #e2e8f0" }}>
+                        <span className="meta-lbl" style={{ fontWeight: "700", color: "#334155" }}>Payment Mode</span>
+                        <span className="meta-val" style={{ color: "#0f172a" }}>{selectedPayslip.payment_method}</span>
+                      </div>
+                      <div className="meta-row" style={{ display: "flex", justifyContent: "space-between", padding: "3px 0", borderBottom: "1px dashed #e2e8f0" }}>
+                        <span className="meta-lbl" style={{ fontWeight: "700", color: "#334155" }}>Payment Status</span>
+                        <span className="meta-val">
+                          <span
+                            className="status-pill"
+                            style={{
+                              display: "inline-block",
+                              padding: "1px 8px",
+                              borderRadius: "999px",
+                              fontSize: "10.5px",
+                              fontWeight: "700",
+                              background: selectedPayslip.payment_status === "Paid" ? "#dcfce7" : "#fef3c7",
+                              color: selectedPayslip.payment_status === "Paid" ? "#166534" : "#92400e",
+                              border: `1px solid ${selectedPayslip.payment_status === "Paid" ? "#86efac" : "#fcd34d"}`,
+                            }}
+                          >
+                            {selectedPayslip.payment_status}
+                          </span>
+                        </span>
+                      </div>
+                      <div className="meta-row" style={{ display: "flex", justifyContent: "space-between", padding: "3px 0", borderBottom: "1px dashed #e2e8f0" }}>
+                        <span className="meta-lbl" style={{ fontWeight: "700", color: "#334155" }}>Payment Date</span>
+                        <span className="meta-val" style={{ color: "#0f172a" }}>{selectedPayslip.payment_date || "—"}</span>
+                      </div>
+                      <div className="meta-row" style={{ display: "flex", justifyContent: "space-between", padding: "3px 0" }}>
+                        <span className="meta-lbl" style={{ fontWeight: "700", color: "#334155" }}>Days / OT</span>
+                        <span className="meta-val" style={{ color: "#0f172a" }}>
+                          {(selectedPayslip.salary_type || "monthly") === "daily"
+                            ? `${selectedPayslip.days_worked || 0}d @ ${formatSGD(selectedPayslip.base_rate)}/d`
+                            : `${selectedPayslip.working_days > 0 ? `${selectedPayslip.days_worked || 0}/${selectedPayslip.working_days} days` : "Full Month"}`}
+                        </span>
+                      </div>
+                    </div>
                   </div>
                 </div>
-              </div>
 
-              {/* Earnings & Deductions Tables */}
-              <table className="table-sec" style={{ width: "100%", borderCollapse: "collapse", marginBottom: "16px", fontSize: "13px" }}>
-                <thead>
-                  <tr style={{ background: "#f1f5f9" }}>
-                    <th style={{ border: "1px solid #cbd5e1", padding: "8px 12px", textAlign: "left" }}>Item Description</th>
-                    <th style={{ border: "1px solid #cbd5e1", padding: "8px 12px", textAlign: "right" }}>Earnings (SGD $)</th>
-                    <th style={{ border: "1px solid #cbd5e1", padding: "8px 12px", textAlign: "right" }}>Deductions (SGD $)</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td style={{ border: "1px solid #cbd5e1", padding: "8px 12px" }}>
-                      {(selectedPayslip.salary_type || "monthly") === "daily"
-                        ? `Daily Wages — 8:00 AM – 5:00 PM (${selectedPayslip.days_worked || 0} days × ${formatSGD(selectedPayslip.base_rate)}/day)`
-                        : `Basic Salary${selectedPayslip.working_days > 0 ? ` (${selectedPayslip.days_worked || 0}/${selectedPayslip.working_days} days)` : ""}`}
-                    </td>
-                    <td style={{ border: "1px solid #cbd5e1", padding: "8px 12px", textAlign: "right" }}>{formatSGD(selectedPayslip.basic_salary)}</td>
-                    <td style={{ border: "1px solid #cbd5e1", padding: "8px 12px", textAlign: "right" }}>—</td>
-                  </tr>
-                  {selectedPayslip.allowances > 0 && (
-                    <tr>
-                      <td style={{ border: "1px solid #cbd5e1", padding: "8px 12px" }}>Allowances (Transport/Meal)</td>
-                      <td style={{ border: "1px solid #cbd5e1", padding: "8px 12px", textAlign: "right" }}>{formatSGD(selectedPayslip.allowances)}</td>
-                      <td style={{ border: "1px solid #cbd5e1", padding: "8px 12px", textAlign: "right" }}>—</td>
+                {/* Earnings & Deductions Tables */}
+                <table className="table-sec" style={{ width: "100%", borderCollapse: "collapse", marginBottom: "16px", fontSize: "12.5px" }}>
+                  <thead>
+                    <tr style={{ background: "#0b2f6b", color: "#ffffff" }}>
+                      <th style={{ border: "1px solid #1e3a6e", padding: "8px 12px", textAlign: "left", background: "#0b2f6b", color: "#ffffff" }}>Item Description</th>
+                      <th style={{ border: "1px solid #1e3a6e", padding: "8px 12px", textAlign: "right", background: "#0b2f6b", color: "#ffffff" }}>Earnings (SGD $)</th>
+                      <th style={{ border: "1px solid #1e3a6e", padding: "8px 12px", textAlign: "right", background: "#0b2f6b", color: "#ffffff" }}>Deductions (SGD $)</th>
                     </tr>
-                  )}
-                  {(selectedPayslip.standard_ot_pay > 0 || selectedPayslip.sunday_pay > 0) ? (
-                    <>
-                      {selectedPayslip.standard_ot_pay > 0 && (
-                        <tr>
-                          <td style={{ border: "1px solid #cbd5e1", padding: "8px 12px" }}>
-                            Overtime After 5 PM ({selectedPayslip.ot_hours_15 || 0} hrs × 1.5x)
-                          </td>
-                          <td style={{ border: "1px solid #cbd5e1", padding: "8px 12px", textAlign: "right" }}>{formatSGD(selectedPayslip.standard_ot_pay)}</td>
-                          <td style={{ border: "1px solid #cbd5e1", padding: "8px 12px", textAlign: "right" }}>—</td>
-                        </tr>
-                      )}
-                      {selectedPayslip.sunday_pay > 0 && (
-                        <tr>
-                          <td style={{ border: "1px solid #cbd5e1", padding: "8px 12px" }}>
-                            Sunday Work ({selectedPayslip.sunday_days > 0 ? `${selectedPayslip.sunday_days} day(s)` : ""}{selectedPayslip.sunday_days > 0 && selectedPayslip.sunday_hours_20 > 0 ? " + " : ""}{selectedPayslip.sunday_hours_20 > 0 ? `${selectedPayslip.sunday_hours_20} hrs` : ""} × 2.0x)
-                          </td>
-                          <td style={{ border: "1px solid #cbd5e1", padding: "8px 12px", textAlign: "right" }}>{formatSGD(selectedPayslip.sunday_pay)}</td>
-                          <td style={{ border: "1px solid #cbd5e1", padding: "8px 12px", textAlign: "right" }}>—</td>
-                        </tr>
-                      )}
-                    </>
-                  ) : selectedPayslip.overtime_pay > 0 ? (
+                  </thead>
+                  <tbody>
                     <tr>
-                      <td style={{ border: "1px solid #cbd5e1", padding: "8px 12px" }}>Overtime Pay</td>
-                      <td style={{ border: "1px solid #cbd5e1", padding: "8px 12px", textAlign: "right" }}>{formatSGD(selectedPayslip.overtime_pay)}</td>
-                      <td style={{ border: "1px solid #cbd5e1", padding: "8px 12px", textAlign: "right" }}>—</td>
+                      <td style={{ border: "1px solid #9db4d4", padding: "8px 12px" }}>
+                        {(selectedPayslip.salary_type || "monthly") === "daily"
+                          ? `Daily Wages — 8:00 AM – 5:00 PM (${selectedPayslip.days_worked || 0} days × ${formatSGD(selectedPayslip.base_rate)}/day)`
+                          : `Basic Salary${selectedPayslip.working_days > 0 ? ` (${selectedPayslip.days_worked || 0}/${selectedPayslip.working_days} days)` : ""}`}
+                      </td>
+                      <td className="col-earn" style={{ border: "1px solid #9db4d4", padding: "8px 12px", textAlign: "right", color: "#065f46", fontWeight: "600" }}>{formatSGD(selectedPayslip.basic_salary)}</td>
+                      <td style={{ border: "1px solid #9db4d4", padding: "8px 12px", textAlign: "right", color: "#64748b" }}>—</td>
                     </tr>
-                  ) : null}
-                  {selectedPayslip.bonus > 0 && (
-                    <tr>
-                      <td style={{ border: "1px solid #cbd5e1", padding: "8px 12px" }}>Bonus / Incentives</td>
-                      <td style={{ border: "1px solid #cbd5e1", padding: "8px 12px", textAlign: "right" }}>{formatSGD(selectedPayslip.bonus)}</td>
-                      <td style={{ border: "1px solid #cbd5e1", padding: "8px 12px", textAlign: "right" }}>—</td>
+                    {selectedPayslip.allowances > 0 && (
+                      <tr>
+                        <td style={{ border: "1px solid #9db4d4", padding: "8px 12px" }}>Allowances (Transport/Meal)</td>
+                        <td className="col-earn" style={{ border: "1px solid #9db4d4", padding: "8px 12px", textAlign: "right", color: "#065f46", fontWeight: "600" }}>{formatSGD(selectedPayslip.allowances)}</td>
+                        <td style={{ border: "1px solid #9db4d4", padding: "8px 12px", textAlign: "right", color: "#64748b" }}>—</td>
+                      </tr>
+                    )}
+                    {(selectedPayslip.standard_ot_pay > 0 || selectedPayslip.sunday_pay > 0) ? (
+                      <>
+                        {selectedPayslip.standard_ot_pay > 0 && (
+                          <tr>
+                            <td style={{ border: "1px solid #9db4d4", padding: "8px 12px" }}>
+                              Overtime After 5 PM ({selectedPayslip.ot_hours_15 || 0} hrs × 1.5x)
+                            </td>
+                            <td className="col-earn" style={{ border: "1px solid #9db4d4", padding: "8px 12px", textAlign: "right", color: "#065f46", fontWeight: "600" }}>{formatSGD(selectedPayslip.standard_ot_pay)}</td>
+                            <td style={{ border: "1px solid #9db4d4", padding: "8px 12px", textAlign: "right", color: "#64748b" }}>—</td>
+                          </tr>
+                        )}
+                        {selectedPayslip.sunday_pay > 0 && (
+                          <tr>
+                            <td style={{ border: "1px solid #9db4d4", padding: "8px 12px" }}>
+                              Sunday Work ({selectedPayslip.sunday_days > 0 ? `${selectedPayslip.sunday_days} day(s)` : ""}{selectedPayslip.sunday_days > 0 && selectedPayslip.sunday_hours_20 > 0 ? " + " : ""}{selectedPayslip.sunday_hours_20 > 0 ? `${selectedPayslip.sunday_hours_20} hrs` : ""} × 2.0x)
+                            </td>
+                            <td className="col-earn" style={{ border: "1px solid #9db4d4", padding: "8px 12px", textAlign: "right", color: "#065f46", fontWeight: "600" }}>{formatSGD(selectedPayslip.sunday_pay)}</td>
+                            <td style={{ border: "1px solid #9db4d4", padding: "8px 12px", textAlign: "right", color: "#64748b" }}>—</td>
+                          </tr>
+                        )}
+                      </>
+                    ) : selectedPayslip.overtime_pay > 0 ? (
+                      <tr>
+                        <td style={{ border: "1px solid #9db4d4", padding: "8px 12px" }}>Overtime Pay</td>
+                        <td className="col-earn" style={{ border: "1px solid #9db4d4", padding: "8px 12px", textAlign: "right", color: "#065f46", fontWeight: "600" }}>{formatSGD(selectedPayslip.overtime_pay)}</td>
+                        <td style={{ border: "1px solid #9db4d4", padding: "8px 12px", textAlign: "right", color: "#64748b" }}>—</td>
+                      </tr>
+                    ) : null}
+                    {selectedPayslip.bonus > 0 && (
+                      <tr>
+                        <td style={{ border: "1px solid #9db4d4", padding: "8px 12px" }}>Bonus / Incentives</td>
+                        <td className="col-earn" style={{ border: "1px solid #9db4d4", padding: "8px 12px", textAlign: "right", color: "#065f46", fontWeight: "600" }}>{formatSGD(selectedPayslip.bonus)}</td>
+                        <td style={{ border: "1px solid #9db4d4", padding: "8px 12px", textAlign: "right", color: "#64748b" }}>—</td>
+                      </tr>
+                    )}
+                    {selectedPayslip.cpf_employee > 0 && (
+                      <tr>
+                        <td style={{ border: "1px solid #9db4d4", padding: "8px 12px" }}>Employee CPF Contribution</td>
+                        <td style={{ border: "1px solid #9db4d4", padding: "8px 12px", textAlign: "right", color: "#64748b" }}>—</td>
+                        <td className="col-ded" style={{ border: "1px solid #9db4d4", padding: "8px 12px", textAlign: "right", color: "#b91c1c", fontWeight: "600" }}>{formatSGD(selectedPayslip.cpf_employee)}</td>
+                      </tr>
+                    )}
+                    {selectedPayslip.deductions > 0 && (
+                      <tr>
+                        <td style={{ border: "1px solid #9db4d4", padding: "8px 12px" }}>Other Deductions / Unpaid Leave</td>
+                        <td style={{ border: "1px solid #9db4d4", padding: "8px 12px", textAlign: "right", color: "#64748b" }}>—</td>
+                        <td className="col-ded" style={{ border: "1px solid #9db4d4", padding: "8px 12px", textAlign: "right", color: "#b91c1c", fontWeight: "600" }}>{formatSGD(selectedPayslip.deductions)}</td>
+                      </tr>
+                    )}
+                    <tr className="subtotal-row" style={{ fontWeight: "800", background: "#dbe7f8", color: "#0b2f6b" }}>
+                      <td style={{ border: "1px solid #9db4d4", padding: "8px 12px" }}>Gross Earnings / Total Deductions</td>
+                      <td style={{ border: "1px solid #9db4d4", padding: "8px 12px", textAlign: "right", color: "#065f46" }}>{formatSGD(selectedPayslip.gross_salary)}</td>
+                      <td style={{ border: "1px solid #9db4d4", padding: "8px 12px", textAlign: "right", color: "#b91c1c" }}>
+                        {formatSGD((selectedPayslip.deductions || 0) + (selectedPayslip.cpf_employee || 0))}
+                      </td>
                     </tr>
-                  )}
-                  {selectedPayslip.cpf_employee > 0 && (
-                    <tr>
-                      <td style={{ border: "1px solid #cbd5e1", padding: "8px 12px" }}>Employee CPF Contribution</td>
-                      <td style={{ border: "1px solid #cbd5e1", padding: "8px 12px", textAlign: "right" }}>—</td>
-                      <td style={{ border: "1px solid #cbd5e1", padding: "8px 12px", textAlign: "right", color: "#dc2626" }}>{formatSGD(selectedPayslip.cpf_employee)}</td>
-                    </tr>
-                  )}
-                  {selectedPayslip.deductions > 0 && (
-                    <tr>
-                      <td style={{ border: "1px solid #cbd5e1", padding: "8px 12px" }}>Other Deductions / Unpaid Leave</td>
-                      <td style={{ border: "1px solid #cbd5e1", padding: "8px 12px", textAlign: "right" }}>—</td>
-                      <td style={{ border: "1px solid #cbd5e1", padding: "8px 12px", textAlign: "right", color: "#dc2626" }}>{formatSGD(selectedPayslip.deductions)}</td>
-                    </tr>
-                  )}
-                  <tr style={{ fontWeight: "bold", background: "#f8fafc" }}>
-                    <td style={{ border: "1px solid #cbd5e1", padding: "8px 12px" }}>Subtotals</td>
-                    <td style={{ border: "1px solid #cbd5e1", padding: "8px 12px", textAlign: "right" }}>{formatSGD(selectedPayslip.gross_salary)}</td>
-                    <td style={{ border: "1px solid #cbd5e1", padding: "8px 12px", textAlign: "right", color: "#dc2626" }}>
-                      {formatSGD((selectedPayslip.deductions || 0) + (selectedPayslip.cpf_employee || 0))}
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
+                  </tbody>
+                </table>
 
-              {/* Net Pay Callout */}
-              <div className="net-box" style={{ background: "#eff6ff", border: "2px solid #3b82f6", borderRadius: "8px", padding: "14px", textAlign: "center", marginBottom: "20px" }}>
-                <div className="net-label" style={{ fontSize: "13px", fontWeight: "bold", color: "#1e40af", textTransform: "uppercase" }}>
-                  Net Take-Home Pay (SGD)
+                {/* Net Pay Callout */}
+                <div className="net-box" style={{ background: "#0b2f6b", border: "2px solid #0284c7", borderRadius: "6px", padding: "14px 18px", display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "14px" }}>
+                  <div>
+                    <div className="net-label" style={{ fontSize: "13px", fontWeight: "800", color: "#ffffff", textTransform: "uppercase", letterSpacing: "0.6px" }}>
+                      Net Take-Home Pay (SGD)
+                    </div>
+                    <div className="net-sub" style={{ fontSize: "11px", color: "#bae6fd", marginTop: "2px" }}>
+                      Mode: {selectedPayslip.payment_method || "Bank Transfer"} &bull; Status: {selectedPayslip.payment_status || "Pending"}
+                    </div>
+                  </div>
+                  <div className="net-amount" style={{ fontSize: "24px", fontWeight: "800", color: "#fde047" }}>
+                    {formatSGD(selectedPayslip.net_salary)}
+                  </div>
                 </div>
-                <div className="net-amount" style={{ fontSize: "26px", fontWeight: "800", color: "#1d4ed8", marginTop: "2px" }}>
-                  {formatSGD(selectedPayslip.net_salary)}
-                </div>
-              </div>
 
-              {selectedPayslip.cpf_employer > 0 && (
-                <div style={{ fontSize: "11px", color: "#64748b", marginBottom: "20px", background: "#f8fafc", padding: "8px", borderRadius: "4px" }}>
-                  * Employer CPF Contribution: {formatSGD(selectedPayslip.cpf_employer)} (paid by employer to CPF Board directly).
-                </div>
-              )}
+                {selectedPayslip.cpf_employer > 0 && (
+                  <div className="cpf-note" style={{ fontSize: "11px", color: "#0b2f6b", marginBottom: "16px", background: "#f0f9ff", border: "1px solid #bae6fd", borderLeft: "3.5px solid #0284c7", padding: "8px 10px", borderRadius: "3px" }}>
+                    * <strong>Employer CPF Contribution:</strong> {formatSGD(selectedPayslip.cpf_employer)} (paid directly by employer to CPF Board).
+                  </div>
+                )}
 
-              {/* Signatures */}
-              <div className="footer-sig" style={{ display: "flex", justifyContent: "space-between", marginTop: "40px", paddingTop: "15px", fontSize: "12px", color: "#475569" }}>
-                <div className="sig-line" style={{ borderTop: "1px solid #94a3b8", width: "180px", textAlign: "center", paddingTop: "6px" }}>
-                  Employer Signature
+                {/* Signatures */}
+                <div className="footer-sig" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "24px", marginTop: "18px" }}>
+                  <div className="sig-card" style={{ border: "1px solid #cbd5e1", background: "#fbfdff", borderRadius: "4px", padding: "8px 12px", textAlign: "center", fontSize: "11px", color: "#334155" }}>
+                    <strong style={{ color: "#0b2f6b", display: "block", marginBottom: "4px" }}>For POWERQ MAX ENGINEERING PTE LTD</strong>
+                    <div className="sig-space-box" style={{ height: "62px", display: "flex", alignItems: "flex-end", justifyContent: "center", borderBottom: "1px solid #64748b", marginBottom: "5px", paddingBottom: "3px" }}>
+                      <img src={COMPANY_STAMP_BASE64} alt="PowerQ Max Company Stamp" className="company-stamp" style={{ width: "58px", height: "58px", objectFit: "contain" }} />
+                    </div>
+                    <div>Authorised Signatory / Company Stamp</div>
+                  </div>
+                  <div className="sig-card" style={{ border: "1px solid #cbd5e1", background: "#fbfdff", borderRadius: "4px", padding: "8px 12px", textAlign: "center", fontSize: "11px", color: "#334155" }}>
+                    <strong style={{ color: "#0b2f6b", display: "block", marginBottom: "4px" }}>Received &amp; Acknowledged By</strong>
+                    <div className="sig-space-box" style={{ height: "62px", display: "flex", alignItems: "flex-end", justifyContent: "center", borderBottom: "1px solid #64748b", marginBottom: "5px", paddingBottom: "3px" }} />
+                    <div>{selectedPayslip.employee_name || "Employee Signature"} &nbsp;|&nbsp; Date: _____________</div>
+                  </div>
                 </div>
-                <div className="sig-line" style={{ borderTop: "1px solid #94a3b8", width: "180px", textAlign: "center", paddingTop: "6px" }}>
-                  Employee Signature
+
+                <div className="doc-foot" style={{ display: "flex", justifyContent: "space-between", marginTop: "12px", paddingTop: "5px", borderTop: "1px solid #cbd5e1", fontSize: "9.5px", color: "#64748b" }}>
+                  <span>POWERQ MAX ENGINEERING PTE LTD</span>
+                  <span>Itemized Pay Slip &bull; {selectedPayslip.month} {selectedPayslip.year}</span>
                 </div>
               </div>
             </div>

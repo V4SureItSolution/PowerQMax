@@ -2,6 +2,22 @@
 from app import db
 from datetime import datetime
 
+def compute_mom_rates(pay_type='Monthly', salary=0.0, normal_hours_per_day=8.0):
+    """Calculate MOM statutory hourly, 1.5x OT, and 2.0x OT rates."""
+    ptype = (pay_type or 'Monthly').strip().lower()
+    sal = float(salary or 0.0)
+    norm_hrs = float(normal_hours_per_day or 8.0)
+    if ptype == 'daily':
+        hourly = (sal / norm_hrs) if (sal > 0 and norm_hrs > 0) else 0.0
+    else:
+        hourly = (12.0 * sal) / (52.0 * 44.0) if sal > 0 else 0.0
+    return {
+        'hourly_rate': round(hourly, 4),
+        'ot_15_rate': round(hourly * 1.5, 4),
+        'ot_20_rate': round(hourly * 2.0, 4),
+    }
+
+
 class Employee(db.Model):
     """Employee Model (Singapore Work Pass & Employment)"""
     __tablename__ = 'employees'
@@ -41,6 +57,13 @@ class Employee(db.Model):
     # User type field (references name in user_types table)
     user_type = db.Column(db.String(50), nullable=False, default='employee')
     address = db.Column(db.Text)
+
+    # Payroll & Attendance Settings (MOM / Timesheet settings)
+    pass_type = db.Column(db.String(50), default='Work Permit')   # Work Permit, S Pass, EP, Singapore Citizen, PR
+    pay_type = db.Column(db.String(20), default='Monthly')        # Monthly or Daily
+    salary = db.Column(db.Float, default=0.0)                     # Monthly basic salary or Daily salary
+    normal_hours_per_day = db.Column(db.Float, default=8.0)       # Normal hours per day (default 8)
+    ot_eligible = db.Column(db.String(5), default='Y')            # Y or N
     
     # Legacy / optional fields preserved for backwards compatibility
     aadhar_card_number = db.Column(db.String(20))
@@ -99,6 +122,18 @@ class Employee(db.Model):
             'company_id': self.company_id,
             'user_type': self.user_type,
             'address': self.address,
+
+            # Payroll & Attendance Settings
+            'pass_type': self.pass_type or 'Work Permit',
+            'pay_type': self.pay_type or 'Monthly',
+            'salary': float(self.salary or 0.0),
+            'normal_hours_per_day': float(self.normal_hours_per_day if self.normal_hours_per_day is not None else 8.0),
+            'ot_eligible': (self.ot_eligible or 'Y').upper(),
+            **compute_mom_rates(
+                self.pay_type or 'Monthly',
+                self.salary or 0.0,
+                self.normal_hours_per_day if self.normal_hours_per_day is not None else 8.0,
+            ),
             
             # Legacy fields
             'aadhar_card_number': self.aadhar_card_number,
@@ -142,6 +177,11 @@ def ensure_employee_schema(engine=None):
                     ('pass_renewed_date', "DATE NULL"),
                     ('multiple_journey_visa', "VARCHAR(50) DEFAULT 'Issued'"),
                     ('work_pass_attachment', "VARCHAR(255) NULL"),
+                    ('pass_type', "VARCHAR(50) DEFAULT 'Work Permit'"),
+                    ('pay_type', "VARCHAR(20) DEFAULT 'Monthly'"),
+                    ('salary', "FLOAT DEFAULT 0.0"),
+                    ('normal_hours_per_day', "FLOAT DEFAULT 8.0"),
+                    ('ot_eligible', "VARCHAR(5) DEFAULT 'Y'"),
                 ]
                 for col_name, col_sql in col_defs:
                     if col_name not in columns:

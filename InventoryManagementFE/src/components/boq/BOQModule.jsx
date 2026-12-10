@@ -189,15 +189,15 @@ const BOQModule = ({ defaultTab = "setup" }) => {
         <td style="text-align:right;">${c.qty || ""}</td>
         <td style="text-align:right;">${fmtPrint(c.rate)}</td>
         <td style="text-align:right;font-weight:600;">${fmtPrint(c.contract)}</td>
+        <td class="col-todate" style="text-align:right;">${c.toDateQty || 0}</td>
+        <td class="col-todate" style="text-align:right;">${c.toDatePct}%</td>
+        <td class="col-todate" style="text-align:right;font-weight:700;">${fmtPrint(c.toDateAmt)}</td>
         <td style="text-align:right;color:#475569;">${c.prevQty || 0}</td>
         <td style="text-align:right;color:#475569;">${c.prevPct}%</td>
         <td style="text-align:right;color:#475569;">${fmtPrint(c.prevAmt)}</td>
         <td class="col-this" style="text-align:right;">${c.thisClaimQty || 0}</td>
         <td class="col-this" style="text-align:right;">${c.thisClaimPct}%</td>
         <td class="col-this" style="text-align:right;font-weight:700;">${fmtPrint(c.thisClaim)}</td>
-        <td class="col-todate" style="text-align:right;">${c.toDateQty || 0}</td>
-        <td class="col-todate" style="text-align:right;">${c.toDatePct}%</td>
-        <td class="col-todate" style="text-align:right;font-weight:700;">${fmtPrint(c.toDateAmt)}</td>
       </tr>`;
     }).join("") || `<tr><td colspan="15" style="text-align:center;color:#64748b;">${emptyMsg}</td></tr>`;
 
@@ -294,10 +294,10 @@ const BOQModule = ({ defaultTab = "setup" }) => {
         <thead>
           <tr>
             <th rowspan="2">Item</th><th rowspan="2">Description</th><th rowspan="2">Unit</th><th rowspan="2" style="text-align:right;">Qty</th><th rowspan="2" style="text-align:right;">Rate (S$)</th><th rowspan="2" style="text-align:right;">Contract Amount (S$)</th>
-            <th colspan="3" style="text-align:center;">Previous Cumulative</th><th colspan="3" style="text-align:center;background:#065f46 !important;">This Claim (Present)</th><th colspan="3" style="text-align:center;background:#1d4ed8 !important;">Cumulative To Date</th>
+            <th colspan="3" style="text-align:center;background:#1d4ed8 !important;">Cumulative To Date</th><th colspan="3" style="text-align:center;">Previous Claim</th><th colspan="3" style="text-align:center;background:#065f46 !important;">This Claim</th>
           </tr>
           <tr>
-            <th style="text-align:right;">Qty</th><th style="text-align:right;">%</th><th style="text-align:right;">Amount (S$)</th><th style="text-align:right;background:#065f46 !important;">Qty</th><th style="text-align:right;background:#065f46 !important;">%</th><th style="text-align:right;background:#065f46 !important;">Amount (S$)</th><th style="text-align:right;background:#1d4ed8 !important;">Qty</th><th style="text-align:right;background:#1d4ed8 !important;">%</th><th style="text-align:right;background:#1d4ed8 !important;">Amount (S$)</th>
+            <th style="text-align:right;background:#1d4ed8 !important;">Qty</th><th style="text-align:right;background:#1d4ed8 !important;">%</th><th style="text-align:right;background:#1d4ed8 !important;">Amount (S$)</th><th style="text-align:right;">Qty</th><th style="text-align:right;">%</th><th style="text-align:right;">Amount (S$)</th><th style="text-align:right;background:#065f46 !important;">Qty</th><th style="text-align:right;background:#065f46 !important;">%</th><th style="text-align:right;background:#065f46 !important;">Amount (S$)</th>
           </tr>
         </thead>
         <tbody>
@@ -306,18 +306,18 @@ const BOQModule = ({ defaultTab = "setup" }) => {
           <tr class="sub-tot">
             <td colspan="5">SUBTOTAL A — CONTRACT WORKS</td>
             <td style="text-align:right;">${fmtPrint(t.subA.contract)}</td><td></td><td></td>
+            <td style="text-align:right;color:#1d4ed8 !important;">${fmtPrint(t.subA.toDateAmt)}</td><td></td><td></td>
             <td style="text-align:right;">${fmtPrint(t.subA.prevAmt)}</td><td></td><td></td>
-            <td style="text-align:right;color:#065f46 !important;">${fmtPrint(t.subA.thisClaim)}</td><td></td><td></td>
-            <td style="text-align:right;color:#1d4ed8 !important;">${fmtPrint(t.subA.toDateAmt)}</td>
+            <td style="text-align:right;color:#065f46 !important;">${fmtPrint(t.subA.thisClaim)}</td>
           </tr>
           <tr class="sec-bar"><td colspan="15">B APPROVED VARIATION ORDERS (enter VO ref. in Item column)</td></tr>
           ${mapWorkRows(t.partB, "No variation orders")}
           <tr class="sub-tot">
             <td colspan="5">SUBTOTAL B — VARIATION ORDERS</td>
             <td style="text-align:right;">${fmtPrint(t.subB.contract)}</td><td></td><td></td>
+            <td style="text-align:right;color:#1d4ed8 !important;">${fmtPrint(t.subB.toDateAmt)}</td><td></td><td></td>
             <td style="text-align:right;">${fmtPrint(t.subB.prevAmt)}</td><td></td><td></td>
-            <td style="text-align:right;color:#065f46 !important;">${fmtPrint(t.subB.thisClaim)}</td><td></td><td></td>
-            <td style="text-align:right;color:#1d4ed8 !important;">${fmtPrint(t.subB.toDateAmt)}</td>
+            <td style="text-align:right;color:#065f46 !important;">${fmtPrint(t.subB.thisClaim)}</td>
           </tr>
         </tbody>
       </table>
@@ -563,9 +563,9 @@ const BOQModule = ({ defaultTab = "setup" }) => {
                     <th style={{ ...T.th, textAlign: "right" }}>Qty</th>
                     <th style={{ ...T.th, textAlign: "right" }}>Rate</th>
                     <th style={{ ...T.th, textAlign: "right" }}>Contract (S$)</th>
+                    <th style={{ ...T.th, textAlign: "right" }}>To Date Qty / % / Amt</th>
                     <th style={{ ...T.th, textAlign: "right" }}>Prev Qty / % / Amt</th>
                     <th style={{ ...T.th, textAlign: "right" }}>This Claim Qty / % / Amt</th>
-                    <th style={{ ...T.th, textAlign: "right" }}>To Date Qty / % / Amt</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -581,9 +581,9 @@ const BOQModule = ({ defaultTab = "setup" }) => {
                         <td style={{ ...T.td, textAlign: "right" }}>{c.qty}</td>
                         <td style={{ ...T.td, textAlign: "right" }}>{fmt(c.rate)}</td>
                         <td style={{ ...T.td, textAlign: "right" }}>{fmt(c.contract)}</td>
+                        <td style={{ ...T.td, textAlign: "right", color: "#38bdf8" }}>{c.toDateQty} ({c.toDatePct}% · {fmt(c.toDateAmt)})</td>
                         <td style={{ ...T.td, textAlign: "right" }}>{c.prevQty} ({c.prevPct}% · {fmt(c.prevAmt)})</td>
                         <td style={{ ...T.td, textAlign: "right", fontWeight: 700, color: "#10b981" }}>{c.thisClaimQty} ({c.thisClaimPct}% · {fmt(c.thisClaim)})</td>
-                        <td style={{ ...T.td, textAlign: "right", color: "#38bdf8" }}>{c.toDateQty} ({c.toDatePct}% · {fmt(c.toDateAmt)})</td>
                       </tr>
                     );
                   })}
@@ -598,9 +598,9 @@ const BOQModule = ({ defaultTab = "setup" }) => {
                     <th style={{ ...T.th, textAlign: "right" }}>Qty</th>
                     <th style={{ ...T.th, textAlign: "right" }}>Rate</th>
                     <th style={{ ...T.th, textAlign: "right" }}>Contract (S$)</th>
+                    <th style={{ ...T.th, textAlign: "right" }}>To Date Qty / % / Amt</th>
                     <th style={{ ...T.th, textAlign: "right" }}>Prev Qty / % / Amt</th>
                     <th style={{ ...T.th, textAlign: "right" }}>This Claim Qty / % / Amt</th>
-                    <th style={{ ...T.th, textAlign: "right" }}>To Date Qty / % / Amt</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -616,9 +616,9 @@ const BOQModule = ({ defaultTab = "setup" }) => {
                         <td style={{ ...T.td, textAlign: "right" }}>{c.qty}</td>
                         <td style={{ ...T.td, textAlign: "right" }}>{fmt(c.rate)}</td>
                         <td style={{ ...T.td, textAlign: "right" }}>{fmt(c.contract)}</td>
+                        <td style={{ ...T.td, textAlign: "right", color: "#38bdf8" }}>{c.toDateQty} ({c.toDatePct}% · {fmt(c.toDateAmt)})</td>
                         <td style={{ ...T.td, textAlign: "right" }}>{c.prevQty} ({c.prevPct}% · {fmt(c.prevAmt)})</td>
                         <td style={{ ...T.td, textAlign: "right", fontWeight: 700, color: "#10b981" }}>{c.thisClaimQty} ({c.thisClaimPct}% · {fmt(c.thisClaim)})</td>
-                        <td style={{ ...T.td, textAlign: "right", color: "#38bdf8" }}>{c.toDateQty} ({c.toDatePct}% · {fmt(c.toDateAmt)})</td>
                       </tr>
                     );
                   })}

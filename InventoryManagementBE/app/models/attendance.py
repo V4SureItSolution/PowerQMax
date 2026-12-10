@@ -9,9 +9,15 @@ class Attendance(db.Model):
     date = db.Column(db.Date, nullable=False, default=datetime.utcnow().date)
     check_in_time = db.Column(db.DateTime, nullable=True)
     check_out_time = db.Column(db.DateTime, nullable=True)
-    status = db.Column(db.String(20), default='present')  # present, absent, late, half-day
-    total_hours = db.Column(db.Float, default=0.0)  # hours worked
-    overtime = db.Column(db.Float, default=0.0)  # overtime hours
+    status = db.Column(db.String(20), default='present')  # present, absent, mc, al, off, ph, leave, half-day
+    time_in = db.Column(db.String(10), nullable=True)     # 24-hr e.g. '08:00'
+    time_out = db.Column(db.String(10), nullable=True)    # 24-hr e.g. '19:00'
+    break_hours = db.Column(db.Float, default=0.0)        # break hours deducted (e.g. 1.0)
+    total_hours = db.Column(db.Float, default=0.0)        # total worked hours (out - in - break)
+    normal_hours = db.Column(db.Float, default=0.0)       # normal working day hours (up to normal_hours_per_day)
+    ot_15_hours = db.Column(db.Float, default=0.0)        # 1.5x OT hours (Normal day > normal hrs)
+    ot_20_hours = db.Column(db.Float, default=0.0)        # 2.0x OT hours (Sunday / PH worked)
+    overtime = db.Column(db.Float, default=0.0)           # total overtime hours (compat)
     notes = db.Column(db.Text, nullable=True)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
@@ -34,8 +40,14 @@ class Attendance(db.Model):
             'check_in_time': self.check_in_time.isoformat() if self.check_in_time else None,
             'check_out_time': self.check_out_time.isoformat() if self.check_out_time else None,
             'status': self.status,
-            'total_hours': self.total_hours or 0.0,
-            'overtime': self.overtime or 0.0,
+            'time_in': self.time_in or '',
+            'time_out': self.time_out or '',
+            'break_hours': float(self.break_hours or 0.0),
+            'total_hours': float(self.total_hours or 0.0),
+            'normal_hours': float(self.normal_hours or 0.0),
+            'ot_15_hours': float(self.ot_15_hours or 0.0),
+            'ot_20_hours': float(self.ot_20_hours or 0.0),
+            'overtime': float(self.overtime or 0.0),
             'notes': self.notes or ''
         }
 
@@ -70,23 +82,59 @@ def ensure_attendance_schema(engine=None):
         if 'attendance' not in tables:
             Attendance.__table__.create(target_engine, checkfirst=True)
             print("Created attendance table")
+        else:
+            from sqlalchemy import text
+            att_cols = {c['name'] for c in inspector.get_columns('attendance')}
+            col_defs = [
+                ('time_in', "VARCHAR(10) NULL"),
+                ('time_out', "VARCHAR(10) NULL"),
+                ('break_hours', "FLOAT DEFAULT 0.0"),
+                ('normal_hours', "FLOAT DEFAULT 0.0"),
+                ('ot_15_hours', "FLOAT DEFAULT 0.0"),
+                ('ot_20_hours', "FLOAT DEFAULT 0.0"),
+            ]
+            with target_engine.connect() as conn:
+                for col_name, col_sql in col_defs:
+                    if col_name not in att_cols:
+                        try:
+                            conn.execute(text(f"ALTER TABLE attendance ADD COLUMN {col_name} {col_sql}"))
+                            conn.commit()
+                            print(f"Added column {col_name} to attendance table")
+                        except Exception as ex:
+                            print(f"Could not add column {col_name} to attendance: {ex}")
         if 'holidays' not in tables:
             Holiday.__table__.create(target_engine, checkfirst=True)
             print("Created holidays table")
 
-        # Seed default Singapore 2027 Government Holidays (in English) if not already present
+        # Seed official Singapore 2026 & 2027 MOM Government Holidays if not already present
         from datetime import date as dt_date
         default_sg_holidays = [
-            (dt_date(2027, 1, 1),  "New Year's Day"),
-            (dt_date(2027, 2, 6),  "Chinese New Year"),
-            (dt_date(2027, 2, 7),  "Chinese New Year"),
-            (dt_date(2027, 2, 8),  "Chinese New Year – Holiday"),
-            (dt_date(2027, 3, 10), "Hari Raya Puasa"),
-            (dt_date(2027, 3, 26), "Good Friday"),
-            (dt_date(2027, 5, 1),  "Labour Day"),
-            (dt_date(2027, 5, 17), "Hari Raya Haji"),
-            (dt_date(2027, 5, 20), "Vesak Day"),
-            (dt_date(2027, 8, 9),  "National Day"),
+            # 2026 Singapore MOM Public Holidays
+            (dt_date(2026, 1, 1),   "New Year's Day"),
+            (dt_date(2026, 2, 17),  "Chinese New Year"),
+            (dt_date(2026, 2, 18),  "Chinese New Year"),
+            (dt_date(2026, 3, 21),  "Hari Raya Puasa"),
+            (dt_date(2026, 4, 3),   "Good Friday"),
+            (dt_date(2026, 5, 1),   "Labour Day"),
+            (dt_date(2026, 5, 27),  "Hari Raya Haji"),
+            (dt_date(2026, 5, 31),  "Vesak Day"),
+            (dt_date(2026, 6, 1),   "Vesak Day (In Lieu)"),
+            (dt_date(2026, 8, 9),   "National Day"),
+            (dt_date(2026, 8, 10),  "National Day (In Lieu)"),
+            (dt_date(2026, 11, 8),  "Deepavali"),
+            (dt_date(2026, 11, 9),  "Deepavali (In Lieu)"),
+            (dt_date(2026, 12, 25), "Christmas Day"),
+            # 2027 Singapore Government Holidays
+            (dt_date(2027, 1, 1),   "New Year's Day"),
+            (dt_date(2027, 2, 6),   "Chinese New Year"),
+            (dt_date(2027, 2, 7),   "Chinese New Year"),
+            (dt_date(2027, 2, 8),   "Chinese New Year – Holiday"),
+            (dt_date(2027, 3, 10),  "Hari Raya Puasa"),
+            (dt_date(2027, 3, 26),  "Good Friday"),
+            (dt_date(2027, 5, 1),   "Labour Day"),
+            (dt_date(2027, 5, 17),  "Hari Raya Haji"),
+            (dt_date(2027, 5, 20),  "Vesak Day"),
+            (dt_date(2027, 8, 9),   "National Day"),
             (dt_date(2027, 10, 28), "Deepavali"),
             (dt_date(2027, 12, 25), "Christmas Day"),
         ]

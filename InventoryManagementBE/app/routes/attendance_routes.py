@@ -5,7 +5,120 @@ from datetime import datetime, date, timezone, timedelta
 from sqlalchemy import and_, func
 from app import db
 from app.models import Attendance, Holiday, Employee, ensure_attendance_schema
+from app.models.employee import compute_mom_rates, ensure_employee_schema
+import calendar
 import logging
+
+_SCHEMA_SYNCED = False
+
+
+def _ensure_schemas_once():
+    global _SCHEMA_SYNCED
+    if not _SCHEMA_SYNCED:
+        try:
+            ensure_attendance_schema(db.engine)
+            ensure_employee_schema(db.engine)
+            _SCHEMA_SYNCED = True
+        except Exception as ex:
+            logger.warning(f"Schema sync check failed: {ex}")
+    else:
+        try:
+            if not Holiday.query.filter_by(date=date(2026, 12, 25)).first():
+                ensure_attendance_schema(db.engine)
+        except Exception:
+            pass
+
+
+def _parse_hhmm(val):
+    if val is None:
+        return None
+    s = str(val).strip()
+    if not s or ':' not in s:
+        return None
+    try:
+        parts = s.split(':')
+        h = int(parts[0])
+        m = int(parts[1])
+        if 0 <= h <= 24 and 0 <= m < 60:
+            return h * 60 + m
+    except Exception:
+        return None
+    return None
+
+
+def _status_to_code(status_str, day_type='Normal'):
+    s = (status_str or '').strip().lower()
+    if s in ('p', 'present', 'late'):
+        return 'P'
+    if s in ('a', 'absent'):
+        return 'A'
+    if s == 'mc':
+        return 'MC'
+    if s in ('al', 'leave'):
+        return 'AL'
+    if s in ('off',):
+        return 'OFF'
+    if s in ('ph', 'holiday'):
+        return 'PH'
+    if s == 'half-day':
+        return 'P'
+    if day_type == 'PH':
+        return 'PH'
+    if day_type == 'Sunday':
+        return 'OFF'
+    return 'P'
+
+
+def _code_to_db_status(code):
+    c = (code or 'P').strip().upper()
+    mapping = {
+        'P': 'present',
+        'A': 'absent',
+        'MC': 'mc',
+        'AL': 'al',
+        'OFF': 'off',
+        'PH': 'ph',
+    }
+    return mapping.get(c, c.lower())
+
+
+def compute_timesheet_row_hours(day_type, status_code, time_in, time_out, break_hours, normal_hrs_per_day=8.0, manual_overtime=None):
+    """Compute (total_hours, normal_hours, ot_15_hours, ot_20_hours, overtime) matching Excel rules."""
+    code = (status_code or 'P').strip().upper()
+    norm_cap = float(normal_hrs_per_day or 8.0)
+    brk = float(break_hours or 0.0)
+
+    if code not in ('P', 'PRESENT', 'HALF-DAY'):
+        return 0.0, 0.0, 0.0, 0.0, 0.0
+
+    in_min = _parse_hhmm(time_in)
+    out_min = _parse_hhmm(time_out)
+
+    if in_min is not None and out_min is not None:
+        if out_min < in_min:
+            out_min += 24 * 60
+        raw_hrs = (out_min - in_min) / 60.0
+        total = round(max(raw_hrs - brk, 0.0), 2)
+        if day_type == 'Normal':
+            norm = round(min(total, norm_cap), 2)
+            ot15 = round(max(total - norm_cap, 0.0), 2)
+            ot20 = 0.0
+            ot = ot15
+        else:
+            norm = 0.0
+            ot15 = 0.0
+            ot20 = total
+            ot = total
+        return total, norm, ot15, ot20, ot
+
+    ot_val = float(manual_overtime or 0.0)
+    if day_type == 'Normal':
+        norm = 4.0 if code == 'HALF-DAY' else norm_cap
+        total = round(norm + ot_val, 2)
+        return total, norm, round(ot_val, 2), 0.0, round(ot_val, 2)
+    else:
+        ot20 = round(ot_val if ot_val > 0 else norm_cap, 2)
+        return ot20, 0.0, 0.0, ot20, ot20
 
 try:
     from zoneinfo import ZoneInfo
@@ -604,10 +717,11 @@ def delete_attendance(attendance_id):
 def get_daily_roster():
     """
     Get daily attendance roster for all employees.
-    All employees default to 'present' (8:00 AM - 5:00 PM) unless manually marked absent or on leave.
-    Supports daily overtime tracking (1.5x for Mon-Sat, 2.0x for Sunday).
+    Normal days default to 'present' (8:00 AM - 5:00 PM); Sundays default to 'off'; Holidays default to 'ph'.
+    Sundays and Government Holidays allow logging work ('P' / 2.0x OT).
     """
     try:
+        _ensure_schemas_once()
         date_str = request.args.get('date')
         if date_str:
             target_date = datetime.strptime(date_str, '%Y-%m-%d').date()
@@ -615,13 +729,19 @@ def get_daily_roster():
             target_date = sg_today()
 
         is_sunday = (target_date.weekday() == 6)
-        is_holiday, holiday_type, holiday_name = check_non_working_day(target_date)
-        daily_multiplier = 1.5
+        holiday = None
+        try:
+            holiday = _query_holiday(target_date)
+        except Exception:
+            pass
+        is_govt_holiday = holiday is not None
+        holiday_type = 'government_holiday' if is_govt_holiday else ('sunday_leave' if is_sunday else None)
+        holiday_name = holiday.name if is_govt_holiday else ('Sunday Leave' if is_sunday else None)
+        is_holiday = is_govt_holiday or is_sunday
+        day_type = 'PH' if is_govt_holiday else ('Sunday' if is_sunday else 'Normal')
+        daily_multiplier = 2.0 if day_type in ('Sunday', 'PH') else 1.5
 
-        # Get all employees
         employees = Employee.query.order_by(Employee.id.asc()).all()
-
-        # Get all attendance records for this date
         attendance_records = Attendance.query.filter_by(date=target_date).all()
         attendance_map = {rec.employee_id: rec for rec in attendance_records}
 
@@ -636,36 +756,66 @@ def get_daily_roster():
             emp_code = getattr(emp, 'employee_id', f"EMP{emp.id}")
             department = getattr(emp, 'department', 'General')
             designation = getattr(emp, 'designation', 'Staff')
+            pass_type = getattr(emp, 'pass_type', None) or 'Work Permit'
+            pay_type = getattr(emp, 'pay_type', None) or 'Monthly'
+            salary_val = float(getattr(emp, 'salary', 0.0) or 0.0)
+            norm_hrs_day = float(getattr(emp, 'normal_hours_per_day', None) or 8.0)
+            ot_eligible = (getattr(emp, 'ot_eligible', None) or 'Y').upper()
+            rates = compute_mom_rates(pay_type, salary_val, norm_hrs_day)
 
-            if is_holiday:
-                status = 'leave'
-                notes = holiday_name
+            rec = attendance_map.get(emp.id)
+            if rec:
+                raw_st = (rec.status or 'present').lower()
+                status_code = _status_to_code(raw_st, day_type)
+                status = raw_st
+                notes = rec.notes or ''
+                att_id = rec.id
+                is_exception = raw_st in ['absent', 'leave', 'mc', 'al', 'half-day', 'off', 'ph']
+                time_in = rec.time_in or ('08:00' if status_code == 'P' else '')
+                time_out = rec.time_out or ('17:00' if status_code == 'P' else '')
+                break_hrs = float(rec.break_hours if rec.break_hours is not None else (1.0 if status_code == 'P' else 0.0))
+                daily_ot = float(rec.ot_20_hours if (day_type != 'Normal' and rec.ot_20_hours) else (rec.ot_15_hours if (day_type == 'Normal' and rec.ot_15_hours) else (rec.overtime or 0.0)))
+                normal_hrs = float(rec.normal_hours or 0.0)
+                total_hrs = float(rec.total_hours or 0.0)
+            else:
+                if day_type == 'PH':
+                    status = 'ph'
+                    status_code = 'PH'
+                    notes = holiday_name or ''
+                    time_in = ''
+                    time_out = ''
+                    break_hrs = 0.0
+                    normal_hrs = 0.0
+                    total_hrs = 0.0
+                    holiday_count += 1
+                elif day_type == 'Sunday':
+                    status = 'off'
+                    status_code = 'OFF'
+                    notes = 'Sunday Off'
+                    time_in = ''
+                    time_out = ''
+                    break_hrs = 0.0
+                    normal_hrs = 0.0
+                    total_hrs = 0.0
+                else:
+                    status = 'present'
+                    status_code = 'P'
+                    notes = ''
+                    time_in = '08:00'
+                    time_out = '17:00'
+                    break_hrs = 1.0
+                    normal_hrs = norm_hrs_day
+                    total_hrs = norm_hrs_day
                 att_id = None
                 is_exception = False
                 daily_ot = 0.0
-                holiday_count += 1
+
+            if status in ('absent', 'a'):
+                absent_count += 1
+            elif status in ('leave', 'mc', 'al', 'half-day', 'off', 'ph', 'holiday'):
                 leave_count += 1
             else:
-                rec = attendance_map.get(emp.id)
-                if rec:
-                    status = (rec.status or 'present').lower()
-                    notes = rec.notes or ''
-                    att_id = rec.id
-                    is_exception = status in ['absent', 'leave', 'half-day']
-                    daily_ot = float(rec.overtime or 0.0)
-                else:
-                    status = 'present'  # DEFAULT: Present
-                    notes = ''
-                    att_id = None
-                    is_exception = False
-                    daily_ot = 0.0
-
-                if status == 'absent':
-                    absent_count += 1
-                elif status in ['leave', 'half-day']:
-                    leave_count += 1
-                else:
-                    present_count += 1
+                present_count += 1
 
             roster.append({
                 'employee_id': emp.id,
@@ -673,18 +823,34 @@ def get_daily_roster():
                 'employee_code': emp_code,
                 'department': department,
                 'designation': designation,
+                'pass_type': pass_type,
+                'pay_type': pay_type,
+                'salary': salary_val,
+                'normal_hours_per_day': norm_hrs_day,
+                'ot_eligible': ot_eligible,
+                'hourly_rate': rates['hourly_rate'],
+                'ot_15_rate': rates['ot_15_rate'],
+                'ot_20_rate': rates['ot_20_rate'],
                 'status': status,
+                'status_code': status_code,
+                'day_type': day_type,
                 'is_exception': is_exception,
                 'attendance_id': att_id,
+                'time_in': time_in,
+                'time_out': time_out,
+                'break_hours': break_hrs,
+                'total_hours': total_hrs,
+                'normal_hours': normal_hrs,
                 'notes': notes,
                 'date': target_date.isoformat(),
-                'standard_hours': f'Non-Working Day ({holiday_name})' if is_holiday else '08:00 AM - 05:00 PM',
+                'standard_hours': f'{day_type} ({holiday_name})' if is_holiday else '08:00 AM - 05:00 PM',
                 'daily_overtime': daily_ot,
                 'is_sunday': is_sunday,
                 'is_holiday': is_holiday,
+                'is_govt_holiday': is_govt_holiday,
                 'holiday_type': holiday_type,
                 'holiday_name': holiday_name,
-                'ot_multiplier': 0.0 if is_holiday else daily_multiplier,
+                'ot_multiplier': daily_multiplier,
             })
 
         return jsonify({
@@ -692,13 +858,15 @@ def get_daily_roster():
             'date': target_date.isoformat(),
             'sg_now': sg_now().isoformat(),
             'sg_today': sg_today().isoformat(),
-            'office_hours': f'Non-Working Day ({holiday_name})' if is_holiday else '08:00 AM - 05:00 PM',
+            'office_hours': f'{day_type} ({holiday_name})' if is_holiday else '08:00 AM - 05:00 PM',
+            'day_type': day_type,
             'is_sunday': is_sunday,
             'is_holiday': is_holiday,
+            'is_govt_holiday': is_govt_holiday,
             'holiday_type': holiday_type,
             'holiday_name': holiday_name,
             'day_name': target_date.strftime('%A'),
-            'ot_multiplier': 0.0 if is_holiday else daily_multiplier,
+            'ot_multiplier': daily_multiplier,
             'total_employees': len(employees),
             'present_count': present_count,
             'absent_count': absent_count,
@@ -712,84 +880,77 @@ def get_daily_roster():
         return jsonify({'error': str(e)}), 500
 
 
-# ✅ Mark Status - Easily mark an employee as absent, leave, or reset to present, and set daily overtime
+# ✅ Mark Status - Mark status (P/A/MC/AL/OFF/PH) & Time In/Out / Overtime (including Sunday & PH work)
 @attendance_bp.route('/mark-status', methods=['POST'])
 def mark_attendance_status():
     """
-    Manually mark an employee as absent, leave, or reset to present, with optional daily overtime hours.
+    Update attendance status, Time In/Out, Break, and Overtime for any date (including Sunday/PH 2.0x work).
     """
     try:
+        _ensure_schemas_once()
         data = request.get_json() or {}
         emp_id = data.get('employee_id')
         date_str = data.get('date')
-        new_status = data.get('status', 'absent').lower()
+        raw_status = (data.get('status') or data.get('status_code') or 'absent').strip()
         notes = data.get('notes', '')
         overtime_hours = float(data.get('overtime_hours', 0.0) or 0.0)
+        time_in = (data.get('time_in') or '').strip()
+        time_out = (data.get('time_out') or '').strip()
+        break_hours = float(data.get('break_hours', 0.0) or 0.0)
 
         if not emp_id:
             return jsonify({'error': 'employee_id is required'}), 400
 
-        if date_str:
-            target_date = datetime.strptime(date_str, '%Y-%m-%d').date()
-        else:
-            target_date = sg_today()
-
-        is_non_working, _, holiday_name = check_non_working_day(target_date)
-        if is_non_working:
-            return jsonify({'error': f'No work or attendance allowed on {holiday_name} ({target_date.isoformat()})'}), 400
-
+        target_date = datetime.strptime(date_str, '%Y-%m-%d').date() if date_str else sg_today()
         emp = Employee.query.get(emp_id)
         if not emp:
             return jsonify({'error': f'Employee with id {emp_id} not found'}), 404
 
-        existing = Attendance.query.filter_by(
-            employee_id=emp_id,
-            date=target_date
-        ).first()
+        holiday = _query_holiday(target_date)
+        day_type = 'PH' if holiday else ('Sunday' if target_date.weekday() == 6 else 'Normal')
+        norm_hrs_day = float(getattr(emp, 'normal_hours_per_day', None) or 8.0)
 
-        if new_status == 'present':
-            # Setting back to default present with optional daily OT
-            if existing:
-                existing.status = 'present'
-                existing.total_hours = 8.0
-                existing.overtime = overtime_hours
-                existing.notes = notes
-                attendance_record = existing
-            else:
-                attendance_record = Attendance(
-                    employee_id=emp_id,
-                    date=target_date,
-                    status='present',
-                    total_hours=8.0,
-                    overtime=overtime_hours,
-                    notes=notes
-                )
-                db.session.add(attendance_record)
+        status_code = _status_to_code(raw_status, day_type)
+        db_status = raw_status.lower() if raw_status.lower() in ('present', 'absent', 'leave', 'half-day', 'mc', 'al', 'off', 'ph') else _code_to_db_status(status_code)
+
+        if db_status == 'present' and not time_in and not time_out and overtime_hours == 0 and day_type == 'Normal':
+            time_in = '08:00'
+            time_out = '17:00'
+            break_hours = 1.0
+
+        total_h, norm_h, ot15_h, ot20_h, ot_total = compute_timesheet_row_hours(
+            day_type=day_type,
+            status_code='HALF-DAY' if db_status == 'half-day' else status_code,
+            time_in=time_in,
+            time_out=time_out,
+            break_hours=break_hours,
+            normal_hrs_per_day=norm_hrs_day,
+            manual_overtime=overtime_hours,
+        )
+
+        existing = Attendance.query.filter_by(employee_id=emp_id, date=target_date).first()
+        if existing:
+            attendance_record = existing
         else:
-            # Mark absent, leave, etc.
-            hours = 4.0 if new_status == 'half-day' else 0.0
-            if existing:
-                existing.status = new_status
-                existing.total_hours = hours
-                existing.overtime = overtime_hours
-                existing.notes = notes
-                attendance_record = existing
-            else:
-                attendance_record = Attendance(
-                    employee_id=emp_id,
-                    date=target_date,
-                    status=new_status,
-                    total_hours=hours,
-                    overtime=overtime_hours,
-                    notes=notes
-                )
-                db.session.add(attendance_record)
+            attendance_record = Attendance(employee_id=emp_id, date=target_date)
+            db.session.add(attendance_record)
+
+        attendance_record.status = db_status
+        attendance_record.time_in = time_in
+        attendance_record.time_out = time_out
+        attendance_record.break_hours = break_hours
+        attendance_record.total_hours = total_h
+        attendance_record.normal_hours = norm_h
+        attendance_record.ot_15_hours = ot15_h
+        attendance_record.ot_20_hours = ot20_h
+        attendance_record.overtime = ot_total
+        attendance_record.notes = notes
 
         db.session.commit()
 
         return jsonify({
             'success': True,
-            'message': f'Attendance updated successfully',
+            'message': 'Attendance updated successfully',
             'data': attendance_record.to_dict()
         }), 200
 
@@ -852,11 +1013,11 @@ def get_employee_monthly_overtime(emp_id):
 
         absent_days = sum(
             1 for d in working_dates
-            if d in att_by_date and (att_by_date[d].status or '').lower() == 'absent'
+            if d in att_by_date and (att_by_date[d].status or '').lower() in ('absent', 'a')
         )
         leave_days = sum(
             1 for d in working_dates
-            if d in att_by_date and (att_by_date[d].status or '').lower() == 'leave'
+            if d in att_by_date and (att_by_date[d].status or '').lower() in ('leave', 'mc', 'al')
         )
         half_days = sum(
             1 for d in working_dates
@@ -872,31 +1033,33 @@ def get_employee_monthly_overtime(emp_id):
 
         for att in all_attendances:
             att_date = att.date
-            if not att_date or att_date in holiday_dates:
+            if not att_date:
                 continue
-            ot_hours = float(att.overtime or 0.0)
+            is_ph = att_date in holiday_dates
             is_sunday = (att_date.weekday() == 6)
+            st = (att.status or '').lower()
+            ot15 = float(att.ot_15_hours if att.ot_15_hours else (0.0 if (is_sunday or is_ph) else (att.overtime or 0.0)))
+            ot20 = float(att.ot_20_hours if att.ot_20_hours else ((att.overtime or 0.0) if (is_sunday or is_ph) else 0.0))
 
-            if is_sunday:
-                st = (att.status or '').lower()
-                if st == 'present':
+            if is_sunday or is_ph:
+                if is_sunday and st in ('present', 'p'):
                     sunday_days_worked += 1
-                if ot_hours > 0 or st == 'present':
-                    total_sunday_ot += ot_hours
+                if ot20 > 0 or st in ('present', 'p'):
+                    total_sunday_ot += ot20
                     daily_records.append({
                         'date': att_date.isoformat(),
                         'day_name': att_date.strftime('%A'),
-                        'hours': ot_hours,
+                        'hours': ot20,
                         'is_sunday': True,
                         'multiplier': 2.0,
                         'notes': att.notes or ''
                     })
-            elif ot_hours > 0:
-                total_standard_ot += ot_hours
+            elif ot15 > 0:
+                total_standard_ot += ot15
                 daily_records.append({
                     'date': att_date.isoformat(),
                     'day_name': att_date.strftime('%A'),
-                    'hours': ot_hours,
+                    'hours': ot15,
                     'is_sunday': False,
                     'multiplier': 1.5,
                     'notes': att.notes or ''
@@ -1008,6 +1171,347 @@ def delete_holiday(holiday_id):
     except Exception as e:
         db.session.rollback()
         logger.error(f"Delete holiday error: {str(e)}", exc_info=True)
+        return jsonify({'error': str(e)}), 500
+
+
+# ✅ Payroll & OT Settings (Designated Employee Payroll Info in Attendance)
+@attendance_bp.route('/payroll-settings', methods=['GET'])
+def get_payroll_settings():
+    """Return all employees with their Pass Type, Pay Type, Salary, Normal Hrs/Day, OT Eligible, and auto-calculated MOM rates."""
+    try:
+        _ensure_schemas_once()
+        employees = Employee.query.order_by(Employee.id.asc()).all()
+        items = []
+        for e in employees:
+            pass_type = getattr(e, 'pass_type', None) or 'Work Permit'
+            pay_type = getattr(e, 'pay_type', None) or 'Monthly'
+            salary_val = float(getattr(e, 'salary', 0.0) or 0.0)
+            norm_hrs = float(getattr(e, 'normal_hours_per_day', None) or 8.0)
+            ot_eligible = (getattr(e, 'ot_eligible', None) or 'Y').upper()
+            rates = compute_mom_rates(pay_type, salary_val, norm_hrs)
+            items.append({
+                'id': e.id,
+                'employee_id': e.employee_id,
+                'full_name': e.full_name,
+                'email': e.email,
+                'department': e.department,
+                'designation': e.designation,
+                'pass_type': pass_type,
+                'pay_type': pay_type,
+                'salary': salary_val,
+                'normal_hours_per_day': norm_hrs,
+                'ot_eligible': ot_eligible,
+                'hourly_rate': rates['hourly_rate'],
+                'ot_15_rate': rates['ot_15_rate'],
+                'ot_20_rate': rates['ot_20_rate'],
+            })
+        return jsonify({'success': True, 'employees': items}), 200
+    except Exception as e:
+        logger.error(f"Get payroll settings error: {str(e)}", exc_info=True)
+        return jsonify({'error': str(e)}), 500
+
+
+@attendance_bp.route('/payroll-settings/<int:emp_id>', methods=['PUT'])
+def update_payroll_settings(emp_id):
+    """Update Pass Type, Pay Type, Salary, Normal Hrs/Day, and OT Eligible on Employee record."""
+    try:
+        _ensure_schemas_once()
+        emp = Employee.query.get(emp_id)
+        if not emp:
+            return jsonify({'error': 'Employee not found'}), 404
+
+        data = request.get_json() or {}
+        if 'pass_type' in data:
+            emp.pass_type = (data.get('pass_type') or 'Work Permit').strip()
+        if 'pay_type' in data:
+            pt = (data.get('pay_type') or 'Monthly').strip().capitalize()
+            emp.pay_type = pt if pt in ('Monthly', 'Daily') else 'Monthly'
+        if 'salary' in data:
+            sal = float(data.get('salary') or 0.0)
+            emp.salary = max(sal, 0.0)
+        if 'normal_hours_per_day' in data:
+            nh = float(data.get('normal_hours_per_day') or 8.0)
+            emp.normal_hours_per_day = nh if nh > 0 else 8.0
+        if 'ot_eligible' in data:
+            oe = (data.get('ot_eligible') or 'Y').strip().upper()
+            emp.ot_eligible = 'N' if oe == 'N' else 'Y'
+
+        db.session.commit()
+        rates = compute_mom_rates(emp.pay_type, emp.salary, emp.normal_hours_per_day)
+        return jsonify({
+            'success': True,
+            'message': f'Payroll settings updated for {emp.full_name}',
+            'employee': {
+                'id': emp.id,
+                'employee_id': emp.employee_id,
+                'full_name': emp.full_name,
+                'pass_type': emp.pass_type,
+                'pay_type': emp.pay_type,
+                'salary': float(emp.salary or 0.0),
+                'normal_hours_per_day': float(emp.normal_hours_per_day or 8.0),
+                'ot_eligible': emp.ot_eligible,
+                'hourly_rate': rates['hourly_rate'],
+                'ot_15_rate': rates['ot_15_rate'],
+                'ot_20_rate': rates['ot_20_rate'],
+            },
+        }), 200
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f"Update payroll settings error: {str(e)}", exc_info=True)
+        return jsonify({'error': str(e)}), 500
+
+
+def _build_monthly_sheet_payload(emp, year_num, month_num):
+    """Build Excel-style day-by-day monthly timesheet + bottom summary + MOM pay estimate."""
+    from sqlalchemy import extract
+    all_att = Attendance.query.filter(
+        Attendance.employee_id == emp.id,
+        extract('year', Attendance.date) == year_num,
+        extract('month', Attendance.date) == month_num,
+    ).order_by(Attendance.date.asc()).all()
+    att_by_date = {a.date: a for a in all_att if a.date}
+
+    holidays = Holiday.query.filter(
+        extract('year', Holiday.date) == year_num,
+        extract('month', Holiday.date) == month_num,
+    ).all()
+    holiday_map = {h.date: h.name for h in holidays}
+
+    norm_cap = float(getattr(emp, 'normal_hours_per_day', None) or 8.0)
+    pay_type = getattr(emp, 'pay_type', None) or 'Monthly'
+    pass_type = getattr(emp, 'pass_type', None) or 'Work Permit'
+    salary_val = float(getattr(emp, 'salary', 0.0) or 0.0)
+    ot_eligible = (getattr(emp, 'ot_eligible', None) or 'Y').upper()
+    rates = compute_mom_rates(pay_type, salary_val, norm_cap)
+
+    _, num_days = calendar.monthrange(year_num, month_num)
+    rows = []
+    working_days_normal = 0
+    days_present_normal = 0
+    days_absent_unpaid = 0
+    public_holidays_count = 0
+    mc_al_days = 0
+    sum_total = 0.0
+    sum_normal = 0.0
+    sum_ot15 = 0.0
+    sum_ot20 = 0.0
+
+    for d in range(1, num_days + 1):
+        cur_date = date(year_num, month_num, d)
+        is_ph = cur_date in holiday_map
+        is_sun = (cur_date.weekday() == 6)
+        day_type = 'PH' if is_ph else ('Sunday' if is_sun else 'Normal')
+        if day_type == 'Normal':
+            working_days_normal += 1
+        elif day_type == 'PH':
+            public_holidays_count += 1
+
+        rec = att_by_date.get(cur_date)
+        has_record = rec is not None
+        if rec:
+            status_code = _status_to_code(rec.status, day_type)
+            time_in = rec.time_in or ''
+            time_out = rec.time_out or ''
+            break_hrs = float(rec.break_hours or 0.0)
+            notes = rec.notes or (holiday_map.get(cur_date, '') if day_type == 'PH' else '')
+            # Guard: if a stale normal-day record was saved before this date was flagged as PH, default back to PH
+            if day_type == 'PH' and status_code == 'P' and float(rec.ot_20_hours or 0.0) == 0.0 and float(rec.normal_hours or 0.0) > 0.0:
+                status_code = 'PH'
+                time_in = ''
+                time_out = ''
+                break_hrs = 0.0
+                tot_h, norm_h, ot15_h, ot20_h = 0.0, 0.0, 0.0, 0.0
+            elif time_in and time_out:
+                tot_h, norm_h, ot15_h, ot20_h, _ = compute_timesheet_row_hours(
+                    day_type, status_code, time_in, time_out, break_hrs, norm_cap
+                )
+            else:
+                tot_h = float(rec.total_hours or 0.0)
+                norm_h = float(rec.normal_hours or (tot_h - float(rec.overtime or 0.0) if day_type == 'Normal' else 0.0))
+                ot15_h = float(rec.ot_15_hours or (float(rec.overtime or 0.0) if day_type == 'Normal' else 0.0))
+                ot20_h = float(rec.ot_20_hours or (float(rec.overtime or 0.0) if day_type != 'Normal' else 0.0))
+        else:
+            if day_type == 'Normal':
+                status_code = 'P'
+                time_in = '08:00'
+                time_out = '17:00'
+                break_hrs = 1.0
+                tot_h = norm_cap
+                norm_h = norm_cap
+                ot15_h = 0.0
+                ot20_h = 0.0
+                notes = ''
+            elif day_type == 'PH':
+                status_code = 'PH'
+                time_in = ''
+                time_out = ''
+                break_hrs = 0.0
+                tot_h = 0.0
+                norm_h = 0.0
+                ot15_h = 0.0
+                ot20_h = 0.0
+                notes = holiday_map.get(cur_date, '')
+            else:
+                status_code = 'OFF'
+                time_in = ''
+                time_out = ''
+                break_hrs = 0.0
+                tot_h = 0.0
+                norm_h = 0.0
+                ot15_h = 0.0
+                ot20_h = 0.0
+                notes = ''
+
+        if day_type == 'Normal':
+            if status_code == 'P':
+                days_present_normal += 1
+            elif status_code == 'A':
+                days_absent_unpaid += 1
+        if status_code in ('MC', 'AL'):
+            mc_al_days += 1
+
+        sum_total += tot_h
+        sum_normal += norm_h
+        sum_ot15 += ot15_h
+        sum_ot20 += ot20_h
+
+        rows.append({
+            'date': cur_date.isoformat(),
+            'day': cur_date.strftime('%a'),
+            'day_type': day_type,
+            'holiday_name': holiday_map.get(cur_date, ''),
+            'status_code': status_code,
+            'has_record': has_record,
+            'time_in': time_in,
+            'time_out': time_out,
+            'break_hours': break_hrs,
+            'total_hours': round(tot_h, 2),
+            'normal_hours': round(norm_h, 2),
+            'ot_15_hours': round(ot15_h, 2),
+            'ot_20_hours': round(ot20_h, 2),
+            'notes': notes,
+        })
+
+    if pay_type.lower() == 'daily':
+        basic_pay = round(salary_val * (days_present_normal + public_holidays_count), 2)
+        absence_deduction = 0.0
+    else:
+        basic_pay = round(salary_val, 2)
+        absence_deduction = round((salary_val / working_days_normal) * days_absent_unpaid, 2) if working_days_normal > 0 else 0.0
+
+    ot_15_pay = round(sum_ot15 * rates['ot_15_rate'], 2) if ot_eligible == 'Y' else 0.0
+    ot_20_pay = round(sum_ot20 * rates['ot_20_rate'], 2) if ot_eligible == 'Y' else 0.0
+    gross_pay = round(basic_pay - absence_deduction + ot_15_pay + ot_20_pay, 2)
+
+    return {
+        'employee': {
+            'id': emp.id,
+            'employee_id': emp.employee_id,
+            'full_name': emp.full_name,
+            'pass_type': pass_type,
+            'pay_type': pay_type,
+            'salary': salary_val,
+            'normal_hours_per_day': norm_cap,
+            'ot_eligible': ot_eligible,
+            **rates,
+        },
+        'year': year_num,
+        'month': month_num,
+        'rows': rows,
+        'summary': {
+            'working_days_normal': working_days_normal,
+            'days_present_normal': days_present_normal,
+            'days_absent_unpaid': days_absent_unpaid,
+            'public_holidays_count': public_holidays_count,
+            'mc_al_days': mc_al_days,
+            'total_hours': round(sum_total, 2),
+            'normal_hours': round(sum_normal, 2),
+            'ot_15_hours': round(sum_ot15, 2),
+            'ot_20_hours': round(sum_ot20, 2),
+            'basic_pay': basic_pay,
+            'absence_deduction': absence_deduction,
+            'ot_15_pay': ot_15_pay,
+            'ot_20_pay': ot_20_pay,
+            'gross_pay': gross_pay,
+        },
+    }
+
+
+@attendance_bp.route('/employee/<int:emp_id>/monthly-sheet', methods=['GET', 'PUT'])
+def employee_monthly_sheet(emp_id):
+    """Get or update an employee's full month Excel-style attendance sheet."""
+    try:
+        _ensure_schemas_once()
+        emp = Employee.query.get(emp_id)
+        if not emp:
+            return jsonify({'error': 'Employee not found'}), 404
+
+        ym = request.args.get('month') or ''
+        year_num = request.args.get('year', type=int)
+        month_num = None
+        if '-' in ym:
+            parts = ym.split('-')
+            year_num = int(parts[0])
+            month_num = int(parts[1])
+        else:
+            if not year_num:
+                year_num = sg_now().year
+            try:
+                month_num = int(ym) if ym else sg_now().month
+            except Exception:
+                month_num = sg_now().month
+
+        if request.method == 'PUT':
+            data = request.get_json() or {}
+            rows_in = data.get('rows') or []
+            norm_cap = float(getattr(emp, 'normal_hours_per_day', None) or 8.0)
+
+            for r in rows_in:
+                d_str = r.get('date')
+                if not d_str:
+                    continue
+                target_date = datetime.strptime(d_str, '%Y-%m-%d').date()
+                holiday = _query_holiday(target_date)
+                day_type = 'PH' if holiday else ('Sunday' if target_date.weekday() == 6 else 'Normal')
+                status_code = (r.get('status_code') or ('PH' if day_type == 'PH' else ('OFF' if day_type == 'Sunday' else 'P'))).strip().upper()
+                db_status = _code_to_db_status(status_code)
+                time_in = (r.get('time_in') or '').strip()
+                time_out = (r.get('time_out') or '').strip()
+                break_hrs = float(r.get('break_hours') or 0.0)
+                notes = r.get('notes') or ''
+
+                tot_h, norm_h, ot15_h, ot20_h, ot_tot = compute_timesheet_row_hours(
+                    day_type=day_type,
+                    status_code=status_code,
+                    time_in=time_in,
+                    time_out=time_out,
+                    break_hours=break_hrs,
+                    normal_hrs_per_day=norm_cap,
+                )
+
+                rec = Attendance.query.filter_by(employee_id=emp_id, date=target_date).first()
+                if not rec:
+                    rec = Attendance(employee_id=emp_id, date=target_date)
+                    db.session.add(rec)
+
+                rec.status = db_status
+                rec.time_in = time_in
+                rec.time_out = time_out
+                rec.break_hours = break_hrs
+                rec.total_hours = tot_h
+                rec.normal_hours = norm_h
+                rec.ot_15_hours = ot15_h
+                rec.ot_20_hours = ot20_h
+                rec.overtime = ot_tot
+                rec.notes = notes
+
+            db.session.commit()
+
+        payload = _build_monthly_sheet_payload(emp, year_num, month_num)
+        return jsonify({'success': True, **payload}), 200
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f"Monthly sheet error: {str(e)}", exc_info=True)
         return jsonify({'error': str(e)}), 500
 
 
