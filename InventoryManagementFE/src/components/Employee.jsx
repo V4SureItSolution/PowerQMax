@@ -57,7 +57,10 @@ const EmployeeManager = () => {
     date_of_joining: '',
     user_type: '',
     current_company: '',
-    address: ''
+    address: '',
+    blood_group: '',
+    emergency_contact: '',
+    permanent_address: ''
   });
 
   const [existingFiles, setExistingFiles] = useState({
@@ -173,7 +176,10 @@ const EmployeeManager = () => {
       date_of_joining: '',
       user_type: userTypes.length > 0 ? userTypes[0] : 'employee',
       current_company: '',
-      address: ''
+      address: '',
+      blood_group: '',
+      emergency_contact: '',
+      permanent_address: ''
     });
     setPhotoFile(null);
     setPhotoPreview(null);
@@ -286,7 +292,10 @@ const EmployeeManager = () => {
       date_of_joining: employee.date_of_joining || '',
       user_type: employee.user_type || (userTypes.length > 0 ? userTypes[0] : 'employee'),
       current_company: employee.current_company || employee.employer || '',
-      address: employee.address || ''
+      address: employee.address || '',
+      blood_group: employee.blood_group || '',
+      emergency_contact: employee.emergency_contact || '',
+      permanent_address: employee.permanent_address || ''
     });
 
     setExistingFiles({
@@ -1079,6 +1088,33 @@ const EmployeeManager = () => {
                   />
                 </div>
 
+                {/* Blood Group */}
+                <div style={styles.formGroup}>
+                  <label style={styles.label}>Blood Group</label>
+                  <select
+                    name="blood_group"
+                    value={formData.blood_group}
+                    onChange={handleInputChange}
+                    style={styles.input}
+                  >
+                    <option value="">Select Blood Group</option>
+                    {['A+', 'A-', 'B+', 'B-', 'O+', 'O-', 'AB+', 'AB-'].map((bg) => (
+                      <option key={bg} value={bg}>{bg}</option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* Emergency Contact Number */}
+                <div style={styles.formGroup}>
+                  <label style={styles.label}>Emergency Contact (+65)</label>
+                  <SgPhoneInput
+                    name="emergency_contact"
+                    value={formData.emergency_contact}
+                    onChange={(val) => handleInputChange({ target: { name: 'emergency_contact', value: val } })}
+                    placeholder="8-digit emergency contact"
+                  />
+                </div>
+
                 {/* User Type */}
                 <div style={styles.formGroup}>
                   <label style={styles.label}>User Type / Role *</label>
@@ -1118,6 +1154,19 @@ const EmployeeManager = () => {
                     onChange={handleInputChange}
                     placeholder="Enter Residential / Dormitory Address"
                     style={styles.input}
+                  />
+                </div>
+
+                {/* Permanent Address */}
+                <div style={{ ...styles.formGroup, gridColumn: 'span 2' }}>
+                  <label style={styles.label}>Permanent Address</label>
+                  <textarea
+                    rows={2}
+                    name="permanent_address"
+                    value={formData.permanent_address}
+                    onChange={handleInputChange}
+                    placeholder="Enter Home Country / Permanent Address"
+                    style={{ ...styles.input, resize: 'vertical' }}
                   />
                 </div>
               </div>
@@ -1268,11 +1317,16 @@ const EmployeeManager = () => {
                   </div>
                   <div style={styles.detailGrid2}>
                     <div><strong style={{ color: '#475569' }}>Email:</strong> <span style={{ color: '#0f172a', fontWeight: '600' }}>{selectedEmployee.email}</span></div>
-                    <div><strong style={{ color: '#475569' }}>Phone:</strong> <span style={{ color: '#0f172a', fontWeight: '600' }}>{selectedEmployee.phone_number || '—'}</span></div>
+                    <div><strong style={{ color: '#475569' }}>Tel:</strong> <span style={{ color: '#0f172a', fontWeight: '600' }}>{selectedEmployee.phone_number || '—'}</span></div>
+                    <div><strong style={{ color: '#475569' }}>Blood Group:</strong> <span style={{ color: '#0f172a', fontWeight: '600' }}>{selectedEmployee.blood_group || '—'}</span></div>
+                    <div><strong style={{ color: '#475569' }}>Emergency Contact:</strong> <span style={{ color: '#0f172a', fontWeight: '600' }}>{selectedEmployee.emergency_contact || '—'}</span></div>
                     <div><strong style={{ color: '#475569' }}>Role:</strong> <span style={{ color: '#0f172a', fontWeight: '600' }}>{selectedEmployee.user_type || 'employee'}</span></div>
                     <div><strong style={{ color: '#475569' }}>Date of Joining:</strong> <span style={{ color: '#0f172a', fontWeight: '600' }}>{formatDate(selectedEmployee.date_of_joining)}</span></div>
                     <div style={{ gridColumn: 'span 2' }}>
                       <strong style={{ color: '#475569' }}>Address:</strong> <span style={{ color: '#0f172a', fontWeight: '600' }}>{selectedEmployee.address || '—'}</span>
+                    </div>
+                    <div style={{ gridColumn: 'span 2' }}>
+                      <strong style={{ color: '#475569' }}>Permanent Address:</strong> <span style={{ color: '#0f172a', fontWeight: '600' }}>{selectedEmployee.permanent_address || '—'}</span>
                     </div>
                   </div>
                 </div>
@@ -1905,7 +1959,7 @@ const styles = {
   },
   detailGrid2: {
     display: 'grid',
-    gridTemplateColumns: '1fr 1fr',
+    gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))',
     gap: '6px',
     fontSize: '12px'
   },

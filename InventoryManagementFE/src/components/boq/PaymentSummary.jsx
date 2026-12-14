@@ -279,19 +279,31 @@ const PaymentSummary = ({ project, claim: initialClaim, onBack }) => {
             { title: "For " + (project.companyName || "PowerQ Max Engineering Pte Ltd"), hasStamp: true },
             { title: "Acknowledged by Client", hasStamp: false },
           ].map(({ title, hasStamp }) => (
-            <div key={title} className="sig-box" style={{ flex: 1, border: "1px solid #b4c3dc", borderRadius: 4, padding: "10px 14px", background: "#f8faff" }}>
-              <div style={{ fontWeight: 700, color: "#002060", fontSize: 11, marginBottom: 6 }}>{title}</div>
-              <div style={{ height: 64, display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 4 }}>
-                {hasStamp && (
-                  <img
-                    src={COMPANY_STAMP_BASE64}
-                    alt="PowerQ Max Company Stamp"
-                    style={{ width: 60, height: 60, objectFit: "contain", mixBlendMode: "multiply", display: "block" }}
-                  />
-                )}
-              </div>
-              <div style={{ borderBottom: "1px solid #555", marginBottom: 4 }} />
-              <div style={{ fontSize: 9, color: "#666" }}>Name / Signature / Company Stamp / Date</div>
+            <div key={title} className="sig-box" style={{ flex: 1, border: "1px solid #b4c3dc", borderRadius: 4, padding: "10px 14px", background: "#ffffff" }}>
+              {hasStamp ? (
+                <>
+                  <div style={{ fontWeight: 700, color: "#000000", fontSize: 11.5, marginBottom: 4 }}>
+                    For PowerQ Max Engineering Pte Ltd
+                  </div>
+                  <div style={{ width: 195, height: 66, display: "flex", alignItems: "center", justifyContent: "center", margin: "2px 0 4px 0" }}>
+                    <img
+                      src={COMPANY_STAMP_BASE64}
+                      alt="PowerQ Max Company Stamp"
+                      style={{ width: 64, height: 64, objectFit: "contain", mixBlendMode: "multiply", display: "block" }}
+                    />
+                  </div>
+                  <div style={{ fontSize: 10, color: "#666666" }}>
+                    This is a computer-generated document. No signature is required.
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div style={{ fontWeight: 700, color: "#002060", fontSize: 11, marginBottom: 6 }}>{title}</div>
+                  <div style={{ height: 64, display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 4 }} />
+                  <div style={{ borderBottom: "1px solid #555", marginBottom: 4 }} />
+                  <div style={{ fontSize: 9, color: "#666" }}>Name / Signature / Company Stamp / Date</div>
+                </>
+              )}
             </div>
           ))}
         </div>

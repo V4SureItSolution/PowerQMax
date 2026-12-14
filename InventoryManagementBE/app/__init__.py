@@ -122,6 +122,12 @@ def create_app():
             print(f"Purchase bill schema check skipped/failed: {e}")
 
         try:
+            from app.models.company_purchase_bill import ensure_company_purchase_bill_schema
+            ensure_company_purchase_bill_schema(db.engine)
+        except Exception as e:
+            print(f"Company purchase bill schema check skipped/failed: {e}")
+
+        try:
             from app.models.gst_return import ensure_gst_setting_schema
             ensure_gst_setting_schema(db.engine)
         except Exception as e:
@@ -169,6 +175,7 @@ def create_app():
     from app.routes.progress_claim_routes import progress_claim_bp
     from app.routes.boq_routes import boq_bp
     from app.routes.purchase_bill_routes import purchase_bill_bp
+    from app.routes.company_purchase_bill_routes import company_purchase_bill_bp
     from app.routes.gst_return_routes import gst_return_bp
     from app.routes.expense_claim_routes import expense_claim_bp
     from app.routes.appraisal_routes import appraisal_bp
@@ -196,6 +203,7 @@ def create_app():
     app.register_blueprint(progress_claim_bp, url_prefix='/api')
     app.register_blueprint(boq_bp, url_prefix='/api')
     app.register_blueprint(purchase_bill_bp, url_prefix='/api')
+    app.register_blueprint(company_purchase_bill_bp, url_prefix='/api')
     app.register_blueprint(gst_return_bp, url_prefix='/api')
     app.register_blueprint(expense_claim_bp, url_prefix='/api')
     app.register_blueprint(appraisal_bp, url_prefix='/api')

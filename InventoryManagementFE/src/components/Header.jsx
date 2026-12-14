@@ -20,7 +20,7 @@ const formatDate = (d) => {
   return dt.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
 };
 
-const Header = ({ toggleSidebar }) => {
+const Header = ({ toggleSidebar, isMobile = false }) => {
   const navigate = useNavigate();
   const user = JSON.parse(localStorage.getItem("user"));
 
@@ -175,21 +175,23 @@ const Header = ({ toggleSidebar }) => {
   };
 
   return (
-    <div style={styles.header}>
+    <div style={{ ...styles.header, padding: isMobile ? "0 12px" : "0 25px" }}>
       {/* Left */}
-      <div style={styles.left}>
+      <div style={{ ...styles.left, gap: isMobile ? "10px" : "18px" }}>
         <FaBars style={styles.toggleBtn} onClick={toggleSidebar} />
-        <h3 style={styles.title}>PowerQMax</h3>
+        <h3 style={{ ...styles.title, fontSize: isMobile ? "16px" : "18px" }}>PowerQMax</h3>
       </div>
 
       {/* Right */}
-      <div style={styles.right}>
+      <div style={{ ...styles.right, gap: isMobile ? "8px" : "14px" }}>
 
         {/* 🇸🇬 Singapore Time & Calendar */}
         <div ref={calRef} style={{ position: "relative" }}>
           <button
             style={{
               ...styles.sgClockBtn,
+              padding: isMobile ? "6px 8px" : "7px 12px",
+              gap: isMobile ? 5 : 8,
               background: showCal ? "rgba(77,166,255,0.2)" : "rgba(255,255,255,0.07)",
             }}
             onClick={() => {
@@ -198,19 +200,30 @@ const Header = ({ toggleSidebar }) => {
             }}
             title="Singapore Time (Asia/Singapore) — Click to open Calendar"
           >
-            <FaCalendarAlt style={{ color: "#4da6ff", fontSize: 14 }} />
-            <span style={{ color: "#e2e8f0", fontSize: 12, fontWeight: 600 }}>
-              {formatSingaporeDate(now)}
-            </span>
-            <span style={{ color: "#475569" }}>|</span>
-            <FaClock style={{ color: "#fbbf24", fontSize: 13 }} />
-            <span style={{ color: "#fbbf24", fontSize: 12, fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>
+            <FaCalendarAlt style={{ color: "#4da6ff", fontSize: 13 }} />
+            {!isMobile && (
+              <>
+                <span style={{ color: "#e2e8f0", fontSize: 12, fontWeight: 600 }}>
+                  {formatSingaporeDate(now)}
+                </span>
+                <span style={{ color: "#475569" }}>|</span>
+              </>
+            )}
+            <FaClock style={{ color: "#fbbf24", fontSize: 12 }} />
+            <span style={{ color: "#fbbf24", fontSize: isMobile ? 11 : 12, fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>
               {formatSingaporeTime(now)}
             </span>
           </button>
 
           {showCal && (
-            <div style={styles.calPanel}>
+            <div
+              style={{
+                ...styles.calPanel,
+                ...(isMobile
+                  ? { position: "fixed", top: "68px", left: "10px", right: "10px", width: "auto", maxWidth: "340px", marginLeft: "auto" }
+                  : {}),
+              }}
+            >
               <div style={styles.calHeader}>
                 <div>
                   <div style={{ fontSize: 11, color: "#94a3b8", fontWeight: 600, textTransform: "uppercase" }}>
@@ -280,7 +293,14 @@ const Header = ({ toggleSidebar }) => {
 
           {/* ── Dropdown Panel ── */}
           {showPanel && (
-            <div style={styles.panel}>
+            <div
+              style={{
+                ...styles.panel,
+                ...(isMobile
+                  ? { position: "fixed", top: "68px", left: "10px", right: "10px", width: "auto" }
+                  : {}),
+              }}
+            >
 
               {/* Panel Header */}
               <div style={styles.panelHeader}>
@@ -384,15 +404,23 @@ const Header = ({ toggleSidebar }) => {
         </div>
 
         {/* User */}
-        <div style={styles.userSection}>
+        <div
+          style={{ ...styles.userSection, padding: isMobile ? "6px 8px" : "6px 12px" }}
+          title={user?.username || "Admin"}
+        >
           <FaUserCircle />
-          <span style={styles.username}>{user?.username || "Admin"}</span>
+          {!isMobile && <span style={styles.username}>{user?.username || "Admin"}</span>}
         </div>
 
         {/* Logout */}
-        <button style={styles.logoutBtn} onClick={handleLogout}>
+        <button
+          style={{ ...styles.logoutBtn, padding: isMobile ? "6px 10px" : "6px 14px" }}
+          onClick={handleLogout}
+          title="Logout"
+          aria-label="Logout"
+        >
           <FaSignOutAlt />
-          Logout
+          {!isMobile && "Logout"}
         </button>
       </div>
     </div>

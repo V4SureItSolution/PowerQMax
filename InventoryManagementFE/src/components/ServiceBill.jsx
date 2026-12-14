@@ -262,7 +262,7 @@ const ServiceBill = () => {
       const response = await axios.post(`${API_BASE_URL}/api/service-bills`, billData);
 
       if (response.data?.success) {
-        setSuccess("✅ Service bill saved successfully! Redirecting to Service Bills records...");
+        setSuccess("✅ Service bill saved successfully! Redirecting to Service Bill Summary...");
         setSavedBillId(response.data.billId);
         if (response.data.billNumber) setBillNumber(response.data.billNumber);
         setTimeout(() => {
@@ -492,7 +492,7 @@ const ServiceBill = () => {
             style={styles.btnSecondary}
             onClick={() => navigate("/serviceBillView")}
           >
-            <FaReceipt /> View All Service Bills
+            <FaReceipt /> View Service Bill Summary
           </button>
         </div>
       </div>
@@ -530,7 +530,7 @@ const ServiceBill = () => {
       )}
 
       {/* Main Two Column Layout */}
-      <div style={styles.grid} className="no-print">
+      <div style={styles.grid} className="no-print pq-grid-stack">
         {/* Left Column: Form Entires */}
         <div>
           {/* Customer Information */}

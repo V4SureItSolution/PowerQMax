@@ -410,7 +410,7 @@ const MonthlyClaimSheet = ({ project, claim: initialClaim, onClaimUpdated, onExp
           <span style={{ fontSize: 11, color: "#64748b" }}>POWERQ MAX ENGINEERING PTE LTD</span>
         </div>
         <div style={{ padding: 16 }}>
-          <div style={{ display: "grid", gridTemplateColumns: "1.3fr 1fr", gap: 16, fontSize: 12.5 }}>
+          <div className="pq-grid-stack" style={{ display: "grid", gridTemplateColumns: "1.3fr 1fr", gap: 16, fontSize: 12.5 }}>
             <div style={{ display: "grid", gridTemplateColumns: "110px 1fr", rowGap: 7 }}>
               <span style={{ color: "#94a3b8", fontWeight: 600 }}>Client</span>
               <span style={{ color: "#f8fafc", fontWeight: 700 }}>{project.clientName || "—"}</span>
@@ -536,23 +536,22 @@ const MonthlyClaimSheet = ({ project, claim: initialClaim, onClaimUpdated, onExp
         <div style={{ fontSize: 11, color: "#94a3b8", fontStyle: "italic", marginBottom: 16 }}>
           This is a payment claim made under the Building and Construction Industry Security of Payment Act 2004.
         </div>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))", gap: 16 }}>
           <div style={{ border: "1px solid #334155", borderRadius: 6, padding: 12 }}>
-            <div style={{ fontSize: 11, fontWeight: 700, color: "#93c5fd", marginBottom: 8 }}>
-              Submitted by: POWERQ MAX ENGINEERING PTE LTD
-            </div>
-            <div style={{ height: 68, display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 4 }}>
-              <div style={{ background: "#ffffff", borderRadius: "50%", padding: 3, display: "inline-flex", alignItems: "center", justifyContent: "center" }}>
+            <div style={{ fontSize: 12, fontWeight: 700, color: "#000000", background: "#ffffff", padding: "8px 10px", borderRadius: 6 }}>
+              <div style={{ fontWeight: 700, marginBottom: 4 }}>For PowerQ Max Engineering Pte Ltd</div>
+              <div style={{ width: 195, height: 66, display: "flex", alignItems: "center", justifyContent: "center", margin: "2px 0 4px 0" }}>
                 <img
                   src={COMPANY_STAMP_BASE64}
                   alt="PowerQ Max Company Stamp"
-                  style={{ width: 60, height: 60, objectFit: "contain", display: "block" }}
+                  style={{ width: 64, height: 64, objectFit: "contain", mixBlendMode: "multiply", display: "block" }}
                 />
               </div>
+              <div style={{ fontSize: 10.5, fontWeight: 400, color: "#666666" }}>
+                This is a computer-generated document. No signature is required.
+              </div>
             </div>
-            <div style={{ borderBottom: "1px solid #475569", marginBottom: 4 }} />
-            <div style={{ fontSize: 10, color: "#64748b", marginBottom: 8 }}>Signature / Company Stamp</div>
-            <div style={{ fontSize: 11, color: "#94a3b8", lineHeight: 1.6 }}>
+            <div style={{ fontSize: 11, color: "#94a3b8", lineHeight: 1.6, marginTop: 8 }}>
               <div>
                 Name: {claim.signatoryName || "_________________________"}{claim.signatoryDesignation ? ` (${claim.signatoryDesignation})` : ""}
               </div>
@@ -568,7 +567,7 @@ const MonthlyClaimSheet = ({ project, claim: initialClaim, onClaimUpdated, onExp
             <div style={{ fontSize: 10, color: "#64748b", marginBottom: 8 }}>Signature / Company Stamp</div>
             <div style={{ fontSize: 11, color: "#94a3b8", display: "grid", gap: 6 }}>
               <div>Company: <span style={{ color: "#e2e8f0" }}>{project.clientName || "_____________"}</span></div>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 150px), 1fr))", gap: 8 }}>
                 <input
                   type="text"
                   placeholder="Confirmed by (Name)"

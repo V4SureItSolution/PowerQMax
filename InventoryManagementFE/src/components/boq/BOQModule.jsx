@@ -8,8 +8,86 @@ import MonthlyClaimSheet from "./MonthlyClaimSheet";
 import ClaimRegister from "./ClaimRegister";
 import { API, T, fmt, fmtDate, normalizeContractWorks, calcClaimRow, sumClaimRows, DEFAULT_INVOICE_PAYMENT, filterRegisterRowsForClaim } from "./boqUtils";
 import { generateProgressClaimPDF } from "./generateProgressClaimPDF";
-import { POWERQ_LOGO_BASE64, BCA_LOGO_BASE64 } from "../../assets/invoiceLogos";
-import { COMPANY_STAMP_CSS, DOC_PRINT_SCRIPT, renderCompanyStamp, printDocumentHtml } from "../../assets/companyStampHelper";
+import { POWERQ_LOGO_BASE64, BCA_LOGO_BASE64, COMPANY_STAMP_BASE64 } from "../../assets/invoiceLogos";
+
+const COMPANY_STAMP_CSS = `
+  .pqm-stamp-block { display: inline-flex; flex-direction: column; align-items: flex-start; page-break-inside: avoid; break-inside: avoid; }
+  .pqm-stamp-heading { font-weight: 700; font-size: 9pt; color: #000000 !important; margin-bottom: 4px; text-align: left; white-space: nowrap; }
+  .pqm-stamp-img-wrap { width: 195px; display: flex; align-items: center; justify-content: center; margin: 2px 0 4px 0; }
+  .company-stamp { width: 66px; height: 66px; object-fit: contain; mix-blend-mode: multiply; display: block; margin: 0 auto; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+  .pqm-stamp-legend { font-size: 7.8pt; color: #666666 !important; text-align: left; white-space: nowrap; }
+`;
+
+const renderCompanyStampBlock = (
+  title = "For PowerQ Max Engineering Pte Ltd",
+  legend = "This is a computer-generated document. No signature is required."
+) => `
+  <div class="pqm-stamp-block">
+    <div class="pqm-stamp-heading">${title}</div>
+    <div class="pqm-stamp-img-wrap">
+      <img src="${COMPANY_STAMP_BASE64}" alt="PowerQ Max Company Stamp" class="company-stamp" />
+    </div>
+    <div class="pqm-stamp-legend">${legend}</div>
+  </div>
+`;
+
+const DOC_PRINT_SCRIPT = `
+  <script>
+    function initPrintDoc() {
+      try { if (document.title && window.parent && window.parent !== window) window.parent.document.title = document.title; } catch (e) {}
+      setTimeout(function() { try { window.focus(); } catch (err) {} window.print(); }, 350);
+    }
+    if (document.readyState === 'complete') initPrintDoc(); else window.onload = initPrintDoc;
+  </script>
+`;
+
+const printDocumentHtml = (printContent, documentTitle) => {
+  let docTitle = documentTitle;
+  if (!docTitle && printContent) {
+    const match = printContent.match(/<title>([^<]+)<\/title>/i);
+    if (match && match[1]) docTitle = match[1].trim();
+  }
+  if (docTitle && printContent && /<title>[^<]*<\/title>/i.test(printContent)) {
+    printContent = printContent.replace(/<title>[^<]*<\/title>/i, `<title>${docTitle}</title>`);
+  }
+  const originalTitle = document.title || "PowerQMax";
+  let titleRestored = false;
+  const restoreTitle = () => {
+    if (titleRestored) return;
+    titleRestored = true;
+    document.title = originalTitle;
+    window.removeEventListener('afterprint', restoreTitle);
+    const existingFrame = document.getElementById('print-clean-iframe');
+    if (existingFrame && existingFrame.contentWindow) {
+      try { existingFrame.contentWindow.removeEventListener('afterprint', restoreTitle); } catch (e) {}
+    }
+  };
+  if (docTitle) {
+    document.title = docTitle;
+    window.addEventListener('afterprint', restoreTitle);
+    setTimeout(restoreTitle, 60000);
+  }
+  try {
+    let printFrame = document.getElementById('print-clean-iframe');
+    if (printFrame) printFrame.parentNode.removeChild(printFrame);
+    printFrame = document.createElement('iframe');
+    printFrame.id = 'print-clean-iframe';
+    Object.assign(printFrame.style, { position: 'fixed', top: '0', left: '0', width: '800px', height: '1000px', border: '0', opacity: '0', pointerEvents: 'none', zIndex: '-9999' });
+    document.body.appendChild(printFrame);
+    if (docTitle && printFrame.contentWindow) {
+      try { printFrame.contentWindow.addEventListener('afterprint', restoreTitle); } catch (e) {}
+    }
+    const frameDoc = printFrame.contentWindow.document;
+    frameDoc.open(); frameDoc.write(printContent); frameDoc.close();
+    if (docTitle) { try { frameDoc.title = docTitle; } catch (e) {} }
+    if (!/window\.print\s*\(/i.test(printContent)) {
+      setTimeout(() => { try { printFrame.contentWindow.focus(); printFrame.contentWindow.print(); } catch (e) {} }, 350);
+    }
+  } catch (err) {
+    const printWin = window.open('', '_blank');
+    if (printWin) { printWin.document.open(); printWin.document.write(printContent); printWin.document.close(); }
+  }
+};
 
 const TABS = [
   { key: "setup",    slug: "setup",          label: "Page 1: Setup",            icon: <FaCog /> },
@@ -342,10 +420,8 @@ const BOQModule = ({ defaultTab = "setup" }) => {
       <p style="font-style:italic;color:#475569;margin:4px 0 10px;font-size:9.5px;">This is a payment claim made under the Building and Construction Industry Security of Payment Act 2004.</p>
       <div class="sig-grid">
         <div class="sig-box">
-          <strong>Submitted by: POWERQ MAX ENGINEERING PTE LTD</strong>
-          <div class="sig-line">${renderCompanyStamp()}</div>
-          <div style="font-size:9px;color:#64748b;margin-bottom:3px;">Signature / Company Stamp</div>
-          <div>Name: ${claimToUse.signatoryName || "_________________________"}${claimToUse.signatoryDesignation ? ` (${claimToUse.signatoryDesignation})` : ""}</div>
+          ${renderCompanyStampBlock()}
+          <div style="margin-top:6px;">Name: ${claimToUse.signatoryName || "_________________________"}${claimToUse.signatoryDesignation ? ` (${claimToUse.signatoryDesignation})` : ""}</div>
           <div>Date: ${fmtDate(claimToUse.claimDate)}</div>
         </div>
         <div class="sig-box">
@@ -392,9 +468,9 @@ const BOQModule = ({ defaultTab = "setup" }) => {
           print-color-adjust: exact !important;
           color-adjust: exact !important;
         }
-        @page { size: ${pageOrientation}; margin: 9mm 11mm; }
-        body { font-family: Arial, Helvetica, sans-serif; padding: 8px 10px; margin: 0; color: #0f172a; background: #ffffff; font-size: 10px; line-height: 1.3; }
-        .page-brk { page-break-before: always; padding-top: 4px; }
+        @page { size: ${pageOrientation}; margin: 0; }
+        body { font-family: Arial, Helvetica, sans-serif; padding: 9mm 11mm !important; margin: 0; color: #0f172a; background: #ffffff; font-size: 10px; line-height: 1.3; box-sizing: border-box; }
+        .page-brk { page-break-before: always; padding-top: 9mm; }
         .hdr { display: flex; justify-content: space-between; align-items: center; padding-bottom: 6px; }
         .hdr img { height: 52px; object-fit: contain; }
         .hdr-mid { text-align: center; flex: 1; padding: 0 12px; }

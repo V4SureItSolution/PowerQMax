@@ -21,6 +21,107 @@ import {
 } from "react-icons/fa";
 import { Eye, Printer, CheckCircle, Ban, FileText, Pencil, Trash2 } from "lucide-react";
 import { ActionGroup, ActionBtn } from "./ActionMenu";
+import { POWERQ_LOGO_BASE64, BCA_LOGO_BASE64, COMPANY_STAMP_BASE64 } from "../assets/invoiceLogos";
+import { formatTermLineHtml } from "./TermsConditionsEditor";
+
+const COMPANY_STAMP_CSS = `
+  .sig-title { font-weight: bold; font-size: 8.5pt; color: #000; display: block; margin-bottom: 4px; }
+  .sig-space { height: 70px; position: relative; margin-bottom: 4px; background: #ffffff; display: flex; align-items: center; justify-content: center; text-align: center; }
+  .sig-block:first-child .sig-title { margin-bottom: 3px; }
+  .sig-block:first-child .sig-space { width: 195px; max-width: 100%; height: 68px; margin-bottom: 2px; }
+  .sig-block:first-child .sig-legend { margin-top: 2px; }
+  .company-stamp { width: 66px; height: 66px; object-fit: contain; z-index: 2; mix-blend-mode: multiply; pointer-events: none; display: block; margin: 0 auto; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+  .sig-line { border-bottom: 1.2px solid #000; width: 100%; margin-bottom: 4px; clear: both; }
+  .sig-legend { font-size: 7.5pt; color: #666; }
+  @page { size: A4 portrait; margin: 0; }
+  body { position: relative; margin: 0; padding: 8mm 12mm 14mm 12mm !important; box-sizing: border-box; }
+  .doc-footer { position: fixed; bottom: 4mm; left: 0; right: 0; width: 100%; max-width: 780px; margin: 0 auto; text-align: center; background: transparent; padding: 4px 0; z-index: 9999; page-break-inside: avoid; }
+  .doc-footer-pages { font-family: Arial, Helvetica, sans-serif; font-size: 10.5px; color: #565656 !important; line-height: 1.2; text-align: center; }
+`;
+
+const renderCompanyStampHeading = (title = "For PowerQ Max Engineering Pte Ltd") => `
+  <div class="sig-title">${title}</div>
+`;
+
+const renderCompanyStamp = () => `
+  <img src="${COMPANY_STAMP_BASE64}" alt="PowerQ Max Company Stamp" class="company-stamp" />
+`;
+
+const renderDocumentFooterHtml = (currentPage = 1, totalPages = 1) => `
+  <div class="doc-footer">
+    <div class="doc-footer-pages">Page <span class="page-current">${currentPage}</span> of <span class="page-total">${totalPages}</span></div>
+  </div>
+`;
+
+const DOC_PRINT_SCRIPT = `
+  <script>
+    function initPrintDoc() {
+      try {
+        var container = document.querySelector('.invoice-container, .po-container, .do-container, .quotation-container') || document.body;
+        var totalPages = Math.max(1, Math.ceil((container.scrollHeight || document.body.scrollHeight) / 1040));
+        var totalEls = document.querySelectorAll('.page-total');
+        for (var i = 0; i < totalEls.length; i++) totalEls[i].textContent = totalPages;
+      } catch (e) {}
+      try { if (document.title && window.parent && window.parent !== window) window.parent.document.title = document.title; } catch (e) {}
+      setTimeout(function() { try { window.focus(); } catch (err) {} window.print(); }, 350);
+    }
+    if (document.readyState === 'complete') initPrintDoc(); else window.onload = initPrintDoc;
+  </script>
+`;
+
+const printDocumentHtml = (printContent, documentTitle) => {
+  let docTitle = documentTitle;
+  if (!docTitle && printContent) {
+    const match = printContent.match(/<title>([^<]+)<\/title>/i);
+    if (match && match[1]) docTitle = match[1].trim();
+  }
+  if (docTitle && printContent && /<title>[^<]*<\/title>/i.test(printContent)) {
+    printContent = printContent.replace(/<title>[^<]*<\/title>/i, `<title>${docTitle}</title>`);
+  }
+  const originalTitle = document.title || "PowerQMax";
+  let titleRestored = false;
+  const restoreTitle = () => {
+    if (titleRestored) return;
+    titleRestored = true;
+    document.title = originalTitle;
+    window.removeEventListener('afterprint', restoreTitle);
+    const existingFrame = document.getElementById('print-clean-iframe');
+    if (existingFrame && existingFrame.contentWindow) {
+      try { existingFrame.contentWindow.removeEventListener('afterprint', restoreTitle); } catch (e) {}
+    }
+  };
+  if (docTitle) {
+    document.title = docTitle;
+    window.addEventListener('afterprint', restoreTitle);
+    setTimeout(restoreTitle, 60000);
+  }
+  try {
+    let printFrame = document.getElementById('print-clean-iframe');
+    if (printFrame) printFrame.parentNode.removeChild(printFrame);
+    printFrame = document.createElement('iframe');
+    printFrame.id = 'print-clean-iframe';
+    Object.assign(printFrame.style, { position: 'fixed', top: '0', left: '0', width: '800px', height: '1000px', border: '0', opacity: '0', pointerEvents: 'none', zIndex: '-9999' });
+    document.body.appendChild(printFrame);
+    if (docTitle && printFrame.contentWindow) {
+      try { printFrame.contentWindow.addEventListener('afterprint', restoreTitle); } catch (e) {}
+    }
+    const frameDoc = printFrame.contentWindow.document;
+    frameDoc.open(); frameDoc.write(printContent); frameDoc.close();
+    if (docTitle) { try { frameDoc.title = docTitle; } catch (e) {} }
+    if (!/window\.print\s*\(/i.test(printContent)) {
+      setTimeout(() => { try { printFrame.contentWindow.focus(); printFrame.contentWindow.print(); } catch (e) {} }, 350);
+    }
+  } catch (err) {
+    const printWin = window.open('', '_blank');
+    if (printWin) { printWin.document.open(); printWin.document.write(printContent); printWin.document.close(); }
+  }
+};
+
+const DEFAULT_QUOTATION_TERMS = `1. Validity and price: This quotation is valid for 30 days. All prices are in SGD; PowerQ Max Engineering Pte Ltd is not GST-registered, so no GST is charged.
+2. Scope and exclusions: Only the works and materials stated here are included. Variation works, works after office hours or on weekends and public holidays, and any work at height above 3.5m (including scaffolding or lifting equipment) are charged separately.
+3. Site and timing: The customer shall provide safe access, power supply and any building approvals required. Completion dates depend on site readiness, access and material availability.
+4. Payment and warranty: Payment is due on completion of works, or as agreed in writing before work starts. Warranty is as agreed in writing and excludes misuse, power surges, acts of nature and third-party alterations.
+5. Acceptance: Acceptance of this quotation, by signature, purchase order or written confirmation, means agreement to these terms. Cancellation after acceptance is charged for work done and materials ordered.`;
 
 const API_BASE_URL = process.env.REACT_APP_API_URL || "http://127.0.0.1:5000";
 
@@ -212,54 +313,481 @@ const QuotationApproval = () => {
     setShowDetailModal(true);
   };
 
-  // Print Quotation
-  const handlePrintQuotation = (q) => {
-    const itemsHtml = (q.items || [])
-      .map(
-        (it, idx) => `
-      <tr>
-        <td style="text-align:center;">${idx + 1}</td>
-        <td>${it.productName || it.name || "Item"}</td>
-        <td style="text-align:center;">${it.quantity || 1} ${it.unit || "nos"}</td>
-        <td style="text-align:right;">${formatSGD(it.price)}</td>
-        <td style="text-align:right;">${formatSGD(it.total || (it.price || 0) * (it.quantity || 1))}</td>
-      </tr>`
-      )
-      .join("");
+  // Print Quotation (Exact same template as Quotation module)
+  const handlePrintQuotation = (quotation) => {
+    const formatDisplayDate = (dateString) => {
+      if (!dateString) return '';
+      try {
+        const d = new Date(dateString);
+        if (isNaN(d.getTime())) return dateString;
+        const day = String(d.getDate()).padStart(2, '0');
+        const month = String(d.getMonth() + 1).padStart(2, '0');
+        const year = d.getFullYear();
+        return `${day}/${month}/${year}`;
+      } catch (e) {
+        return dateString;
+      }
+    };
 
-    const html = `<!DOCTYPE html><html><head><title>Quotation ${q.quotationNumber}</title>
-      <style>
-        body { font-family: Arial, sans-serif; padding: 24px; color: #1e293b; }
-        h2 { color: #0b2f6b; margin-bottom: 4px; }
-        .meta { font-size: 12px; color: #475569; margin-bottom: 14px; }
-        table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 10px; }
-        th, td { border: 1px solid #cbd5e1; padding: 7px 9px; text-align: left; }
-        th { background: #0b2f6b; color: #fff; }
-        .summary { margin-top: 16px; text-align: right; font-size: 13px; }
-      </style></head><body>
-      <h2>POWERQ MAX ENGINEERING PTE LTD — Quotation ${q.quotationNumber}</h2>
-      <div class="meta">
-        <div><strong>Customer:</strong> ${q.customerName || "-"} &nbsp;|&nbsp; <strong>Phone:</strong> ${q.customerPhone || "-"}</div>
-        <div><strong>Date:</strong> ${formatDate(q.quotationDate)} &nbsp;|&nbsp; <strong>Valid Until:</strong> ${formatDate(q.validUntil)} &nbsp;|&nbsp; <strong>Status:</strong> ${(q.approvalStatus || "Pending").toUpperCase()}</div>
-      </div>
-      <table><thead><tr>
-        <th style="text-align:center;">No.</th><th>Description</th>
-        <th style="text-align:center;">Qty</th><th style="text-align:right;">Unit Price</th><th style="text-align:right;">Total</th>
-      </tr></thead><tbody>${itemsHtml}</tbody></table>
-      <div class="summary">
-        <div>Subtotal: ${formatSGD(q.subtotal)}</div>
-        ${Number(q.discount || 0) > 0 ? `<div>Discount: -${formatSGD(q.discount)}</div>` : ""}
-        <div style="font-size:15px;font-weight:bold;margin-top:4px;">Total: ${formatSGD(q.total)}</div>
-      </div>
-      </body></html>`;
+    const items = quotation.items || [];
+    let rowsHtml = '';
+    if (items.length === 0) {
+      rowsHtml = `<tr><td colspan="6" style="text-align: center; padding: 12px; color: #64748b;">No items</td></tr>`;
+    } else {
+      for (let i = 0; i < items.length; i++) {
+        const rowNo = i + 1;
+        const item = items[i];
+        const desc = (item.product_name || item.productName || item.name || '') + (item.product_model || item.productModel || item.model ? ` (${item.product_model || item.productModel || item.model})` : '');
+        const qty = item.quantity !== undefined ? item.quantity : '';
+        const unit = item.unit || 'nos';
+        const price = (typeof item.price === 'number' ? item.price : parseFloat(item.price) || 0).toFixed(2);
+        const amount = (typeof item.total === 'number' ? item.total : (parseFloat(item.price) || 0) * (item.quantity || 1)).toFixed(2);
+        rowsHtml += `
+          <tr>
+            <td class="col-no">${rowNo}</td>
+            <td class="col-desc">${desc}</td>
+            <td class="col-qty">${qty}</td>
+            <td class="col-unit">${unit}</td>
+            <td class="col-price">$${price}</td>
+            <td class="col-amount">$${amount}</td>
+          </tr>
+        `;
+      }
+    }
 
-    const w = window.open("", "_blank");
-    if (!w) { alert("Please allow popups to print."); return; }
-    w.document.open();
-    w.document.write(html);
-    w.document.close();
-    w.focus();
-    setTimeout(() => w.print(), 300);
+    const totalAmount = (typeof quotation.total === 'number' ? quotation.total : parseFloat(quotation.total) || 0).toFixed(2);
+
+    const printContent = `
+      <!DOCTYPE html>
+      <html lang="en">
+      <head>
+        <meta charset="UTF-8">
+        <title>PowerQmax_Quotation</title>
+        <style>
+          * {
+            box-sizing: border-box;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+          }
+          @page {
+            size: A4 portrait;
+            margin: 0;
+          }
+          body {
+            font-family: Arial, Helvetica, sans-serif;
+            position: relative;
+            margin: 0;
+            padding: 8mm 12mm 14mm 12mm !important;
+            box-sizing: border-box;
+            color: #000;
+            background: #fff;
+            font-size: 11px;
+            line-height: 1.25;
+          }
+          .invoice-container {
+            width: 100%;
+            max-width: 780px;
+            margin: 0 auto;
+          }
+          .header-table {
+            width: 100%;
+            border-collapse: collapse;
+            table-layout: fixed;
+            margin-bottom: 4px;
+          }
+          .header-left {
+            width: 125px;
+            vertical-align: middle;
+            text-align: left;
+          }
+          .header-left img {
+            width: 110px;
+            height: auto;
+            display: block;
+          }
+          .header-center {
+            text-align: center;
+            vertical-align: middle;
+            padding: 0 4px;
+          }
+          .header-right {
+            width: 125px;
+            vertical-align: middle;
+            text-align: right;
+          }
+          .header-right img {
+            width: 68px;
+            height: auto;
+            display: inline-block;
+          }
+          .company-name {
+            color: #0b2f6b;
+            font-size: 13.5pt;
+            font-weight: 800;
+            letter-spacing: 0.3px;
+            margin-bottom: 2px;
+            text-transform: uppercase;
+          }
+          .company-tags {
+            color: #0284c7;
+            font-size: 8.5pt;
+            font-weight: 600;
+            margin-bottom: 3px;
+          }
+          .company-tags span {
+            margin: 0 1px;
+          }
+          .company-info {
+            color: #555;
+            font-size: 8pt;
+            line-height: 1.35;
+          }
+          .company-info strong {
+            color: #333;
+          }
+          .divider-container {
+            margin: 6px 0 10px 0;
+            width: 100%;
+          }
+          .divider-thick {
+            height: 2.5px;
+            background-color: #0b2f6b;
+            width: 100%;
+          }
+          .divider-gap {
+            height: 2px;
+          }
+          .divider-thin {
+            height: 1px;
+            background-color: #38bdf8;
+            width: 100%;
+          }
+          .doc-title {
+            text-align: center;
+            color: #0b2f6b;
+            font-size: 15pt;
+            font-weight: 800;
+            letter-spacing: 1.5px;
+            margin-bottom: 12px;
+            text-transform: uppercase;
+          }
+          .meta-wrapper {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 12px;
+            width: 100%;
+          }
+          .meta-table {
+            border-collapse: collapse;
+          }
+          .meta-left {
+            width: 58%;
+          }
+          .meta-left .meta-label {
+            width: 65px;
+          }
+          .meta-right {
+            width: 40%;
+          }
+          .meta-right .meta-label {
+            width: 95px;
+          }
+          .meta-label {
+            color: #0b2f6b;
+            font-weight: bold;
+            font-size: 8.5pt;
+            padding: 2px 4px 2px 0;
+            vertical-align: middle;
+            white-space: nowrap;
+          }
+          .meta-val {
+            background-color: #ffffff !important;
+            font-size: 8.5pt;
+            padding: 2px 6px;
+            color: #000;
+            height: 18px;
+            vertical-align: middle;
+          }
+          .items-table {
+            width: 100%;
+            border-collapse: collapse;
+            table-layout: fixed;
+          }
+          .items-table th {
+            background-color: #0b2f6b !important;
+            color: #ffffff !important;
+            font-weight: bold;
+            font-size: 8.5pt;
+            padding: 4px 2px;
+            border: 1px solid #9ca3af;
+            text-align: center;
+            vertical-align: middle;
+          }
+          .items-table td {
+            font-size: 8.5pt;
+            padding: 2.5px 5px;
+            border: 1px solid #9ca3af;
+            height: 18px;
+            line-height: 1.2;
+          }
+          .col-no {
+            width: 6%;
+            text-align: center;
+            background-color: #ffffff !important;
+          }
+          .col-desc {
+            width: 46%;
+            text-align: left;
+            background-color: #ffffff !important;
+            white-space: pre-wrap;
+            word-break: break-word;
+          }
+          .col-qty {
+            width: 7%;
+            text-align: center;
+            background-color: #ffffff !important;
+          }
+          .col-unit {
+            width: 7%;
+            text-align: center;
+            background-color: #ffffff !important;
+          }
+          .col-price {
+            width: 17%;
+            text-align: right;
+            background-color: #ffffff !important;
+          }
+          .col-amount {
+            width: 17%;
+            text-align: right;
+            background-color: #ffffff !important;
+          }
+          .bottom-bar {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 0;
+            table-layout: fixed;
+          }
+          .gst-note-cell {
+            width: 66%;
+            font-style: italic;
+            font-size: 8pt;
+            color: #666;
+            vertical-align: top;
+            padding-top: 4px;
+            padding-left: 2px;
+            text-align: left;
+          }
+          .total-label-cell {
+            width: 17%;
+            background-color: #0b2f6b !important;
+            color: #ffffff !important;
+            font-weight: bold;
+            text-align: center;
+            font-size: 8.5pt;
+            padding: 4px 6px;
+            border-left: 1px solid #0b2f6b;
+            border-right: 1px solid #0b2f6b;
+            border-bottom: 1px solid #0b2f6b;
+          }
+          .total-value-cell {
+            width: 17%;
+            background-color: #ffffff !important;
+            color: #000;
+            font-weight: bold;
+            text-align: right;
+            font-size: 8.5pt;
+            padding: 4px 5px;
+            border-right: 1px solid #9ca3af;
+            border-bottom: 1px solid #9ca3af;
+            border-left: 1px solid #9ca3af;
+          }
+          .section-heading {
+            color: #0b2f6b;
+            font-size: 8.5pt;
+            font-weight: bold;
+            margin-top: 12px;
+            margin-bottom: 4px;
+            text-transform: uppercase;
+          }
+          .terms-ol {
+            margin: 2px 0 0 0;
+            padding-left: 14px;
+            font-size: 7.5pt;
+            line-height: 1.4;
+            color: #000;
+          }
+          .terms-ol li {
+            margin-bottom: 2.5px;
+            padding-left: 2px;
+          }
+          .signatures-container {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 14px;
+            margin-bottom: 8px;
+            page-break-inside: avoid;
+          }
+          .sig-block {
+            width: 44%;
+            position: relative;
+          }
+          ${COMPANY_STAMP_CSS}
+        </style>
+      </head>
+      <body>
+        <div class="invoice-container">
+          <!-- Top Header -->
+          <table class="header-table">
+            <tr>
+              <td class="header-left">
+                <img src="${POWERQ_LOGO_BASE64}" alt="PowerQ Max Logo" />
+              </td>
+              <td class="header-center">
+                <div class="company-name">POWERQ MAX ENGINEERING PTE LTD</div>
+                <div class="company-tags">
+                  <span>Electrical</span> &bull;
+                  <span>BMS</span> &bull;
+                  <span>ELV &amp; Security</span> &bull;
+                  <span>Fire Alarm</span> &bull;
+                  <span>Renovation</span> &bull;
+                  <span>IT</span>
+                </div>
+                <div class="company-info">Company Registration No. (UEN): 202649167W</div>
+                <div class="company-info">10 Jalan Besar, #15-02, Sim Lim Tower, Singapore 208787</div>
+                <div class="company-info"><strong>Tel:</strong> +65 9860 4001 &nbsp;|&nbsp; <strong>Email:</strong> powerqmaxengineering@gmail.com</div>
+              </td>
+              <td class="header-right">
+                <img src="${BCA_LOGO_BASE64}" alt="BCA Registered Contractor" />
+              </td>
+            </tr>
+          </table>
+
+          <!-- Double line divider -->
+          <div class="divider-container">
+            <div class="divider-thick"></div>
+            <div class="divider-gap"></div>
+            <div class="divider-thin"></div>
+          </div>
+
+          <!-- Document Title -->
+          <div class="doc-title">QUOTATION</div>
+
+          <!-- Metadata Section -->
+          <div class="meta-wrapper">
+            <table class="meta-table meta-left">
+              <tr>
+                <td class="meta-label">To:</td>
+                <td class="meta-val">${quotation.customerName || quotation.customer_name || ''}</td>
+              </tr>
+              <tr>
+                <td class="meta-label">Attn:</td>
+                <td class="meta-val">${quotation.attn || ''}</td>
+              </tr>
+              ${quotation.designation ? `<tr>
+                <td class="meta-label">Designation:</td>
+                <td class="meta-val">${quotation.designation}</td>
+              </tr>` : ''}
+              <tr>
+                <td class="meta-label" style="vertical-align: top; padding-top: 3px;">Address:</td>
+                <td class="meta-val" style="vertical-align: top; line-height: 1.3;">${(quotation.customerAddress || quotation.customer_address || '').replace(/\r?\n/g, '<br/>')}</td>
+              </tr>
+              <tr>
+                <td class="meta-label">Tel:</td>
+                <td class="meta-val">${quotation.customerPhone || quotation.customer_phone || ''}</td>
+              </tr>
+              <tr>
+                <td class="meta-label">Email:</td>
+                <td class="meta-val">${quotation.customerEmail || quotation.customer_email || ''}</td>
+              </tr>
+            </table>
+
+            <table class="meta-table meta-right">
+              <tr>
+                <td class="meta-label">Quotation No.:</td>
+                <td class="meta-val">${quotation.quotationNumber || quotation.quotation_number || 'PQM-QT-0001'}</td>
+              </tr>
+              <tr>
+                <td class="meta-label">Date:</td>
+                <td class="meta-val">${formatDisplayDate(quotation.quotationDate || quotation.quotation_date)}</td>
+              </tr>
+              <tr>
+                <td class="meta-label">Valid Until:</td>
+                <td class="meta-val">${formatDisplayDate(quotation.validUntil || quotation.valid_until)}</td>
+              </tr>
+              <tr>
+                <td class="meta-label">Project:</td>
+                <td class="meta-val">${quotation.project || ''}</td>
+              </tr>
+              <tr>
+                <td class="meta-label">Prepared by:</td>
+                <td class="meta-val">${quotation.preparedBy || quotation.prepared_by || ''}</td>
+              </tr>
+            </table>
+          </div>
+
+          <!-- Items Table -->
+          <table class="items-table">
+            <thead>
+              <tr>
+                <th style="width: 6%;">No.</th>
+                <th style="width: 46%;">Description</th>
+                <th style="width: 7%;">Qty</th>
+                <th style="width: 7%;">Unit</th>
+                <th style="width: 17%;">Unit Price<br/>(SGD)</th>
+                <th style="width: 17%;">Amount (SGD)</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${rowsHtml}
+            </tbody>
+          </table>
+
+          <!-- GST Notice & Total -->
+          <table class="bottom-bar">
+            <tr>
+              <td class="gst-note-cell">Not GST-registered &ndash; no GST charged.</td>
+              <td class="total-label-cell">TOTAL</td>
+              <td class="total-value-cell">$${totalAmount}</td>
+            </tr>
+          </table>
+
+          <!-- Terms & Conditions -->
+          <div class="section-heading">TERMS &amp; CONDITIONS</div>
+          <ol class="terms-ol">
+            ${(quotation.notes || DEFAULT_QUOTATION_TERMS)
+              .split('\n')
+              .map(formatTermLineHtml)
+              .filter(Boolean)
+              .join('')}
+          </ol>
+
+          <!-- Signatures -->
+          <div class="signatures-container">
+            <div class="sig-block">
+              ${renderCompanyStampHeading("For PowerQ Max Engineering Pte Ltd")}
+              <div class="sig-space">
+                ${renderCompanyStamp()}
+              </div>
+              <div class="sig-legend">This is a computer-generated document. No signature is required.</div>
+            </div>
+            <div class="sig-block">
+              <div class="sig-title">Accepted by Customer</div>
+              <div class="sig-space"></div>
+              <div class="sig-line"></div>
+              <div class="sig-legend">Name / Signature / Company Stamp / Date</div>
+            </div>
+          </div>
+        </div>
+
+        ${renderDocumentFooterHtml()}
+
+        ${DOC_PRINT_SCRIPT}
+      </body>
+      </html>
+    `;
+
+    printDocumentHtml(printContent, "PowerQmax_Quotation");
   };
 
   // Open Edit Status Modal

@@ -662,64 +662,139 @@ def update_invoice_status(id):
 
 @invoice_bp.route('/invoice/stats/dashboard', methods=['GET'])
 def get_dashboard_stats():
-    """Get dashboard statistics"""
+    """Get comprehensive sales & invoice dashboard statistics (synced across Invoices & Service Bills)"""
     try:
+        from app.models.billing import Bill
+
         today = datetime.now().date()
+        start_of_week = today - timedelta(days=today.weekday())
         start_of_month = today.replace(day=1)
-        
-        # Today's sales
-        today_sales = db.session.query(func.sum(Invoice.total)).filter(
-            func.date(Invoice.created_at) == today,
-            Invoice.status != 'cancelled'
-        ).scalar() or 0
-        
-        # Month sales
-        month_sales = db.session.query(func.sum(Invoice.total)).filter(
-            Invoice.created_at >= start_of_month,
-            Invoice.status != 'cancelled'
-        ).scalar() or 0
-        
-        # Pending invoices (unpaid)
-        pending = db.session.query(
-            func.count(Invoice.id),
-            func.sum(Invoice.total)
-        ).filter(
-            Invoice.payment_status == 'unpaid',
-            Invoice.status != 'cancelled'
-        ).first()
-        
-        # Overdue invoices
-        overdue = db.session.query(
-            func.count(Invoice.id),
-            func.sum(Invoice.total)
-        ).filter(
-            Invoice.due_date < today,
-            Invoice.payment_status != 'paid',
-            Invoice.status != 'cancelled'
-        ).first()
-        
-        # Total invoices count
-        total_invoices = db.session.query(func.count(Invoice.id)).filter(
-            Invoice.status != 'cancelled'
-        ).scalar() or 0
-        
+
+        def _norm_method(raw):
+            val = str(raw or 'cash').strip().lower().replace('-', '_').replace(' ', '_')
+            if 'paynow' in val or val == 'pay_now':
+                return 'paynow'
+            if 'bank' in val or 'transfer' in val or 'giro' in val:
+                return 'bank_transfer'
+            if 'cash' in val:
+                return 'cash'
+            return val or 'cash'
+
+        today_count = 0
+        today_sales = 0.0
+        week_count = 0
+        week_sales = 0.0
+        month_count = 0
+        month_sales = 0.0
+        pending_count = 0
+        pending_total = 0.0
+        overdue_count = 0
+        overdue_total = 0.0
+        total_revenue = 0.0
+
+        pm_totals = {
+            'cash': {'method': 'cash', 'count': 0, 'total': 0.0},
+            'paynow': {'method': 'paynow', 'count': 0, 'total': 0.0},
+            'bank_transfer': {'method': 'bank_transfer', 'count': 0, 'total': 0.0},
+        }
+
+        invoices = Invoice.query.filter(Invoice.status != 'cancelled').all()
+        for inv in invoices:
+            amt = float(inv.total or 0)
+            eff_date = inv.invoice_date or (inv.created_at.date() if inv.created_at else today)
+            if eff_date == today:
+                today_count += 1
+                today_sales += amt
+            if start_of_week <= eff_date <= today or eff_date.isocalendar()[:2] == today.isocalendar()[:2]:
+                week_count += 1
+                week_sales += amt
+            if eff_date.year == today.year and eff_date.month == today.month:
+                month_count += 1
+                month_sales += amt
+
+            p_status = str(inv.payment_status or 'unpaid').strip().lower()
+            if p_status == 'paid':
+                total_revenue += amt
+                m_key = _norm_method(inv.payment_method)
+                if m_key not in pm_totals:
+                    pm_totals[m_key] = {'method': m_key, 'count': 0, 'total': 0.0}
+                pm_totals[m_key]['count'] += 1
+                pm_totals[m_key]['total'] += amt
+            else:
+                pending_count += 1
+                pending_total += amt
+                if inv.due_date and inv.due_date < today:
+                    overdue_count += 1
+                    overdue_total += amt
+
+        bills = Bill.query.all()
+        for b in bills:
+            amt = float(b.total or 0)
+            eff_date = b.created_at.date() if b.created_at else today
+            if eff_date == today:
+                today_count += 1
+                today_sales += amt
+            if start_of_week <= eff_date <= today or (eff_date.isocalendar()[:2] == today.isocalendar()[:2]):
+                week_count += 1
+                week_sales += amt
+            if eff_date.year == today.year and eff_date.month == today.month:
+                month_count += 1
+                month_sales += amt
+
+            p_status = str(b.payment_status or 'pending').strip().lower()
+            paid_amt = float(b.paid_amount or 0)
+            collected = amt if p_status == 'paid' else (paid_amt if paid_amt > 0 else 0.0)
+            if collected > 0:
+                total_revenue += collected
+                m_key = _norm_method(b.payment_method)
+                if m_key not in pm_totals:
+                    pm_totals[m_key] = {'method': m_key, 'count': 0, 'total': 0.0}
+                pm_totals[m_key]['count'] += 1
+                pm_totals[m_key]['total'] += collected
+
+        today_avg = (today_sales / today_count) if today_count > 0 else 0.0
+
+        payment_methods_list = [
+            {
+                'method': v['method'],
+                'count': v['count'],
+                'total': round(v['total'], 2),
+            }
+            for v in pm_totals.values()
+        ]
+
         return jsonify({
             'success': True,
+            'today': {
+                'bills': today_count,
+                'sales': round(today_sales, 2),
+                'average': round(today_avg, 2),
+            },
+            'thisWeek': {
+                'bills': week_count,
+                'sales': round(week_sales, 2),
+            },
+            'thisMonth': {
+                'bills': month_count,
+                'sales': round(month_sales, 2),
+            },
+            'totalRevenue': round(total_revenue, 2),
+            'paymentMethods': payment_methods_list,
             'stats': {
-                'todaySales': float(today_sales),
-                'monthSales': float(month_sales),
+                'todaySales': round(today_sales, 2),
+                'monthSales': round(month_sales, 2),
                 'pendingInvoices': {
-                    'count': pending[0] or 0,
-                    'total': float(pending[1] or 0)
+                    'count': pending_count,
+                    'total': round(pending_total, 2),
                 },
                 'overdueInvoices': {
-                    'count': overdue[0] or 0,
-                    'total': float(overdue[1] or 0)
+                    'count': overdue_count,
+                    'total': round(overdue_total, 2),
                 },
-                'totalInvoices': total_invoices
-            }
+                'totalInvoices': len(invoices),
+            },
         }), 200
-        
+
     except Exception as e:
         print(f"ERROR getting dashboard stats: {str(e)}")
         traceback.print_exc()

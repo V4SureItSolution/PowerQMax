@@ -19,7 +19,77 @@ import {
 import { Printer, CheckCircle, Pencil, Trash2 } from "lucide-react";
 import { ActionGroup, ActionBtn } from "./ActionMenu";
 import { POWERQ_LOGO_BASE64, BCA_LOGO_BASE64, COMPANY_STAMP_BASE64 } from "../assets/invoiceLogos";
-import { COMPANY_STAMP_CSS, DOC_PRINT_SCRIPT, printDocumentHtml } from "../assets/companyStampHelper";
+
+const COMPANY_STAMP_CSS = `
+  .company-stamp { width: 66px; height: 66px; object-fit: contain; mix-blend-mode: multiply; display: block; margin: 0 auto; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+`;
+
+const DOC_PRINT_SCRIPT = `
+  <script>
+    function initPrintDoc() {
+      try {
+        if (document.title && window.parent && window.parent !== window) {
+          window.parent.document.title = document.title;
+        }
+      } catch (e) {}
+      setTimeout(function() {
+        try { window.focus(); } catch (err) {}
+        window.print();
+      }, 350);
+    }
+    if (document.readyState === 'complete') { initPrintDoc(); } else { window.onload = initPrintDoc; }
+  </script>
+`;
+
+const printDocumentHtml = (printContent, documentTitle) => {
+  let docTitle = documentTitle;
+  if (!docTitle && printContent) {
+    const match = printContent.match(/<title>([^<]+)<\/title>/i);
+    if (match && match[1]) docTitle = match[1].trim();
+  }
+  if (docTitle && printContent && /<title>[^<]*<\/title>/i.test(printContent)) {
+    printContent = printContent.replace(/<title>[^<]*<\/title>/i, `<title>${docTitle}</title>`);
+  }
+  const originalTitle = document.title || "PowerQMax";
+  let titleRestored = false;
+  const restoreTitle = () => {
+    if (titleRestored) return;
+    titleRestored = true;
+    document.title = originalTitle;
+    window.removeEventListener('afterprint', restoreTitle);
+    const existingFrame = document.getElementById('print-clean-iframe');
+    if (existingFrame && existingFrame.contentWindow) {
+      try { existingFrame.contentWindow.removeEventListener('afterprint', restoreTitle); } catch (e) {}
+    }
+  };
+  if (docTitle) {
+    document.title = docTitle;
+    window.addEventListener('afterprint', restoreTitle);
+    setTimeout(restoreTitle, 60000);
+  }
+  try {
+    let printFrame = document.getElementById('print-clean-iframe');
+    if (printFrame) printFrame.parentNode.removeChild(printFrame);
+    printFrame = document.createElement('iframe');
+    printFrame.id = 'print-clean-iframe';
+    Object.assign(printFrame.style, { position: 'fixed', top: '0', left: '0', width: '800px', height: '1000px', border: '0', opacity: '0', pointerEvents: 'none', zIndex: '-9999' });
+    document.body.appendChild(printFrame);
+    if (docTitle && printFrame.contentWindow) {
+      try { printFrame.contentWindow.addEventListener('afterprint', restoreTitle); } catch (e) {}
+    }
+    const frameDoc = printFrame.contentWindow.document;
+    frameDoc.open();
+    frameDoc.write(printContent);
+    frameDoc.close();
+    if (docTitle) { try { frameDoc.title = docTitle; } catch (e) {} }
+    if (!/window\.print\s*\(/i.test(printContent)) {
+      setTimeout(() => { try { printFrame.contentWindow.focus(); printFrame.contentWindow.print(); } catch (e) {} }, 350);
+    }
+  } catch (err) {
+    const printWin = window.open('', '_blank');
+    if (printWin) { printWin.document.open(); printWin.document.write(printContent); printWin.document.close(); }
+  }
+};
 
 const API_BASE = `${process.env.REACT_APP_API_URL || "http://127.0.0.1:5000"}/api`;
 
@@ -1099,7 +1169,7 @@ const Salary = () => {
             </div>
 
             <form onSubmit={handleSaveSalary}>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px", marginBottom: "16px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))", gap: "16px", marginBottom: "16px" }}>
                 <div>
                   <label style={{ display: "block", fontSize: "12px", color: "#94a3b8", marginBottom: "6px" }}>
                     Select Employee *
@@ -1119,7 +1189,7 @@ const Salary = () => {
                   </select>
                 </div>
 
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 190px), 1fr))", gap: "10px" }}>
                   <div>
                     <label style={{ display: "block", fontSize: "12px", color: "#94a3b8", marginBottom: "6px" }}>
                       Month *
@@ -1156,7 +1226,7 @@ const Salary = () => {
                 <label style={{ display: "block", fontSize: "12px", color: "#94a3b8", marginBottom: "8px", fontWeight: "600" }}>
                   Salary Structure *
                 </label>
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 190px), 1fr))", gap: "10px" }}>
                   <button
                     type="button"
                     onClick={() => handleSalaryTypeChange("monthly")}
@@ -1496,7 +1566,7 @@ const Salary = () => {
               </div>
 
               {/* Payment Details */}
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "14px", marginBottom: "16px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 190px), 1fr))", gap: "14px", marginBottom: "16px" }}>
                 <div>
                   <label style={{ display: "block", fontSize: "12px", color: "#94a3b8", marginBottom: "6px" }}>
                     Payment Method
@@ -1722,6 +1792,17 @@ const Salary = () => {
             </div>
 
             {/* Printable Content Area */}
+            <style>{`
+              #payslip-printable-area table tbody tr:hover,
+              #payslip-printable-area table tbody tr:hover td {
+                background-color: transparent !important;
+              }
+              #payslip-printable-area table tbody tr.subtotal-row:hover,
+              #payslip-printable-area table tbody tr.subtotal-row:hover td {
+                background-color: #dbe7f8 !important;
+                color: #0b2f6b !important;
+              }
+            `}</style>
             <div id="payslip-printable-area" style={{ padding: "8px", fontFamily: "Arial, Helvetica, sans-serif", color: "#0f172a" }}>
               <div className="payslip-wrap" style={{ width: "100%", maxWidth: "760px", margin: "0 auto" }}>
                 {/* PowerQMax Corporate Header */}
@@ -1957,12 +2038,12 @@ const Salary = () => {
 
                 {/* Signatures */}
                 <div className="footer-sig" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "24px", marginTop: "18px" }}>
-                  <div className="sig-card" style={{ border: "1px solid #cbd5e1", background: "#fbfdff", borderRadius: "4px", padding: "8px 12px", textAlign: "center", fontSize: "11px", color: "#334155" }}>
-                    <strong style={{ color: "#0b2f6b", display: "block", marginBottom: "4px" }}>For POWERQ MAX ENGINEERING PTE LTD</strong>
-                    <div className="sig-space-box" style={{ height: "62px", display: "flex", alignItems: "flex-end", justifyContent: "center", borderBottom: "1px solid #64748b", marginBottom: "5px", paddingBottom: "3px" }}>
-                      <img src={COMPANY_STAMP_BASE64} alt="PowerQ Max Company Stamp" className="company-stamp" style={{ width: "58px", height: "58px", objectFit: "contain" }} />
+                  <div className="sig-card" style={{ border: "1px solid #cbd5e1", background: "#fbfdff", borderRadius: "4px", padding: "10px 14px", textAlign: "left", fontSize: "11px", color: "#334155" }}>
+                    <div style={{ fontWeight: 700, fontSize: "12px", color: "#000000", marginBottom: "4px" }}>For PowerQ Max Engineering Pte Ltd</div>
+                    <div style={{ width: "195px", height: "66px", display: "flex", alignItems: "center", justifyContent: "center", margin: "2px 0 4px 0" }}>
+                      <img src={COMPANY_STAMP_BASE64} alt="PowerQ Max Company Stamp" className="company-stamp" style={{ width: "66px", height: "66px", objectFit: "contain", mixBlendMode: "multiply" }} />
                     </div>
-                    <div>Authorised Signatory / Company Stamp</div>
+                    <div style={{ fontSize: "10.5px", color: "#666666" }}>This is a computer-generated document. No signature is required.</div>
                   </div>
                   <div className="sig-card" style={{ border: "1px solid #cbd5e1", background: "#fbfdff", borderRadius: "4px", padding: "8px 12px", textAlign: "center", fontSize: "11px", color: "#334155" }}>
                     <strong style={{ color: "#0b2f6b", display: "block", marginBottom: "4px" }}>Received &amp; Acknowledged By</strong>

@@ -160,7 +160,7 @@ const UserTypeManager = () => {
   };
 
   return (
-    <div style={styles.container}>
+    <div className="ut-manager-root" style={styles.container}>
       <div style={styles.card}>
         <h1 style={styles.title}>User Type Manager</h1>
         
@@ -485,22 +485,22 @@ const styles = {
   }
 };
 
-// Add hover effects
+// Add scoped hover effects so UserTypeManager styles never affect white document previews
 const styleSheet = document.createElement("style");
 styleSheet.textContent = `
-  button:hover:not(:disabled) {
+  .ut-manager-root button:hover:not(:disabled) {
     opacity: 0.85;
     transform: translateY(-1px);
   }
-  button:disabled {
+  .ut-manager-root button:disabled {
     opacity: 0.5;
     cursor: not-allowed;
   }
-  input:focus {
+  .ut-manager-root input:focus {
     border-color: #4c9aff;
     box-shadow: 0 0 0 2px rgba(76, 154, 255, 0.2);
   }
-  tr:hover {
+  .ut-manager-root tr:hover {
     background-color: #0f132e;
   }
 `;

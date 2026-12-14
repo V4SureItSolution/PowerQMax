@@ -224,7 +224,7 @@ def _recalc_header(header):
     """Recalculate all payment summary fields for a claim header."""
     items = header.claim_items
     proj = header.project
-    boq_contract_sum = round(proj.original_contract_sum(), 2) if proj else 0.0
+    boq_contract_sum = proj.boq_sections_contract_sum() if proj else 0.0
 
     if items:
         header.current_claim_amount    = round(sum(i.current_amount    for i in items), 2)

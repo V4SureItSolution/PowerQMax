@@ -192,7 +192,8 @@ def create_payment(supplier_id):
 
 
 @payment_tracking_bp.route('/payments/<int:payment_id>', methods=['DELETE'])
-def delete_payment(payment_id):
+@payment_tracking_bp.route('/suppliers/<int:supplier_id>/payments/<int:payment_id>', methods=['DELETE'])
+def delete_payment(payment_id, supplier_id=None):
     """Delete a payment record"""
     try:
         payment = SupplierPayment.query.get(payment_id)

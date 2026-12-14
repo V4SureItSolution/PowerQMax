@@ -556,7 +556,7 @@ const UserSetting = () => {
       <style>{`
         .spin { animation: spin 1.5s linear infinite; }
         @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
-        tr:hover td { background-color: rgba(51, 65, 85, 0.35) !important; }
+        .tbl-scroll tr:hover td { background-color: rgba(51, 65, 85, 0.35) !important; }
         .tbl-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
         .tbl-scroll::-webkit-scrollbar-track { background: #0f172a; }
         .tbl-scroll::-webkit-scrollbar-thumb { background: #334155; border-radius: 10px; }

@@ -411,7 +411,7 @@ const ProjectList = ({ onSelectProject }) => {
                   )}
                 </div>
               )}
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: 12 }}>
                 {F("Project Number", "projectNumber")}
                 {F("Project Date", "projectDate", "date")}
                 {F("Project Name *", "projectName")}
@@ -420,7 +420,7 @@ const ProjectList = ({ onSelectProject }) => {
               {F("Project Description (for PDF header)", "projectDescription", "textarea")}
               {F("Client Address Line 1", "clientAddress", "textarea")}
               {F("Client Address Line 2", "clientAddress2")}
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: 12 }}>
                 <div style={{ marginBottom: 12 }}>
                   <label style={T.label}>Client Tel (+65)</label>
                   <SgPhoneInput

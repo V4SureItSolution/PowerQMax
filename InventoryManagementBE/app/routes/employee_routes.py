@@ -394,6 +394,7 @@ def create_employee():
             address=request.form.get('address'),
             emergency_contact=request.form.get('emergency_contact'),
             blood_group=request.form.get('blood_group'),
+            permanent_address=request.form.get('permanent_address'),
             marital_status=request.form.get('marital_status'),
             aadhar_attachment=aadhar_filename,
             pan_attachment=pan_filename
@@ -541,6 +542,8 @@ def update_employee(id):
             employee.emergency_contact = request.form.get('emergency_contact')
         if request.form.get('blood_group') is not None:
             employee.blood_group = request.form.get('blood_group')
+        if request.form.get('permanent_address') is not None:
+            employee.permanent_address = request.form.get('permanent_address')
         if request.form.get('marital_status') is not None:
             employee.marital_status = request.form.get('marital_status')
         

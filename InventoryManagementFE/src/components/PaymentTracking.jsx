@@ -762,7 +762,7 @@ const PaymentTracking = () => {
       return;
     }
     try {
-      const response = await api.delete(`/suppliers/${selectedSupplier.id}/payments/${paymentId}`);
+      const response = await api.delete(`/payments/${paymentId}`);
       if (response.data.success) {
         showNotification("Supplier payment deleted successfully!");
         if (showSupplierDetailsPopup) {

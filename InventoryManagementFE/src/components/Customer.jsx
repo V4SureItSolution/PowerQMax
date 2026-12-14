@@ -457,7 +457,7 @@ const CustomerDetailsPage = () => {
           padding: '14px 16px',
           marginBottom: '16px'
         }}>
-          <div className="filter-grid" style={{ 
+          <div className="filter-grid pq-grid-stack" style={{ 
             display: 'grid',
             gridTemplateColumns: '2fr 1fr',
             gap: '14px',

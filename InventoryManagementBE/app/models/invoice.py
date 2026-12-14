@@ -76,12 +76,13 @@ class Invoice(db.Model):
         else:
             self.discount = min(float(self.discount_rate), self.subtotal)
         
-        taxable_amount = self.subtotal - self.discount
-        
-        # Calculate tax totals based on items
-        self.cgst_total = sum(float(item.cgst) for item in self.items if item.cgst)
-        self.sgst_total = sum(float(item.sgst) for item in self.items if item.sgst)
-        self.igst_total = sum(float(item.igst) for item in self.items if item.igst)
+        taxable_amount = max(0.0, self.subtotal - self.discount)
+        discount_ratio = (taxable_amount / self.subtotal) if self.subtotal > 0 else 1.0
+
+        # Calculate tax totals based on items (scaled proportionally when discount is applied)
+        self.cgst_total = sum(float(item.cgst) for item in self.items if item.cgst) * discount_ratio
+        self.sgst_total = sum(float(item.sgst) for item in self.items if item.sgst) * discount_ratio
+        self.igst_total = sum(float(item.igst) for item in self.items if item.igst) * discount_ratio
         
         # Final total
         self.total = taxable_amount + self.cgst_total + self.sgst_total + self.igst_total
@@ -219,12 +220,9 @@ class InvoiceItem(db.Model):
         item_total = float(self.price) * int(self.quantity)
         self.total = round(item_total, 2)
         
-        # Calculate GST if applicable
+        # Calculate GST if applicable (GST-exclusive pricing: GST added on top of unit price * qty)
         if self.gst_rate and self.gst_rate > 0:
-            # Calculate taxable value (assuming price is inclusive of tax)
-            # Formula: Taxable Value = (Total * 100) / (100 + GST Rate)
-            taxable_value = (item_total * 100) / (100 + float(self.gst_rate))
-            gst_amount = item_total - taxable_value
+            gst_amount = item_total * (float(self.gst_rate) / 100.0)
             
             if is_inter_state:
                 # IGST for interstate

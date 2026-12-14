@@ -934,7 +934,7 @@ const SupplierPage = () => {
     },
     formGrid: {
       display: "grid",
-      gridTemplateColumns: "1fr 1fr",
+      gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))",
       gap: "20px",
       marginBottom: "10px",
     },
@@ -942,7 +942,7 @@ const SupplierPage = () => {
       marginBottom: "20px",
     },
     fullWidth: {
-      gridColumn: "span 2",
+      gridColumn: "1 / -1",
     },
     label: {
       display: "block",

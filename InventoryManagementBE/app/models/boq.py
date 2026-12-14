@@ -34,8 +34,34 @@ class Project(db.Model):
     variations     = db.relationship('VariationOrder', backref='project', lazy=True,
                                      cascade='all, delete-orphan')
 
+    def boq_sections_contract_sum(self):
+        return round(sum(i.amount for s in self.sections for i in s.items), 2)
+
     def original_contract_sum(self):
-        return sum(i.amount for s in self.sections for i in s.items)
+        boq_sum = self.boq_sections_contract_sum()
+        if boq_sum > 0:
+            return boq_sum
+        if self.claims:
+            import json
+            ordered = sorted(self.claims, key=lambda c: (c.claim_no or 0, c.id or 0), reverse=True)
+            for c in ordered:
+                if c.contract_works_json:
+                    try:
+                        rows = json.loads(c.contract_works_json)
+                        if isinstance(rows, list):
+                            sheet_sum = sum(
+                                (float(r.get('qty') or 0) * float(r.get('rate') or 0))
+                                if (r.get('qty') not in (None, '') or r.get('rate') not in (None, ''))
+                                else float(r.get('amount') or 0)
+                                for r in rows if isinstance(r, dict)
+                            )
+                            if sheet_sum > 0:
+                                return round(sheet_sum, 2)
+                    except Exception:
+                        pass
+                if (c.original_contract_sum or 0) > 0:
+                    return round(float(c.original_contract_sum), 2)
+        return 0.0
 
     def to_dict(self, include_sections=False):
         d = {

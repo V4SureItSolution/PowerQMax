@@ -7,8 +7,102 @@ import {
 } from "lucide-react";
 import { ActionGroup, ActionBtn } from "./ActionMenu";
 import { generateAppraisalPDF } from "./generateStaffAppraisalPDF";
-import { POWERQ_LOGO_BASE64, BCA_LOGO_BASE64 } from "../assets/invoiceLogos";
-import { COMPANY_STAMP_CSS, DOC_PRINT_SCRIPT, renderCompanyStamp, printDocumentHtml } from "../assets/companyStampHelper";
+import { POWERQ_LOGO_BASE64, BCA_LOGO_BASE64, COMPANY_STAMP_BASE64 } from "../assets/invoiceLogos";
+
+const COMPANY_STAMP_CSS = `
+  .pqm-stamp-block { display: inline-flex; flex-direction: column; align-items: flex-start; page-break-inside: avoid; break-inside: avoid; }
+  .pqm-stamp-heading { font-weight: 700; font-size: 9pt; color: #000000 !important; margin-bottom: 4px; text-align: left; white-space: nowrap; }
+  .pqm-stamp-img-wrap { width: 195px; display: flex; align-items: center; justify-content: center; margin: 2px 0 4px 0; }
+  .company-stamp { width: 66px; height: 66px; object-fit: contain; mix-blend-mode: multiply; display: block; margin: 0 auto; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+  .pqm-stamp-legend { font-size: 7.8pt; color: #666666 !important; text-align: left; white-space: nowrap; }
+  @page { size: A4 portrait; margin: 0; }
+  body { position: relative; margin: 0; padding: 8mm 12mm 14mm 12mm !important; box-sizing: border-box; }
+  .doc-footer { position: fixed; bottom: 4mm; left: 0; right: 0; width: 100%; max-width: 780px; margin: 0 auto; text-align: center; background: transparent; padding: 4px 0; z-index: 9999; page-break-inside: avoid; }
+  .doc-footer-pages { font-family: Arial, Helvetica, sans-serif; font-size: 10.5px; color: #565656 !important; line-height: 1.2; text-align: center; }
+`;
+
+const renderCompanyStampBlock = (
+  title = "For PowerQ Max Engineering Pte Ltd",
+  legend = "This is a computer-generated document. No signature is required."
+) => `
+  <div class="pqm-stamp-block">
+    <div class="pqm-stamp-heading">${title}</div>
+    <div class="pqm-stamp-img-wrap">
+      <img src="${COMPANY_STAMP_BASE64}" alt="PowerQ Max Company Stamp" class="company-stamp" />
+    </div>
+    <div class="pqm-stamp-legend">${legend}</div>
+  </div>
+`;
+
+const renderDocumentFooterHtml = (currentPage = 1, totalPages = 1) => `
+  <div class="doc-footer">
+    <div class="doc-footer-pages">Page <span class="page-current">${currentPage}</span> of <span class="page-total">${totalPages}</span></div>
+  </div>
+`;
+
+const DOC_PRINT_SCRIPT = `
+  <script>
+    function initPrintDoc() {
+      try {
+        var container = document.querySelector('.invoice-container, .po-container, .do-container, .quotation-container, .appraisal-container') || document.body;
+        var totalPages = Math.max(1, Math.ceil((container.scrollHeight || document.body.scrollHeight) / 1040));
+        var totalEls = document.querySelectorAll('.page-total');
+        for (var i = 0; i < totalEls.length; i++) totalEls[i].textContent = totalPages;
+      } catch (e) {}
+      try { if (document.title && window.parent && window.parent !== window) window.parent.document.title = document.title; } catch (e) {}
+      setTimeout(function() { try { window.focus(); } catch (err) {} window.print(); }, 350);
+    }
+    if (document.readyState === 'complete') initPrintDoc(); else window.onload = initPrintDoc;
+  </script>
+`;
+
+const printDocumentHtml = (printContent, documentTitle) => {
+  let docTitle = documentTitle;
+  if (!docTitle && printContent) {
+    const match = printContent.match(/<title>([^<]+)<\/title>/i);
+    if (match && match[1]) docTitle = match[1].trim();
+  }
+  if (docTitle && printContent && /<title>[^<]*<\/title>/i.test(printContent)) {
+    printContent = printContent.replace(/<title>[^<]*<\/title>/i, `<title>${docTitle}</title>`);
+  }
+  const originalTitle = document.title || "PowerQMax";
+  let titleRestored = false;
+  const restoreTitle = () => {
+    if (titleRestored) return;
+    titleRestored = true;
+    document.title = originalTitle;
+    window.removeEventListener('afterprint', restoreTitle);
+    const existingFrame = document.getElementById('print-clean-iframe');
+    if (existingFrame && existingFrame.contentWindow) {
+      try { existingFrame.contentWindow.removeEventListener('afterprint', restoreTitle); } catch (e) {}
+    }
+  };
+  if (docTitle) {
+    document.title = docTitle;
+    window.addEventListener('afterprint', restoreTitle);
+    setTimeout(restoreTitle, 60000);
+  }
+  try {
+    let printFrame = document.getElementById('print-clean-iframe');
+    if (printFrame) printFrame.parentNode.removeChild(printFrame);
+    printFrame = document.createElement('iframe');
+    printFrame.id = 'print-clean-iframe';
+    Object.assign(printFrame.style, { position: 'fixed', top: '0', left: '0', width: '800px', height: '1000px', border: '0', opacity: '0', pointerEvents: 'none', zIndex: '-9999' });
+    document.body.appendChild(printFrame);
+    if (docTitle && printFrame.contentWindow) {
+      try { printFrame.contentWindow.addEventListener('afterprint', restoreTitle); } catch (e) {}
+    }
+    const frameDoc = printFrame.contentWindow.document;
+    frameDoc.open(); frameDoc.write(printContent); frameDoc.close();
+    if (docTitle) { try { frameDoc.title = docTitle; } catch (e) {} }
+    if (!/window\.print\s*\(/i.test(printContent)) {
+      setTimeout(() => { try { printFrame.contentWindow.focus(); printFrame.contentWindow.print(); } catch (e) {} }, 350);
+    }
+  } catch (err) {
+    const printWin = window.open('', '_blank');
+    if (printWin) { printWin.document.open(); printWin.document.write(printContent); printWin.document.close(); }
+  }
+};
 
 const API = process.env.REACT_APP_API_URL || "http://127.0.0.1:5000";
 
@@ -232,53 +326,191 @@ const StaffAppraisal = () => {
       </tr>
     `).join("") || `<tr><td colspan="5" style="text-align:center;color:#64748b;">No Part A items</td></tr>`;
 
-    const html = `<!DOCTYPE html><html><head><title>Staff Appraisal - ${appr.appraisalRef}</title>
+    const html = `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><title>PowerQmax_Appraisal_${appr.appraisalRef || ""}</title>
       <style>
-        body { font-family: Arial, sans-serif; padding: 24px; color: #1e293b; }
-        .hdr { display: flex; justify-content: space-between; align-items: center; border-bottom: 3px solid #0b2f6b; padding-bottom: 10px; margin-bottom: 14px; }
-        .hdr img { height: 52px; object-fit: contain; }
-        .hdr-mid { text-align: center; flex: 1; padding: 0 12px; }
-        .hdr-mid h2 { margin: 0; color: #0b2f6b; font-size: 17px; }
-        .hdr-mid p { margin: 2px 0; font-size: 11px; color: #475569; }
-        .title-bar { background: #0b2f6b; color: #fff; text-align: center; padding: 6px; font-weight: bold; font-size: 13px; margin-bottom: 12px; }
-        .meta { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: 12px; margin-bottom: 14px; background: #f8fafc; padding: 10px; border: 1px solid #cbd5e1; }
-        table { width: 100%; border-collapse: collapse; font-size: 12px; margin-bottom: 14px; }
-        th, td { border: 1px solid #cbd5e1; padding: 6px 8px; text-align: left; }
-        th { background: #1e3a8a; color: #fff; }
-        .score-box { background: #f1f5f9; border: 1px solid #cbd5e1; padding: 10px 14px; font-size: 13px; display: flex; justify-content: space-between; }
-        .stamp-wrap { margin-top: 24px; display: flex; justify-content: flex-end; }
+        * {
+          box-sizing: border-box;
+          -webkit-print-color-adjust: exact !important;
+          print-color-adjust: exact !important;
+          color-adjust: exact !important;
+        }
+        body {
+          font-family: Arial, Helvetica, sans-serif;
+          color: #000;
+          background: #fff;
+          font-size: 11px;
+          line-height: 1.25;
+        }
+        .appraisal-container {
+          width: 100%;
+          max-width: 780px;
+          margin: 0 auto;
+        }
+        .header-table {
+          width: 100%;
+          border-collapse: collapse;
+          table-layout: fixed;
+          margin-bottom: 4px;
+        }
+        .header-table td {
+          border: none !important;
+          padding: 0;
+        }
+        .header-left {
+          width: 125px;
+          vertical-align: middle;
+          text-align: left;
+        }
+        .header-left img {
+          width: 110px;
+          height: auto;
+          display: block;
+        }
+        .header-center {
+          text-align: center;
+          vertical-align: middle;
+          padding: 0 4px;
+        }
+        .header-right {
+          width: 125px;
+          vertical-align: middle;
+          text-align: right;
+        }
+        .header-right img {
+          width: 68px;
+          height: auto;
+          display: inline-block;
+        }
+        .company-name {
+          color: #0b2f6b !important;
+          font-size: 13.5pt;
+          font-weight: 800;
+          letter-spacing: 0.3px;
+          margin-bottom: 2px;
+          text-transform: uppercase;
+        }
+        .company-tags {
+          color: #0284c7 !important;
+          font-size: 8.5pt;
+          font-weight: 600;
+          margin-bottom: 3px;
+        }
+        .company-tags span { margin: 0 1px; }
+        .company-info {
+          color: #555 !important;
+          font-size: 8pt;
+          line-height: 1.35;
+        }
+        .company-info strong { color: #333 !important; }
+        .divider-container { margin: 6px 0 10px 0; width: 100%; }
+        .divider-thick { height: 2.5px; background-color: #0b2f6b !important; width: 100%; }
+        .divider-gap { height: 2px; }
+        .divider-thin { height: 1px; background-color: #38bdf8 !important; width: 100%; }
+        .title-bar {
+          background-color: #0b2f6b !important;
+          color: #ffffff !important;
+          text-align: center;
+          padding: 6px 10px;
+          font-weight: 800;
+          font-size: 12px;
+          letter-spacing: 0.8px;
+          margin-bottom: 12px;
+          text-transform: uppercase;
+        }
+        .meta {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 6px 12px;
+          font-size: 10.5px;
+          margin-bottom: 12px;
+          background-color: #f8fafc !important;
+          padding: 9px 12px;
+          border: 1px solid #cbd5e1;
+        }
+        table.kpi-table {
+          width: 100%;
+          border-collapse: collapse;
+          font-size: 10.5px;
+          margin-bottom: 12px;
+        }
+        table.kpi-table th, table.kpi-table td {
+          border: 1px solid #9ca3af;
+          padding: 5px 7px;
+          text-align: left;
+        }
+        table.kpi-table th {
+          background-color: #0b2f6b !important;
+          color: #ffffff !important;
+          font-weight: 700;
+        }
+        .score-box {
+          background-color: #f1f5f9 !important;
+          border: 1px solid #9ca3af;
+          padding: 9px 14px;
+          font-size: 11px;
+          display: flex;
+          justify-content: space-between;
+        }
+        .stamp-wrap { margin-top: 20px; display: flex; justify-content: flex-end; }
         ${COMPANY_STAMP_CSS}
       </style></head><body>
-      <div class="hdr">
-        <img src="${POWERQ_LOGO_BASE64}" alt="PowerQ Max" />
-        <div class="hdr-mid">
-          <h2>POWERQ MAX ENGINEERING PTE LTD</h2>
-          <p>10 Jalan Besar, #15-02, Sim Lim Tower, Singapore 208787 | UEN: 202649167W</p>
+      <div class="appraisal-container">
+        <table class="header-table">
+          <tr>
+            <td class="header-left">
+              <img src="${POWERQ_LOGO_BASE64}" alt="PowerQ Max Logo" />
+            </td>
+            <td class="header-center">
+              <div class="company-name">POWERQ MAX ENGINEERING PTE LTD</div>
+              <div class="company-tags">
+                <span>Electrical</span> &bull;
+                <span>BMS</span> &bull;
+                <span>ELV &amp; Security</span> &bull;
+                <span>Fire Alarm</span> &bull;
+                <span>Renovation</span> &bull;
+                <span>IT</span>
+              </div>
+              <div class="company-info">Company Registration No. (UEN): 202649167W</div>
+              <div class="company-info">10 Jalan Besar, #15-02, Sim Lim Tower, Singapore 208787</div>
+              <div class="company-info"><strong>Tel:</strong> +65 9860 4001 &nbsp;|&nbsp; <strong>Email:</strong> powerqmaxengineering@gmail.com</div>
+            </td>
+            <td class="header-right">
+              <img src="${BCA_LOGO_BASE64}" alt="BCA Registered Contractor" />
+            </td>
+          </tr>
+        </table>
+
+        <div class="divider-container">
+          <div class="divider-thick"></div>
+          <div class="divider-gap"></div>
+          <div class="divider-thin"></div>
         </div>
-        <img src="${BCA_LOGO_BASE64}" alt="BCA" />
+
+        <div class="title-bar">STAFF PERFORMANCE APPRAISAL &mdash; ${appr.appraisalRef || ""}</div>
+
+        <div class="meta">
+          <div><strong>Employee Name:</strong> ${appr.employeeName || "-"}</div>
+          <div><strong>Employee ID:</strong> ${appr.employeeCode || "-"}</div>
+          <div><strong>Designation:</strong> ${appr.designation || "-"}</div>
+          <div><strong>Department:</strong> ${appr.department || "-"}</div>
+          <div><strong>Appraisal Type:</strong> ${appr.appraisalType || "-"}</div>
+          <div><strong>Period:</strong> ${appr.periodFrom || "-"} to ${appr.periodTo || "-"}</div>
+        </div>
+        <table class="kpi-table">
+          <thead><tr>
+            <th style="text-align:center;width:44px;">No.</th><th>KPI / Criterion</th><th style="text-align:center;width:68px;">Weight</th>
+            <th style="text-align:center;width:68px;">Rating</th><th>Remarks</th>
+          </tr></thead>
+          <tbody>${partARows}</tbody>
+        </table>
+        <div class="score-box">
+          <div><strong>Overall Score:</strong> ${fmt2(score)}</div>
+          <div><strong>Rating:</strong> ${appr.overallRating || band.label || "-"}</div>
+          <div><strong>Status:</strong> ${(appr.status || "draft").toUpperCase()}</div>
+        </div>
+        <div class="stamp-wrap">${renderCompanyStampBlock()}</div>
       </div>
-      <div class="title-bar">STAFF PERFORMANCE APPRAISAL — ${appr.appraisalRef}</div>
-      <div class="meta">
-        <div><strong>Employee Name:</strong> ${appr.employeeName || "-"}</div>
-        <div><strong>Employee ID:</strong> ${appr.employeeCode || "-"}</div>
-        <div><strong>Designation:</strong> ${appr.designation || "-"}</div>
-        <div><strong>Department:</strong> ${appr.department || "-"}</div>
-        <div><strong>Appraisal Type:</strong> ${appr.appraisalType || "-"}</div>
-        <div><strong>Period:</strong> ${appr.periodFrom || "-"} to ${appr.periodTo || "-"}</div>
-      </div>
-      <table>
-        <thead><tr>
-          <th style="text-align:center;">No.</th><th>KPI / Criterion</th><th style="text-align:center;">Weight</th>
-          <th style="text-align:center;">Rating</th><th>Remarks</th>
-        </tr></thead>
-        <tbody>${partARows}</tbody>
-      </table>
-      <div class="score-box">
-        <div><strong>Overall Score:</strong> ${fmt2(score)}</div>
-        <div><strong>Rating:</strong> ${appr.overallRating || band.label || "-"}</div>
-        <div><strong>Status:</strong> ${(appr.status || "draft").toUpperCase()}</div>
-      </div>
-      <div class="stamp-wrap">${renderCompanyStamp()}</div>
+      ${renderDocumentFooterHtml()}
       ${DOC_PRINT_SCRIPT}
       </body></html>`;
     printDocumentHtml(html, `PowerQmax_Appraisal_${appr.appraisalRef}`);
@@ -549,7 +781,7 @@ const StaffAppraisal = () => {
               <MessageSquare size={15} color="#fbbf24" /> PART C — QUALITATIVE ASSESSMENT
             </div>
           </div>
-          <div style={{ padding: 16, display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
+          <div style={{ padding: 16, display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))", gap: 14 }}>
             <Field label="Key Strengths">{ta("keyStrengths", 3)}</Field>
             <Field label="Areas for Improvement">{ta("areasImprovement", 3)}</Field>
             <Field label="Training / Development Needed">{ta("trainingNeeded", 3)}</Field>
@@ -567,7 +799,7 @@ const StaffAppraisal = () => {
               <Briefcase size={15} color="#34d399" /> PART D — MANAGEMENT RECOMMENDATION
             </div>
           </div>
-          <div style={{ padding: 16, display: "grid", gridTemplateColumns: "2fr 1fr 1fr", gap: 14 }}>
+          <div style={{ padding: 16, display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))", gap: 14 }}>
             <Field label="Recommendation">{ta("recommendation", 3)}</Field>
             <Field label="Increment / Bonus (amount or %)">{inp("incrementBonus")}</Field>
             <Field label="Effective Date">{inp("effectiveDate", "date")}</Field>

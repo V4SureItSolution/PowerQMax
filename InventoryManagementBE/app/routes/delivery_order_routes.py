@@ -198,7 +198,8 @@ def create_delivery_order():
             prepared_by=(data.get('preparedBy') or data.get('prepared_by') or '').strip(),
             delivered_by=(data.get('deliveredBy') or data.get('delivered_by') or '').strip(),
             notes=(data.get('remarks') or data.get('clientRemarks') or data.get('notes') or '').strip(),
-            remarks=(data.get('remarks') or data.get('clientRemarks') or data.get('notes') or '').strip()
+            remarks=(data.get('remarks') or data.get('clientRemarks') or data.get('notes') or '').strip(),
+            terms=(data.get('terms') or '').strip()
         )
 
         db.session.add(do)
@@ -309,6 +310,8 @@ def update_delivery_order(id):
             rem_val = (data.get('remarks') or data.get('clientRemarks') or data.get('notes') or '').strip()
             do.remarks = rem_val
             do.notes = rem_val
+        if 'terms' in data:
+            do.terms = (data.get('terms') or '').strip()
 
         # Update items if provided
         if 'items' in data:

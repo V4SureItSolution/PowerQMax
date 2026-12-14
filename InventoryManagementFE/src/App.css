@@ -141,4 +141,45 @@ input[type="number"] {
   cursor: not-allowed;
 }
 
+/* Global Mobile & Tablet Responsiveness */
+html, body, #root {
+  max-width: 100%;
+  overflow-x: hidden;
+  box-sizing: border-box;
+}
+
+@media screen and (max-width: 900px) {
+  .pq-grid-stack {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+@media screen and (max-width: 768px) {
+  .pq-mobile-col {
+    flex-direction: column !important;
+    align-items: stretch !important;
+  }
+
+  .pq-hide-mobile {
+    display: none !important;
+  }
+
+  .pq-table-scroll {
+    width: 100%;
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .pq-app-content h1,
+  .pq-app-content h2 {
+    font-size: clamp(17px, 4.5vw, 22px);
+  }
+
+  .pq-app-content input,
+  .pq-app-content select,
+  .pq-app-content textarea {
+    max-width: 100%;
+  }
+}
+
 

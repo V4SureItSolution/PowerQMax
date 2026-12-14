@@ -23,7 +23,7 @@ const FIELD = ({ label, children }) => (
 );
 
 const G = ({ children, cols = 3 }) => (
-  <div style={{ display: "grid", gridTemplateColumns: `repeat(${cols}, 1fr)`, gap: 14 }}>
+  <div style={{ display: "grid", gridTemplateColumns: `repeat(auto-fit, minmax(min(100%, ${cols >= 3 ? 210 : 240}px), 1fr))`, gap: 14 }}>
     {children}
   </div>
 );

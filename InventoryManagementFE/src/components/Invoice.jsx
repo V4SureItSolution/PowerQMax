@@ -1,10 +1,109 @@
 import React, { useState, useEffect, useRef } from "react";
 import axios from "axios";
-import { POWERQ_LOGO_BASE64, BCA_LOGO_BASE64 } from "../assets/invoiceLogos";
-import { COMPANY_STAMP_CSS, renderCompanyStampHeading, renderCompanyStamp, renderDocumentFooterHtml, DOC_PRINT_SCRIPT, printDocumentHtml } from "../assets/companyStampHelper";
+import { POWERQ_LOGO_BASE64, BCA_LOGO_BASE64, COMPANY_STAMP_BASE64 } from "../assets/invoiceLogos";
 import { Eye, Pencil, Printer, Trash2, FilePlus, CheckCircle, Receipt, Plus, RefreshCw, Clock, Wallet, Info } from "lucide-react";
 import { ActionGroup, ActionBtn } from "./ActionMenu";
 import { SgPhoneInput, isValidSgPhone } from "../utils/sgPhone";
+import TermsConditionsEditor, { formatTermLineHtml } from "./TermsConditionsEditor";
+
+const COMPANY_STAMP_CSS = `
+  .sig-title { font-weight: bold; font-size: 8.5pt; color: #000; display: block; margin-bottom: 4px; }
+  .sig-space { height: 70px; position: relative; margin-bottom: 4px; background: #ffffff; display: flex; align-items: center; justify-content: center; text-align: center; }
+  .sig-block:first-child .sig-title { margin-bottom: 3px; }
+  .sig-block:first-child .sig-space { width: 195px; max-width: 100%; height: 68px; margin-bottom: 2px; }
+  .sig-block:first-child .sig-legend { margin-top: 2px; }
+  .company-stamp { width: 66px; height: 66px; object-fit: contain; z-index: 2; mix-blend-mode: multiply; pointer-events: none; display: block; margin: 0 auto; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+  .sig-line { border-bottom: 1.2px solid #000; width: 100%; margin-bottom: 4px; clear: both; }
+  .sig-legend { font-size: 7.5pt; color: #666; }
+  @page { size: A4 portrait; margin: 0; }
+  body { position: relative; margin: 0; padding: 8mm 12mm 14mm 12mm !important; box-sizing: border-box; }
+  .doc-footer { position: fixed; bottom: 4mm; left: 0; right: 0; width: 100%; max-width: 780px; margin: 0 auto; text-align: center; background: transparent; padding: 4px 0; z-index: 9999; page-break-inside: avoid; }
+  .doc-footer-pages { font-family: Arial, Helvetica, sans-serif; font-size: 10.5px; color: #565656 !important; line-height: 1.2; text-align: center; }
+`;
+
+const renderCompanyStampHeading = (title = "For PowerQ Max Engineering Pte Ltd") => `
+  <div class="sig-title">${title}</div>
+`;
+
+const renderCompanyStamp = () => `
+  <img src="${COMPANY_STAMP_BASE64}" alt="PowerQ Max Company Stamp" class="company-stamp" />
+`;
+
+const renderDocumentFooterHtml = (currentPage = 1, totalPages = 1) => `
+  <div class="doc-footer">
+    <div class="doc-footer-pages">Page <span class="page-current">${currentPage}</span> of <span class="page-total">${totalPages}</span></div>
+  </div>
+`;
+
+const DOC_PRINT_SCRIPT = `
+  <script>
+    function initPrintDoc() {
+      try {
+        var container = document.querySelector('.invoice-container, .po-container, .do-container, .quotation-container') || document.body;
+        var totalPages = Math.max(1, Math.ceil((container.scrollHeight || document.body.scrollHeight) / 1040));
+        var totalEls = document.querySelectorAll('.page-total');
+        for (var i = 0; i < totalEls.length; i++) totalEls[i].textContent = totalPages;
+      } catch (e) {}
+      try { if (document.title && window.parent && window.parent !== window) window.parent.document.title = document.title; } catch (e) {}
+      setTimeout(function() { try { window.focus(); } catch (err) {} window.print(); }, 350);
+    }
+    if (document.readyState === 'complete') initPrintDoc(); else window.onload = initPrintDoc;
+  </script>
+`;
+
+const printDocumentHtml = (printContent, documentTitle) => {
+  let docTitle = documentTitle;
+  if (!docTitle && printContent) {
+    const match = printContent.match(/<title>([^<]+)<\/title>/i);
+    if (match && match[1]) docTitle = match[1].trim();
+  }
+  if (docTitle && printContent && /<title>[^<]*<\/title>/i.test(printContent)) {
+    printContent = printContent.replace(/<title>[^<]*<\/title>/i, `<title>${docTitle}</title>`);
+  }
+  const originalTitle = document.title || "PowerQMax";
+  let titleRestored = false;
+  const restoreTitle = () => {
+    if (titleRestored) return;
+    titleRestored = true;
+    document.title = originalTitle;
+    window.removeEventListener('afterprint', restoreTitle);
+    const existingFrame = document.getElementById('print-clean-iframe');
+    if (existingFrame && existingFrame.contentWindow) {
+      try { existingFrame.contentWindow.removeEventListener('afterprint', restoreTitle); } catch (e) {}
+    }
+  };
+  if (docTitle) {
+    document.title = docTitle;
+    window.addEventListener('afterprint', restoreTitle);
+    setTimeout(restoreTitle, 60000);
+  }
+  try {
+    let printFrame = document.getElementById('print-clean-iframe');
+    if (printFrame) printFrame.parentNode.removeChild(printFrame);
+    printFrame = document.createElement('iframe');
+    printFrame.id = 'print-clean-iframe';
+    Object.assign(printFrame.style, { position: 'fixed', top: '0', left: '0', width: '800px', height: '1000px', border: '0', opacity: '0', pointerEvents: 'none', zIndex: '-9999' });
+    document.body.appendChild(printFrame);
+    if (docTitle && printFrame.contentWindow) {
+      try { printFrame.contentWindow.addEventListener('afterprint', restoreTitle); } catch (e) {}
+    }
+    const frameDoc = printFrame.contentWindow.document;
+    frameDoc.open(); frameDoc.write(printContent); frameDoc.close();
+    if (docTitle) { try { frameDoc.title = docTitle; } catch (e) {} }
+    if (!/window\.print\s*\(/i.test(printContent)) {
+      setTimeout(() => { try { printFrame.contentWindow.focus(); printFrame.contentWindow.print(); } catch (e) {} }, 350);
+    }
+  } catch (err) {
+    const printWin = window.open('', '_blank');
+    if (printWin) { printWin.document.open(); printWin.document.write(printContent); printWin.document.close(); }
+  }
+};
+
+const DEFAULT_INVOICE_TERMS = `1. Payment due: Payment is due upon completion of works, or by the due date stated on this invoice.
+2. Payment method: By bank transfer or PayNow (UEN: 202649167W) only, quoting the invoice number as reference. Cheques are not accepted. Bank charges are borne by the payer.
+3. Ownership: Goods supplied and works performed remain the property of PowerQ Max Engineering Pte Ltd until payment is received in full.
+4. Discrepancies: Any discrepancy must be notified in writing within 7 days of the invoice date, failing which the invoice is deemed accepted.
+5. Late payment: Overdue amounts may incur a late payment charge and collection costs, and PowerQ Max may suspend further works until payment is made.`;
 
 const InvoicePage = ({ paidOnly = false }) => {
   // Create axios instance with credentials
@@ -113,7 +212,7 @@ const InvoicePage = ({ paidOnly = false }) => {
   const [searchError, setSearchError] = useState("");
   const [invoiceDate, setInvoiceDate] = useState(new Date().toISOString().split('T')[0]);
   const [dueDate, setDueDate] = useState(new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]);
-  const [notes, setNotes] = useState("");
+  const [notes, setNotes] = useState(DEFAULT_INVOICE_TERMS);
   const [customerErrors, setCustomerErrors] = useState({});
   const [isAuthenticated, setIsAuthenticated] = useState(true);
   const [error, setError] = useState('');
@@ -125,6 +224,9 @@ const InvoicePage = ({ paidOnly = false }) => {
   const [paymentStatus, setPaymentStatus] = useState('unpaid');
   const [isInterState, setIsInterState] = useState(false);
   const [editingInvoiceId, setEditingInvoiceId] = useState(null);
+  const [globalGstRate, setGlobalGstRate] = useState(9);
+  const [globalGstRegistered, setGlobalGstRegistered] = useState(true);
+  const [applyGst, setApplyGst] = useState(true);
 
   // Refs
   const searchRef = useRef(null);
@@ -178,21 +280,41 @@ const InvoicePage = ({ paidOnly = false }) => {
       attn: q.attn || '',
     });
     setYourPoNo(q.quotationNumber || q.quotation_number || '');
-    setNotes(q.notes || '');
-    const loadedItems = (q.items || []).map((it, idx) => ({
-      id: idx,
-      productId: it.productId || it.product_id || null,
-      name: it.productName || it.product_name || it.name || '',
-      price: parseFloat(it.price) || 0,
-      quantity: parseInt(it.quantity) || 1,
-      unit: it.unit || 'nos',
-      gst: parseFloat(it.gst || it.gst_rate) || 0,
-      total: (parseFloat(it.price) || 0) * (parseInt(it.quantity) || 1),
-    }));
+    setNotes(DEFAULT_INVOICE_TERMS);
+    const shouldApplyGst = globalGstRegistered;
+    setApplyGst(shouldApplyGst);
+    setManualItem({ name: "", price: "", quantity: 1, unit: "nos", gst: shouldApplyGst ? globalGstRate : 0 });
+    const loadedItems = (q.items || []).map((it, idx) => {
+      const itRate = parseFloat(it.gst || it.gst_rate) || 0;
+      return {
+        id: idx,
+        productId: it.productId || it.product_id || null,
+        name: it.productName || it.product_name || it.name || '',
+        price: parseFloat(it.price) || 0,
+        quantity: parseInt(it.quantity) || 1,
+        unit: it.unit || 'nos',
+        gst: itRate > 0 ? itRate : (shouldApplyGst ? globalGstRate : 0),
+        total: (parseFloat(it.price) || 0) * (parseInt(it.quantity) || 1),
+      };
+    });
     setItems(loadedItems);
     setModalStep(1);
     setShowModal(true);
   };
+
+  useEffect(() => {
+    api.get('/gst/rate')
+      .then((res) => {
+        const rate = res.data?.gstRate !== undefined ? parseFloat(res.data.gstRate) : 9;
+        const reg = res.data?.gstRegistered !== undefined ? Boolean(res.data.gstRegistered) : true;
+        const cleanRate = isNaN(rate) ? 9 : rate;
+        setGlobalGstRate(cleanRate);
+        setGlobalGstRegistered(reg);
+        setApplyGst(reg);
+        setManualItem((prev) => ({ ...prev, gst: reg ? cleanRate : 0 }));
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     if (isAuthenticated) {
@@ -570,10 +692,11 @@ const InvoicePage = ({ paidOnly = false }) => {
     setIntermediaryBank("Intermediary Bank JP Morgan Chase Bank, New York, USA (for Telegraphic Transfer in USD)");
     setIntermediarySwiftCode("CHASUS33");
     setItems([]);
-    setManualItem({ name: "", price: "", quantity: 1, unit: "nos", gst: 0 });
+    setApplyGst(globalGstRegistered);
+    setManualItem({ name: "", price: "", quantity: 1, unit: "nos", gst: globalGstRegistered ? globalGstRate : 0 });
     setDiscount(0);
     setDiscountType("fixed");
-    setNotes("");
+    setNotes(DEFAULT_INVOICE_TERMS);
     setInvoiceDate(new Date().toISOString().split('T')[0]);
     setDueDate(new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]);
     setPaymentMethod('cash');
@@ -645,7 +768,7 @@ const InvoicePage = ({ paidOnly = false }) => {
     setIsInterState(safeNumber(inv.igstTotal || inv.igst_total) > 0);
     setDiscount(inv.discountRate !== undefined ? inv.discountRate : (inv.discount || 0));
     setDiscountType(inv.discountType || inv.discount_type || "fixed");
-    setNotes(inv.notes || "");
+    setNotes(inv.notes || DEFAULT_INVOICE_TERMS);
 
     const loadedItems = (inv.items || []).map((it, idx) => ({
       id: it.id || idx,
@@ -655,10 +778,18 @@ const InvoicePage = ({ paidOnly = false }) => {
       price: parseFloat(it.price) || 0,
       quantity: parseInt(it.quantity) || 1,
       unit: it.unit || "nos",
-      gst: parseFloat(it.gst || it.gst_rate) || 0,
+      gst: parseFloat(it.gst !== undefined ? it.gst : it.gst_rate) || 0,
       total: (parseFloat(it.price) || 0) * (parseInt(it.quantity) || 1),
     }));
 
+    const hasGst =
+      loadedItems.some((it) => (it.gst || 0) > 0) ||
+      safeNumber(inv.cgstTotal || inv.cgst_total) +
+        safeNumber(inv.sgstTotal || inv.sgst_total) +
+        safeNumber(inv.igstTotal || inv.igst_total) >
+        0;
+    setApplyGst(hasGst);
+    setManualItem({ name: "", price: "", quantity: 1, unit: "nos", gst: hasGst ? globalGstRate : 0 });
     setItems(loadedItems);
     setModalStep(1);
     setShowViewModal(false);
@@ -690,7 +821,7 @@ const InvoicePage = ({ paidOnly = false }) => {
         total: price * qty
       }
     ]);
-    setManualItem({ name: "", price: "", quantity: 1, unit: "nos", gst: 0 });
+    setManualItem({ name: "", price: "", quantity: 1, unit: "nos", gst: applyGst ? globalGstRate : 0 });
     setSuccess("Item added to invoice");
     setTimeout(() => setSuccess(""), 2000);
   };
@@ -731,7 +862,7 @@ const InvoicePage = ({ paidOnly = false }) => {
         quantity: 1,
         unit: product.unit || 'nos',
         hsnCode: product.hsnCode || "",
-        gst: product.gst || 0
+        gst: applyGst ? (parseFloat(product.gst) || globalGstRate) : 0
       }]);
       setSuccess(`${product.name} added to invoice`);
     }
@@ -754,6 +885,23 @@ const InvoicePage = ({ paidOnly = false }) => {
     const updated = [...items];
     updated[index].unit = unit;
     setItems(updated);
+  };
+
+  // CHANGE ITEM GST %
+  const changeGst = (index, newGst) => {
+    const updated = [...items];
+    const parsed = Math.max(0, Math.min(100, parseFloat(newGst) || 0));
+    updated[index].gst = parsed;
+    setItems(updated);
+    if (parsed > 0) setApplyGst(true);
+  };
+
+  // TOGGLE GST ACROSS WHOLE INVOICE
+  const handleToggleInvoiceGst = (enabled) => {
+    setApplyGst(enabled);
+    const rate = enabled ? globalGstRate : 0;
+    setManualItem((prev) => ({ ...prev, gst: rate }));
+    setItems((prev) => prev.map((it) => ({ ...it, gst: rate })));
   };
 
   // REMOVE PRODUCT
@@ -779,18 +927,19 @@ const InvoicePage = ({ paidOnly = false }) => {
   const discountAmount = calculateDiscount();
   const taxableAmount = subtotal - discountAmount;
 
-  // Calculate GST
+  // Calculate GST (Additive Singapore GST on net taxable amount)
   const calculateGST = () => {
     const gstDetails = {};
     let cgstTotal = 0;
     let sgstTotal = 0;
     let igstTotal = 0;
+    const discountRatio = subtotal > 0 ? Math.max(0, taxableAmount / subtotal) : 1;
 
     items.forEach(item => {
-      const gstRate = item.gst || 0;
-      const itemTotal = ((parseFloat(item.price) || 0) * (parseInt(item.quantity) || 0));
-      const taxableValue = itemTotal * (100 / (100 + gstRate));
-      const gstAmount = itemTotal - taxableValue;
+      const gstRate = parseFloat(item.gst) || 0;
+      const itemBase = (parseFloat(item.price) || 0) * (parseInt(item.quantity) || 0);
+      const taxableValue = itemBase * discountRatio;
+      const gstAmount = gstRate > 0 ? (taxableValue * gstRate) / 100 : 0;
 
       if (!gstDetails[gstRate]) {
         gstDetails[gstRate] = {
@@ -814,9 +963,9 @@ const InvoicePage = ({ paidOnly = false }) => {
         }
         gstDetails[gstRate].taxable += taxableValue;
       } else {
-        gstDetails[gstRate].taxable += itemTotal;
+        gstDetails[gstRate].taxable += taxableValue;
       }
-      gstDetails[gstRate].total += itemTotal;
+      gstDetails[gstRate].total += taxableValue + gstAmount;
     });
 
     return { gstDetails, cgstTotal, sgstTotal, igstTotal };
@@ -1060,6 +1209,17 @@ const InvoicePage = ({ paidOnly = false }) => {
       `;
     }
 
+    const invSubtotal = safeNumber(invoice.subtotal);
+    const invDiscount = safeNumber(invoice.discount);
+    const invTaxable = Math.max(0, invSubtotal - invDiscount);
+    const invGstTotal =
+      safeNumber(invoice.cgst_total || invoice.cgstTotal) +
+      safeNumber(invoice.sgst_total || invoice.sgstTotal) +
+      safeNumber(invoice.igst_total || invoice.igstTotal);
+    const invItemRate = items.find((it) => safeNumber(it.gst_rate || it.gst) > 0);
+    const printGstRate = invItemRate
+      ? safeNumber(invItemRate.gst_rate || invItemRate.gst)
+      : (invTaxable > 0 && invGstTotal > 0 ? Math.round((invGstTotal / invTaxable) * 1000) / 10 : globalGstRate);
     const totalAmount = safeNumber(invoice.total).toFixed(2);
 
     const printContent = `
@@ -1422,7 +1582,7 @@ const InvoicePage = ({ paidOnly = false }) => {
           </div>
 
           <!-- Document Title -->
-          <div class="doc-title">INVOICE</div>
+          <div class="doc-title">${invGstTotal > 0 ? 'TAX INVOICE' : 'INVOICE'}</div>
 
           <!-- Metadata Section -->
           <div class="meta-wrapper">
@@ -1492,11 +1652,22 @@ const InvoicePage = ({ paidOnly = false }) => {
 
           <!-- GST Notice & Total Due -->
           <table class="bottom-bar">
+            ${invGstTotal > 0 ? `
             <tr>
-              <td class="gst-note-cell">Not GST-registered &ndash; no GST charged.</td>
+              <td class="gst-note-cell">Subtotal (Excl. GST): $${invSubtotal.toFixed(2)}${invDiscount > 0 ? ` &nbsp;|&nbsp; Discount: -$${invDiscount.toFixed(2)}` : ''} &nbsp;|&nbsp; Taxable: $${invTaxable.toFixed(2)}</td>
+              <td class="total-label-cell">GST (${printGstRate}%)</td>
+              <td class="total-value-cell">$${invGstTotal.toFixed(2)}</td>
+            </tr>
+            <tr>
+              <td class="gst-note-cell">GST-registered tax invoice (GST ${printGstRate}% included).</td>
               <td class="total-label-cell">TOTAL DUE</td>
               <td class="total-value-cell">$${totalAmount}</td>
-            </tr>
+            </tr>` : `
+            <tr>
+              <td class="gst-note-cell">${invDiscount > 0 ? `Subtotal: $${invSubtotal.toFixed(2)} | Discount: -$${invDiscount.toFixed(2)} &ndash; ` : ''}Not GST-registered &ndash; no GST charged.</td>
+              <td class="total-label-cell">TOTAL DUE</td>
+              <td class="total-value-cell">$${totalAmount}</td>
+            </tr>`}
           </table>
 
           <!-- Payment Details (Hard-coded - no modification) -->
@@ -1534,9 +1705,11 @@ const InvoicePage = ({ paidOnly = false }) => {
           <!-- Terms & Conditions -->
           <div class="section-heading">TERMS &amp; CONDITIONS</div>
           <ol class="terms-ol">
-            <li>Payment is due immediately upon completion of works, by bank transfer or PayNow only. Cheques are not accepted.</li>
-            <li>Goods supplied and works performed remain the property of PowerQ Max Engineering Pte Ltd until payment is received in full.</li>
-            <li>Any discrepancies must be notified in writing within 7 days of the invoice date, failing which the invoice is deemed accepted.</li>
+            ${(invoice.notes || DEFAULT_INVOICE_TERMS)
+              .split('\n')
+              .map(formatTermLineHtml)
+              .filter(Boolean)
+              .join('')}
           </ol>
 
           <!-- Signatures -->
@@ -1564,7 +1737,7 @@ const InvoicePage = ({ paidOnly = false }) => {
       </html>
     `;
 
-    printDocumentHtml(printContent, "PowerQmax_Invoice");
+    printDocumentHtml(printContent, invGstTotal > 0 ? "PowerQmax_Tax_Invoice" : "PowerQmax_Invoice");
   };
 
   // Show login required message if not authenticated
@@ -2215,14 +2388,10 @@ const InvoicePage = ({ paidOnly = false }) => {
                   <div style={styles.viewSummaryItem}><strong>Discount:</strong> -${safeNumber(viewingInvoice.discount).toFixed(2)}</div>
                 )}
                 <div style={styles.viewSummaryItem}><strong>Taxable Amount:</strong> ${(safeNumber(viewingInvoice.subtotal) - safeNumber(viewingInvoice.discount)).toFixed(2)}</div>
-                {safeNumber(viewingInvoice.cgst_total || viewingInvoice.cgstTotal) > 0 && (
-                  <div style={styles.viewSummaryItem}><strong>CGST:</strong> ${safeNumber(viewingInvoice.cgst_total || viewingInvoice.cgstTotal).toFixed(2)}</div>
-                )}
-                {safeNumber(viewingInvoice.sgst_total || viewingInvoice.sgstTotal) > 0 && (
-                  <div style={styles.viewSummaryItem}><strong>SGST:</strong> ${safeNumber(viewingInvoice.sgst_total || viewingInvoice.sgstTotal).toFixed(2)}</div>
-                )}
-                {safeNumber(viewingInvoice.igst_total || viewingInvoice.igstTotal) > 0 && (
-                  <div style={styles.viewSummaryItem}><strong>IGST:</strong> ${safeNumber(viewingInvoice.igst_total || viewingInvoice.igstTotal).toFixed(2)}</div>
+                {(safeNumber(viewingInvoice.cgst_total || viewingInvoice.cgstTotal) + safeNumber(viewingInvoice.sgst_total || viewingInvoice.sgstTotal) + safeNumber(viewingInvoice.igst_total || viewingInvoice.igstTotal)) > 0 && (
+                  <div style={styles.viewSummaryItem}>
+                    <strong>GST:</strong> ${(safeNumber(viewingInvoice.cgst_total || viewingInvoice.cgstTotal) + safeNumber(viewingInvoice.sgst_total || viewingInvoice.sgstTotal) + safeNumber(viewingInvoice.igst_total || viewingInvoice.igstTotal)).toFixed(2)}
+                  </div>
                 )}
                 <div style={{ ...styles.viewSummaryItem, ...styles.viewTotal }}>
                   <strong>Total:</strong> ${safeNumber(viewingInvoice.total).toFixed(2)}
@@ -2472,10 +2641,20 @@ const InvoicePage = ({ paidOnly = false }) => {
                     border: "1px solid #334155",
                     marginBottom: "16px"
                   }}>
-                    <div style={{ fontSize: "13px", fontWeight: "600", color: "#38bdf8", marginBottom: "12px" }}>
-                      ➕ Add Item Manually (Changeable Sell Price)
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "10px", marginBottom: "12px" }}>
+                      <div style={{ fontSize: "13px", fontWeight: "600", color: "#38bdf8" }}>
+                        ➕ Add Item Manually (Changeable Sell Price)
+                      </div>
+                      <label style={{ display: "inline-flex", alignItems: "center", gap: "8px", fontSize: "12px", color: applyGst ? "#34d399" : "#94a3b8", cursor: "pointer", backgroundColor: "#0f172a", padding: "5px 10px", borderRadius: "6px", border: `1px solid ${applyGst ? "#10b981" : "#334155"}` }}>
+                        <input
+                          type="checkbox"
+                          checked={applyGst}
+                          onChange={(e) => handleToggleInvoiceGst(e.target.checked)}
+                        />
+                        Charge GST ({globalGstRate}%) on Invoice
+                      </label>
                     </div>
-                    <div style={{ display: "grid", gridTemplateColumns: "3fr 1.2fr 1fr 1fr", gap: "12px", width: "100%", boxSizing: "border-box" }}>
+                    <div style={{ display: "grid", gridTemplateColumns: "3fr 1.1fr 0.8fr 0.8fr 0.8fr", gap: "12px", width: "100%", boxSizing: "border-box" }}>
                       <div>
                         <label style={{ fontSize: "11px", color: "#94a3b8", display: "block", marginBottom: "4px" }}>Item Name / Description *</label>
                         <textarea
@@ -2528,6 +2707,18 @@ const InvoicePage = ({ paidOnly = false }) => {
                           placeholder="nos"
                           value={manualItem.unit}
                           onChange={(e) => setManualItem({ ...manualItem, unit: e.target.value })}
+                        />
+                      </div>
+                      <div>
+                        <label style={{ fontSize: "11px", color: "#94a3b8", display: "block", marginBottom: "4px" }}>GST %</label>
+                        <input
+                          type="number"
+                          step="0.1"
+                          min="0"
+                          max="100"
+                          style={{ ...styles.input, width: "100%", boxSizing: "border-box" }}
+                          value={manualItem.gst}
+                          onChange={(e) => setManualItem({ ...manualItem, gst: e.target.value })}
                         />
                       </div>
                     </div>
@@ -2620,7 +2811,18 @@ const InvoicePage = ({ paidOnly = false }) => {
                                   }}
                                 />
                               </td>
-                              <td style={styles.td}>{item.gst || 0}%</td>
+                              <td style={styles.td}>
+                                <input
+                                  type="number"
+                                  step="0.1"
+                                  min="0"
+                                  max="100"
+                                  style={{ ...styles.qtyInput, width: '64px', textAlign: 'right' }}
+                                  value={item.gst ?? 0}
+                                  onChange={(e) => changeGst(index, e.target.value)}
+                                  title="GST Rate (%)"
+                                />
+                              </td>
                               <td style={styles.td}>${((parseFloat(item.price) || 0) * (parseInt(item.quantity) || 0)).toFixed(2)}</td>
                               <td style={styles.td}>
                                 <button style={styles.deleteBtn} onClick={() => removeItem(index)}>
@@ -2812,24 +3014,19 @@ const InvoicePage = ({ paidOnly = false }) => {
 
                   {/* Transaction Type */}
                   <div style={styles.transactionSection}>
-                    <h4 style={styles.sectionTitle}>Transaction Type</h4>
-                    <div style={styles.transactionToggle}>
-                      <label style={styles.radioLabel}>
+                    <h4 style={styles.sectionTitle}>GST Application</h4>
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "10px", padding: "10px 14px", backgroundColor: "#0f172a", border: "1px solid #334155", borderRadius: "8px" }}>
+                      <label style={{ display: "inline-flex", alignItems: "center", gap: "8px", fontSize: "13px", color: applyGst ? "#34d399" : "#cbd5e1", fontWeight: "600", cursor: "pointer" }}>
                         <input
-                          type="radio"
-                          checked={!isInterState}
-                          onChange={() => setIsInterState(false)}
+                          type="checkbox"
+                          checked={applyGst}
+                          onChange={(e) => handleToggleInvoiceGst(e.target.checked)}
                         />
-                        Intra-State (CGST + SGST)
+                        Apply {globalGstRate}% GST to this Invoice
                       </label>
-                      <label style={styles.radioLabel}>
-                        <input
-                          type="radio"
-                          checked={isInterState}
-                          onChange={() => setIsInterState(true)}
-                        />
-                        Inter-State (IGST)
-                      </label>
+                      <span style={{ fontSize: "12px", color: "#94a3b8" }}>
+                        {applyGst ? "Tax Code: SR (Standard-Rated)" : "Tax Code: ZR (Zero-Rated / No GST)"}
+                      </span>
                     </div>
                   </div>
 
@@ -2884,15 +3081,11 @@ const InvoicePage = ({ paidOnly = false }) => {
                           <hr style={styles.divider} />
                           <h5 style={styles.gstTitle}>GST Breakdown</h5>
                           {Object.entries(gstDetails).map(([rate, details]) => (
-                            rate > 0 ? (
+                            parseFloat(rate) > 0 ? (
                               <div key={rate} style={styles.gstRow}>
                                 <span>GST @{rate}%:</span>
-                                <span>
-                                  {isInterState ? (
-                                    <>IGST: ${details.igst.toFixed(2)}</>
-                                  ) : (
-                                    <>CGST: ${details.cgst.toFixed(2)} | SGST: ${details.sgst.toFixed(2)}</>
-                                  )}
+                                <span style={{ color: '#fbbf24', fontWeight: '600' }}>
+                                  ${(details.cgst + details.sgst + details.igst).toFixed(2)}
                                 </span>
                               </div>
                             ) : null
@@ -2911,15 +3104,12 @@ const InvoicePage = ({ paidOnly = false }) => {
                     </div>
                   )}
 
-                  {/* Notes */}
+                  {/* Terms & Conditions */}
                   <div style={styles.notesSection}>
-                    <label style={styles.label}>Notes / Terms & Conditions:</label>
-                    <textarea
-                      style={styles.notesInput}
-                      rows="3"
+                    <TermsConditionsEditor
                       value={notes}
-                      onChange={(e) => setNotes(e.target.value)}
-                      placeholder="Enter any additional notes, terms, or conditions..."
+                      onChange={setNotes}
+                      title="Terms & Conditions"
                     />
                   </div>
                 </div>
@@ -3214,7 +3404,7 @@ const styles = {
   },
   formGrid: {
     display: "grid",
-    gridTemplateColumns: "repeat(2, 1fr)",
+    gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))",
     gap: "16px",
   },
   formField: {
@@ -3271,7 +3461,7 @@ const styles = {
   },
   dateSection: {
     display: "grid",
-    gridTemplateColumns: "repeat(2, 1fr)",
+    gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))",
     gap: "16px",
     marginTop: "8px",
   },

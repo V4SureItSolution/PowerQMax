@@ -27,6 +27,8 @@ const Dashboard = () => {
       thisWeek: { bills: 0, sales: 0 },
       thisMonth: { bills: 0, sales: 0 },
       pendingItems: 0,
+      pendingInvoicesCount: 0,
+      pendingInvoicesTotal: 0,
       totalPayments: 0,
     },
     paymentMethods: [],
@@ -37,46 +39,168 @@ const Dashboard = () => {
     fetchDashboardData();
   }, []);
 
+  const normalizeMethodKey = (raw) => {
+    const val = String(raw || "cash")
+      .trim()
+      .toLowerCase()
+      .replace(/-/g, "_")
+      .replace(/\s+/g, "_");
+    if (val.includes("paynow") || val === "pay_now") return "paynow";
+    if (val.includes("bank") || val.includes("transfer") || val.includes("giro")) return "bank_transfer";
+    if (val.includes("cash")) return "cash";
+    return val || "cash";
+  };
+
+  const formatMethodLabel = (raw) => {
+    const k = normalizeMethodKey(raw);
+    if (k === "bank_transfer") return "Bank Transfer";
+    if (k === "paynow") return "PayNow";
+    if (k === "cash") return "Cash";
+    return raw || "Cash";
+  };
+
   const fetchDashboardData = async () => {
     setLoading(true);
     setError(null);
 
     try {
-      // 1. Fetch billing statistics (sales only)
-      const billingStatsResponse = await axios.get(
-        `${API_BASE_URL}/api/billing/statistics`
-      );
+      const [invStatsRes, billingStatsRes, invoicesRes] = await Promise.allSettled([
+        axios.get(`${API_BASE_URL}/api/invoice/stats/dashboard`),
+        axios.get(`${API_BASE_URL}/api/billing/statistics`),
+        axios.get(`${API_BASE_URL}/api/invoice?page=1&per_page=100`),
+      ]);
 
-      // 2. Fetch recent invoices
-      let recentBills = [];
-      try {
-        const invoicesResponse = await axios.get(
-          `${API_BASE_URL}/api/invoice?page=1&per_page=6`
-        );
-        recentBills = invoicesResponse.data?.invoices || invoicesResponse.data || [];
-      } catch (e) {
-        console.warn("Could not fetch recent invoices:", e);
+      const invStats = invStatsRes.status === "fulfilled" ? invStatsRes.value.data || {} : {};
+      const billingStats = billingStatsRes.status === "fulfilled" ? billingStatsRes.value.data || {} : {};
+      const rawInvData = invoicesRes.status === "fulfilled" ? invoicesRes.value.data : null;
+
+      const allInvoices = Array.isArray(rawInvData?.items)
+        ? rawInvData.items
+        : Array.isArray(rawInvData?.invoices)
+        ? rawInvData.invoices
+        : Array.isArray(rawInvData)
+        ? rawInvData
+        : [];
+
+      const recentBills = allInvoices.slice(0, 6);
+
+      // Prefer synced backend /api/invoice/stats/dashboard when available; otherwise compute client-side
+      // from /api/invoice items + /api/billing/statistics so Dashboard always matches live Invoices.
+      if (invStats.today && invStats.thisWeek && invStats.thisMonth && Array.isArray(invStats.paymentMethods)) {
+        const totalPayments =
+          typeof invStats.totalRevenue === "number"
+            ? invStats.totalRevenue
+            : invStats.paymentMethods.reduce((sum, m) => sum + (m.total || 0), 0);
+
+        setStats({
+          billing: {
+            today: invStats.today,
+            thisWeek: invStats.thisWeek,
+            thisMonth: invStats.thisMonth,
+            pendingItems: billingStats.pendingItems || 0,
+            pendingInvoicesCount: invStats.stats?.pendingInvoices?.count || 0,
+            pendingInvoicesTotal: invStats.stats?.pendingInvoices?.total || 0,
+            totalPayments,
+          },
+          paymentMethods: invStats.paymentMethods,
+          recentBills,
+        });
+      } else {
+        const sgTodayStr = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Singapore" });
+        const [ty, tm, td] = sgTodayStr.split("-").map(Number);
+        const sgTodayDate = new Date(Date.UTC(ty, tm - 1, td));
+        const dayOfWeek = (sgTodayDate.getUTCDay() + 6) % 7; // Mon = 0 .. Sun = 6
+        const sgWeekStart = new Date(sgTodayDate);
+        sgWeekStart.setUTCDate(sgTodayDate.getUTCDate() - dayOfWeek);
+        const sgWeekStartStr = sgWeekStart.toISOString().slice(0, 10);
+        const sgMonthPrefix = sgTodayStr.slice(0, 7);
+
+        let invTodayCount = 0;
+        let invTodaySales = 0;
+        let invWeekCount = 0;
+        let invWeekSales = 0;
+        let invMonthCount = 0;
+        let invMonthSales = 0;
+        let unpaidCount = 0;
+        let unpaidTotal = 0;
+
+        const pmMap = {
+          cash: { method: "cash", count: 0, total: 0 },
+          paynow: { method: "paynow", count: 0, total: 0 },
+          bank_transfer: { method: "bank_transfer", count: 0, total: 0 },
+        };
+
+        // Seed from Bill paymentMethods if any exist
+        (billingStats.paymentMethods || []).forEach((m) => {
+          const k = normalizeMethodKey(m.method);
+          if (!pmMap[k]) pmMap[k] = { method: k, count: 0, total: 0 };
+          pmMap[k].count += Number(m.count) || 0;
+          pmMap[k].total += Number(m.total) || 0;
+        });
+
+        allInvoices.forEach((inv) => {
+          if ((inv.status || "").toLowerCase() === "cancelled") return;
+          const total = parseFloat(inv.total) || 0;
+          const rawDate = inv.invoice_date || inv.invoiceDate || inv.created_at || inv.createdAt || "";
+          const dateStr = String(rawDate).slice(0, 10);
+
+          if (dateStr === sgTodayStr) {
+            invTodayCount += 1;
+            invTodaySales += total;
+          }
+          if (dateStr && dateStr >= sgWeekStartStr && dateStr <= sgTodayStr) {
+            invWeekCount += 1;
+            invWeekSales += total;
+          }
+          if (dateStr.startsWith(sgMonthPrefix)) {
+            invMonthCount += 1;
+            invMonthSales += total;
+          }
+
+          const pStatus = (inv.payment_status || inv.paymentStatus || "unpaid").toLowerCase();
+          if (pStatus === "paid") {
+            const k = normalizeMethodKey(inv.payment_method || inv.paymentMethod);
+            if (!pmMap[k]) pmMap[k] = { method: k, count: 0, total: 0 };
+            pmMap[k].count += 1;
+            pmMap[k].total += total;
+          } else {
+            unpaidCount += 1;
+            unpaidTotal += total;
+          }
+        });
+
+        const todayBills = (billingStats.today?.bills || 0) + invTodayCount;
+        const todaySales = (billingStats.today?.sales || 0) + invTodaySales;
+        const weekBills = (billingStats.thisWeek?.bills || 0) + invWeekCount;
+        const weekSales = (billingStats.thisWeek?.sales || 0) + invWeekSales;
+        const monthBills = (billingStats.thisMonth?.bills || 0) + invMonthCount;
+        const monthSales = (billingStats.thisMonth?.sales || 0) + invMonthSales;
+
+        const paymentMethods = Object.values(pmMap);
+        const totalPayments = paymentMethods.reduce((s, m) => s + (m.total || 0), 0);
+
+        setStats({
+          billing: {
+            today: {
+              bills: todayBills,
+              sales: todaySales,
+              average: todayBills > 0 ? todaySales / todayBills : 0,
+            },
+            thisWeek: { bills: weekBills, sales: weekSales },
+            thisMonth: { bills: monthBills, sales: monthSales },
+            pendingItems: billingStats.pendingItems || 0,
+            pendingInvoicesCount: unpaidCount,
+            pendingInvoicesTotal: unpaidTotal,
+            totalPayments,
+          },
+          paymentMethods,
+          recentBills,
+        });
       }
 
-      const billingStats = billingStatsResponse.data || {};
-
-      // Calculate total payments from payment methods
-      const totalPayments = (billingStats.paymentMethods || []).reduce(
-        (sum, method) => sum + (method.total || 0),
-        0
-      );
-
-      setStats({
-        billing: {
-          today: billingStats.today || { bills: 0, sales: 0, average: 0 },
-          thisWeek: billingStats.thisWeek || { bills: 0, sales: 0 },
-          thisMonth: billingStats.thisMonth || { bills: 0, sales: 0 },
-          pendingItems: billingStats.pendingItems || 0,
-          totalPayments: totalPayments,
-        },
-        paymentMethods: billingStats.paymentMethods || [],
-        recentBills: recentBills,
-      });
+      if (invStatsRes.status === "rejected" && billingStatsRes.status === "rejected" && invoicesRes.status === "rejected") {
+        setError("Failed to load sales data. Please try again.");
+      }
     } catch (err) {
       console.error("Error fetching dashboard data:", err);
       setError("Failed to load sales data. Please try again.");
@@ -110,7 +234,7 @@ const Dashboard = () => {
 
   const styles = {
     container: {
-      padding: "24px",
+      padding: "clamp(12px, 2.5vw, 24px)",
       backgroundColor: "#0f172a",
       minHeight: "100vh",
       fontFamily: "Inter, system-ui, -apple-system, sans-serif",
@@ -433,7 +557,9 @@ const Dashboard = () => {
               {formatCurrency(stats.billing.totalPayments || 0)}
             </div>
             <div style={styles.cardSmallValue}>
-              {stats.billing.pendingItems > 0
+              {stats.billing.pendingInvoicesCount > 0
+                ? `${stats.billing.pendingInvoicesCount} unpaid (${formatCurrency(stats.billing.pendingInvoicesTotal)})`
+                : stats.billing.pendingItems > 0
                 ? `${stats.billing.pendingItems} items pending delivery`
                 : "All payments & collections"}
             </div>
@@ -442,7 +568,7 @@ const Dashboard = () => {
       </div>
 
       {/* Main Content Grid: Recent Sales & Payment Methods Breakdown */}
-      <div style={styles.grid2}>
+      <div className="pq-grid-stack" style={styles.grid2}>
         {/* Recent Invoices */}
         <div style={styles.tableContainer}>
           <div style={styles.tableHeader}>
@@ -457,6 +583,7 @@ const Dashboard = () => {
               View All Invoices <FaArrowRight size={12} />
             </span>
           </div>
+          <div className="pq-table-scroll">
           <table style={styles.table}>
             <thead>
               <tr>
@@ -502,8 +629,8 @@ const Dashboard = () => {
                         </span>
                       </td>
                       <td style={styles.td}>
-                        <span style={{ textTransform: "capitalize", color: "#cbd5e1" }}>
-                          {inv.paymentMethod || inv.payment_method || "Cash"}
+                        <span style={{ color: "#cbd5e1" }}>
+                          {formatMethodLabel(inv.paymentMethod || inv.payment_method || "Cash")}
                         </span>
                       </td>
                       <td style={styles.td}>
@@ -538,6 +665,7 @@ const Dashboard = () => {
               )}
             </tbody>
           </table>
+          </div>
         </div>
 
         {/* Payment Methods Breakdown */}
@@ -557,7 +685,7 @@ const Dashboard = () => {
             ];
             const dataMap = {};
             stats.paymentMethods.forEach((m) => {
-              dataMap[m.method?.toLowerCase()] = m;
+              dataMap[normalizeMethodKey(m.method)] = m;
             });
             return (
               <div style={styles.paymentGrid}>

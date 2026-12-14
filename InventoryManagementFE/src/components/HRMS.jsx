@@ -5,20 +5,17 @@ import {
   FaCalendarCheck,
   FaMoneyCheckAlt,
   FaFileAlt,
-  FaStar,
 } from "react-icons/fa";
 import Employee from "./Employee";
 import Attendance from "./Attendance";
 import Salary from "./Salary";
-import ExpenseClaim from "./ExpenseClaim";
-import StaffAppraisal from "./StaffAppraisal";
+import StaffClaim from "./StaffClaim";
 
 const TABS = [
-  { id: "employee",   label: "Employee Details", perm: "employee",        icon: FaUsers },
-  { id: "attendance", label: "Attendance",       perm: "attendance",      icon: FaCalendarCheck },
-  { id: "salary",     label: "Salary",           perm: "salary",          icon: FaMoneyCheckAlt },
-  { id: "claim",      label: "Staff Claim",      perm: "expense_claim",   icon: FaFileAlt },
-  { id: "appraisal",  label: "Appraisal",        perm: "staff_appraisal", icon: FaStar },
+  { id: "employee",   label: "Employee Details", perm: "employee",      icon: FaUsers },
+  { id: "attendance", label: "Attendance",       perm: "attendance",    icon: FaCalendarCheck },
+  { id: "salary",     label: "Salary",           perm: "salary",        icon: FaMoneyCheckAlt },
+  { id: "claim",      label: "Staff Claim",      perm: "expense_claim", icon: FaFileAlt },
 ];
 
 const HRMS = () => {
@@ -63,9 +60,7 @@ const HRMS = () => {
       case "salary":
         return <Salary />;
       case "claim":
-        return <ExpenseClaim />;
-      case "appraisal":
-        return <StaffAppraisal />;
+        return <StaffClaim />;
       default:
         return <Employee />;
     }
@@ -78,7 +73,7 @@ const HRMS = () => {
         style={{
           background: "linear-gradient(90deg, #111827 0%, #1e293b 100%)",
           borderBottom: "1px solid #334155",
-          padding: "14px 24px 0 24px",
+          padding: "12px clamp(12px, 3vw, 24px) 0 clamp(12px, 3vw, 24px)",
           position: "sticky",
           top: "65px",
           zIndex: 20,
@@ -97,7 +92,7 @@ const HRMS = () => {
               HRMS — Human Resource Management
             </h2>
             <div style={{ fontSize: "12px", color: "#94a3b8" }}>
-              Employee Details · Attendance · Salary · Staff Claim · Appraisal
+              Employee Details · Attendance · Salary · Staff Claim
             </div>
           </div>
         </div>

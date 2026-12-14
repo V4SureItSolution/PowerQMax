@@ -606,7 +606,7 @@ const SupplierDuplicatePage = () => {
     },
     infoGrid: {
       display: "grid",
-      gridTemplateColumns: "1fr 1fr",
+      gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))",
       gap: "20px",
       marginBottom: "20px",
       padding: "20px",

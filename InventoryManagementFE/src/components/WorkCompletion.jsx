@@ -23,10 +23,111 @@ import {
   FaFileInvoiceDollar,
 } from "react-icons/fa";
 import { POWERQ_LOGO_BASE64, BCA_LOGO_BASE64, COMPANY_STAMP_BASE64 } from "../assets/invoiceLogos";
-import { COMPANY_STAMP_CSS, renderCompanyStampHeading, renderCompanyStamp, renderDocumentFooterHtml, DOC_PRINT_SCRIPT, printDocumentHtml } from "../assets/companyStampHelper";
 import { Eye, Printer, Truck, FilePlus, Pencil, Trash2 } from "lucide-react";
 import { ActionGroup, ActionBtn } from "./ActionMenu";
 import { SgPhoneInput } from "../utils/sgPhone";
+import TermsConditionsEditor, { formatTermLineHtml } from "./TermsConditionsEditor";
+
+const COMPANY_STAMP_CSS = `
+  .pqm-stamp-block { display: inline-flex; flex-direction: column; align-items: flex-start; page-break-inside: avoid; break-inside: avoid; }
+  .pqm-stamp-heading { font-weight: 700; font-size: 9pt; color: #000000 !important; margin-bottom: 4px; text-align: left; white-space: nowrap; }
+  .pqm-stamp-img-wrap { width: 195px; display: flex; align-items: center; justify-content: center; margin: 2px 0 4px 0; }
+  .company-stamp { width: 66px; height: 66px; object-fit: contain; mix-blend-mode: multiply; display: block; margin: 0 auto; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+  .pqm-stamp-legend { font-size: 7.8pt; color: #666666 !important; text-align: left; white-space: nowrap; }
+  @page { size: A4 portrait; margin: 0; }
+  body { position: relative; margin: 0; padding: 8mm 12mm 14mm 12mm !important; box-sizing: border-box; }
+  .doc-footer { position: fixed; bottom: 4mm; left: 0; right: 0; width: 100%; max-width: 780px; margin: 0 auto; text-align: center; background: transparent; padding: 4px 0; z-index: 9999; page-break-inside: avoid; }
+  .doc-footer-pages { font-family: Arial, Helvetica, sans-serif; font-size: 10.5px; color: #565656 !important; line-height: 1.2; text-align: center; }
+`;
+
+const renderCompanyStampBlock = (
+  title = "For PowerQ Max Engineering Pte Ltd",
+  legend = "This is a computer-generated document. No signature is required."
+) => `
+  <div class="pqm-stamp-block">
+    <div class="pqm-stamp-heading">${title}</div>
+    <div class="pqm-stamp-img-wrap">
+      <img src="${COMPANY_STAMP_BASE64}" alt="PowerQ Max Company Stamp" class="company-stamp" />
+    </div>
+    <div class="pqm-stamp-legend">${legend}</div>
+  </div>
+`;
+
+const renderDocumentFooterHtml = (currentPage = 1, totalPages = 1) => `
+  <div class="doc-footer">
+    <div class="doc-footer-pages">Page <span class="page-current">${currentPage}</span> of <span class="page-total">${totalPages}</span></div>
+  </div>
+`;
+
+const DOC_PRINT_SCRIPT = `
+  <script>
+    function initPrintDoc() {
+      try {
+        var container = document.querySelector('.invoice-container, .po-container, .do-container, .quotation-container') || document.body;
+        var totalPages = Math.max(1, Math.ceil((container.scrollHeight || document.body.scrollHeight) / 1040));
+        var totalEls = document.querySelectorAll('.page-total');
+        for (var i = 0; i < totalEls.length; i++) totalEls[i].textContent = totalPages;
+      } catch (e) {}
+      try { if (document.title && window.parent && window.parent !== window) window.parent.document.title = document.title; } catch (e) {}
+      setTimeout(function() { try { window.focus(); } catch (err) {} window.print(); }, 350);
+    }
+    if (document.readyState === 'complete') initPrintDoc(); else window.onload = initPrintDoc;
+  </script>
+`;
+
+const printDocumentHtml = (printContent, documentTitle) => {
+  let docTitle = documentTitle;
+  if (!docTitle && printContent) {
+    const match = printContent.match(/<title>([^<]+)<\/title>/i);
+    if (match && match[1]) docTitle = match[1].trim();
+  }
+  if (docTitle && printContent && /<title>[^<]*<\/title>/i.test(printContent)) {
+    printContent = printContent.replace(/<title>[^<]*<\/title>/i, `<title>${docTitle}</title>`);
+  }
+  const originalTitle = document.title || "PowerQMax";
+  let titleRestored = false;
+  const restoreTitle = () => {
+    if (titleRestored) return;
+    titleRestored = true;
+    document.title = originalTitle;
+    window.removeEventListener('afterprint', restoreTitle);
+    const existingFrame = document.getElementById('print-clean-iframe');
+    if (existingFrame && existingFrame.contentWindow) {
+      try { existingFrame.contentWindow.removeEventListener('afterprint', restoreTitle); } catch (e) {}
+    }
+  };
+  if (docTitle) {
+    document.title = docTitle;
+    window.addEventListener('afterprint', restoreTitle);
+    setTimeout(restoreTitle, 60000);
+  }
+  try {
+    let printFrame = document.getElementById('print-clean-iframe');
+    if (printFrame) printFrame.parentNode.removeChild(printFrame);
+    printFrame = document.createElement('iframe');
+    printFrame.id = 'print-clean-iframe';
+    Object.assign(printFrame.style, { position: 'fixed', top: '0', left: '0', width: '800px', height: '1000px', border: '0', opacity: '0', pointerEvents: 'none', zIndex: '-9999' });
+    document.body.appendChild(printFrame);
+    if (docTitle && printFrame.contentWindow) {
+      try { printFrame.contentWindow.addEventListener('afterprint', restoreTitle); } catch (e) {}
+    }
+    const frameDoc = printFrame.contentWindow.document;
+    frameDoc.open(); frameDoc.write(printContent); frameDoc.close();
+    if (docTitle) { try { frameDoc.title = docTitle; } catch (e) {} }
+    if (!/window\.print\s*\(/i.test(printContent)) {
+      setTimeout(() => { try { printFrame.contentWindow.focus(); printFrame.contentWindow.print(); } catch (e) {} }, 350);
+    }
+  } catch (err) {
+    const printWin = window.open('', '_blank');
+    if (printWin) { printWin.document.open(); printWin.document.write(printContent); printWin.document.close(); }
+  }
+};
+
+const DEFAULT_WORK_COMPLETION_TERMS = `1. Acceptance: By signing, the customer confirms the works listed have been inspected, completed and handed over in satisfactory condition.
+2. Defects: Defects must be notified in writing within 3 working days, failing which the works are deemed accepted.
+3. Warranty: Warranty as per quotation, excluding misuse, power surges, acts of nature, wear and tear and third-party alterations.
+4. Variations: Variation or additional works are charged separately. Outstanding items for partially completed works shall be stated in the remarks.
+5. Handover: Upon signing, the works are handed over to the client. This signed report supports our invoice and payment claims.`;
 
 const FONT_FAMILY =
   "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
@@ -103,6 +204,7 @@ const DeliveryOrderPage = () => {
     deliveredBy: "",
     notes: "",
     remarks: "",
+    terms: DEFAULT_WORK_COMPLETION_TERMS,
   });
 
   const [items, setItems] = useState([
@@ -231,6 +333,7 @@ const DeliveryOrderPage = () => {
       deliveredBy: "",
       notes: "",
       remarks: "",
+      terms: DEFAULT_WORK_COMPLETION_TERMS,
     });
 
     setItems([
@@ -293,6 +396,7 @@ const DeliveryOrderPage = () => {
       deliveredBy: doObj.deliveredBy || doObj.delivered_by || "",
       notes: doObj.remarks || doObj.notes || "",
       remarks: doObj.remarks || doObj.notes || "",
+      terms: doObj.terms || DEFAULT_WORK_COMPLETION_TERMS,
     });
 
     if (doObj.items && doObj.items.length > 0) {
@@ -515,6 +619,7 @@ const DeliveryOrderPage = () => {
       ...formData,
       remarks: (formData.remarks || formData.notes || "").trim(),
       notes: (formData.notes || formData.remarks || "").trim(),
+      terms: (formData.terms || DEFAULT_WORK_COMPLETION_TERMS).trim(),
       deliveryAddress: formData.sameAsCompanyAddress
         ? formData.customerAddress
         : formData.deliveryAddress,
@@ -1201,21 +1306,6 @@ const DeliveryOrderPage = () => {
             </tbody>
           </table>
 
-          <!-- Total Units -->
-          <table class="total-summary-bar">
-            <tr>
-              <td class="total-units-label">TOTAL QUANTITY:</td>
-              <td class="total-units-val">${
-                doObj.totalQuantity ||
-                doObj.total_quantity ||
-                (doObj.items || []).reduce(
-                  (acc, it) => acc + (it.quantity || 1),
-                  0
-                )
-              } Units</td>
-            </tr>
-          </table>
-
           <!-- Work Status & Client Remarks -->
           <div class="do-status-box">
             <div class="do-status-row">
@@ -1236,9 +1326,11 @@ const DeliveryOrderPage = () => {
           <div class="do-terms-box">
             <div class="do-terms-heading">Terms &amp; Conditions</div>
             <ol class="do-terms-ol">
-              <li>Defects must be notified in writing within 3 working days, failing which the works are deemed accepted.</li>
-              <li>Warranty as per quotation, excluding misuse and wear and tear. Variation works are charged separately.</li>
-              <li>Upon signing, the works are handed over to the client. This signed report supports our invoice and payment claims.</li>
+              ${(doObj.terms || DEFAULT_WORK_COMPLETION_TERMS)
+                .split("\n")
+                .map(formatTermLineHtml)
+                .filter(Boolean)
+                .join("")}
             </ol>
           </div>
 
@@ -1248,16 +1340,8 @@ const DeliveryOrderPage = () => {
               <div class="sig-card-header">ISSUED BY / PREPARED BY</div>
               <div class="sig-card-divider"></div>
               <div class="sig-card-body">
-                <div>
-                  <div class="sig-comp-name">For PowerQ Max Engineering Pte Ltd</div>
-                  <div class="do-stamp-area">
-                    <img src="${COMPANY_STAMP_BASE64}" alt="PowerQ Max Stamp" class="do-stamp-img" />
-                  </div>
-                </div>
-                <div>
-                  <div class="sig-card-sublabel">This is a computer-generated document. No signature is required.</div>
-                  <div class="sig-card-date">Date: ${formattedDate}</div>
-                </div>
+                ${renderCompanyStampBlock()}
+                <div class="sig-card-date" style="margin-top:6px;">Date: ${formattedDate}</div>
               </div>
             </div>
 
@@ -1299,7 +1383,7 @@ const DeliveryOrderPage = () => {
       </html>
     `;
 
-    printDocumentHtml(printContent, "PowerQmax_DeliveryPage");
+    printDocumentHtml(printContent, "PowerQmax_WorkCompletion");
   };
 
   // Helper to format work status display labels
@@ -1655,20 +1739,20 @@ const DeliveryOrderPage = () => {
       fontFamily: FONT_FAMILY,
     },
 
-    // Symmetric 3-column & 2-column & 4-column Grids
+    // Symmetric 3-column & 2-column & 4-column Grids (responsive on mobile)
     grid3: {
       display: "grid",
-      gridTemplateColumns: "repeat(3, 1fr)",
+      gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))",
       gap: "16px",
     },
     grid2: {
       display: "grid",
-      gridTemplateColumns: "repeat(2, 1fr)",
+      gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))",
       gap: "16px",
     },
     grid4: {
       display: "grid",
-      gridTemplateColumns: "repeat(4, 1fr)",
+      gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 170px), 1fr))",
       gap: "16px",
     },
 
@@ -1846,16 +1930,6 @@ const DeliveryOrderPage = () => {
             style={{ fontSize: "28px", color: "#10b981", opacity: 0.8 }}
           />
         </div>
-
-        <div style={styles.statCard("#a855f7")}>
-          <div>
-            <div style={styles.statLabel}>Total Delivered Units</div>
-            <div style={styles.statNumber}>{stats.totalUnits}</div>
-          </div>
-          <FaBox
-            style={{ fontSize: "28px", color: "#a855f7", opacity: 0.8 }}
-          />
-        </div>
       </div>
 
       {/* Filter & Search Bar */}
@@ -1916,8 +1990,7 @@ const DeliveryOrderPage = () => {
               <th style={styles.th}>Date</th>
               <th style={styles.th}>Customer &amp; Attn</th>
               <th style={styles.th}>Ref PO / Invoice</th>
-              <th style={styles.th}>Delivery Mode</th>
-              <th style={styles.th}>Items / Qty</th>
+              <th style={styles.th}>Items</th>
               <th style={styles.th}>Status</th>
               <th style={{ ...styles.th, textAlign: "right" }}>Actions</th>
             </tr>
@@ -1926,7 +1999,7 @@ const DeliveryOrderPage = () => {
             {loading ? (
               <tr>
                 <td
-                  colSpan="8"
+                  colSpan="7"
                   style={{
                     ...styles.td,
                     textAlign: "center",
@@ -1943,7 +2016,7 @@ const DeliveryOrderPage = () => {
             ) : deliveryOrders.length === 0 ? (
               <tr>
                 <td
-                  colSpan="8"
+                  colSpan="7"
                   style={{
                     ...styles.td,
                     textAlign: "center",
@@ -1970,13 +2043,6 @@ const DeliveryOrderPage = () => {
                   ""
                 ).substring(0, 10);
                 const itemsCount = (doObj.items || []).length;
-                const totalQty =
-                  doObj.totalQuantity ||
-                  doObj.total_quantity ||
-                  (doObj.items || []).reduce(
-                    (acc, it) => acc + (it.quantity || 1),
-                    0
-                  );
 
                 return (
                   <tr key={doObj.id} style={{ transition: "background 0.2s" }}>
@@ -2020,25 +2086,10 @@ const DeliveryOrderPage = () => {
                         "-"}
                     </td>
                     <td style={styles.td}>
-                      <div>
-                        {doObj.deliveryMethod ||
-                          doObj.delivery_method ||
-                          "Company Delivery"}
-                      </div>
-                      {doObj.vehicleNo || doObj.vehicle_no ? (
-                        <div style={{ fontSize: "11px", color: "#94a3b8" }}>
-                          Veh: {doObj.vehicleNo || doObj.vehicle_no}
-                        </div>
-                      ) : null}
-                    </td>
-                    <td style={styles.td}>
                       <span style={{ fontWeight: "700", color: "#f8fafc" }}>
-                        {totalQty}
+                        {itemsCount}
                       </span>{" "}
-                      units{" "}
-                      <span style={{ fontSize: "11px", color: "#64748b" }}>
-                        ({itemsCount} items)
-                      </span>
+                      item{itemsCount === 1 ? "" : "s"}
                     </td>
                     <td style={styles.td}>
                       <span style={styles.badge(doObj.status)}>
@@ -2510,83 +2561,7 @@ const DeliveryOrderPage = () => {
                   </div>
                 </div>
 
-                {/* 3. LOGISTICS & TRANSPORT DETAILS (Clean 4-column Grid) */}
-                <div style={styles.sectionCard}>
-                  <div style={styles.sectionCardHeader}>
-                    <FaShippingFast /> Logistics &amp; Transport Details
-                  </div>
-                  <div style={styles.grid4}>
-                    <div style={styles.formField}>
-                      <label style={styles.label}>Delivery Method</label>
-                      <select
-                        style={styles.input}
-                        value={formData.deliveryMethod}
-                        onChange={(e) =>
-                          setFormData({
-                            ...formData,
-                            deliveryMethod: e.target.value,
-                          })
-                        }
-                      >
-                        <option value="Company Delivery">Company Delivery</option>
-                        <option value="Self Collection">Self Collection</option>
-                        <option value="Courier / Logistics">
-                          Courier / Logistics
-                        </option>
-                        <option value="Direct Site Dispatch">
-                          Direct Site Dispatch
-                        </option>
-                      </select>
-                    </div>
-
-                    <div style={styles.formField}>
-                      <label style={styles.label}>Vehicle Number</label>
-                      <input
-                        style={styles.input}
-                        placeholder="e.g. GBG 1234 A"
-                        value={formData.vehicleNo}
-                        onChange={(e) =>
-                          setFormData({
-                            ...formData,
-                            vehicleNo: e.target.value,
-                          })
-                        }
-                      />
-                    </div>
-
-                    <div style={styles.formField}>
-                      <label style={styles.label}>Driver / Courier Name</label>
-                      <input
-                        style={styles.input}
-                        placeholder="Driver or courier name"
-                        value={formData.driverName}
-                        onChange={(e) =>
-                          setFormData({
-                            ...formData,
-                            driverName: e.target.value,
-                          })
-                        }
-                      />
-                    </div>
-
-                    <div style={styles.formField}>
-                      <label style={styles.label}>Prepared By</label>
-                      <input
-                        style={styles.input}
-                        placeholder="Staff name"
-                        value={formData.preparedBy}
-                        onChange={(e) =>
-                          setFormData({
-                            ...formData,
-                            preparedBy: e.target.value,
-                          })
-                        }
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                {/* 4. LINE ITEMS TABLE */}
+                {/* 3. LINE ITEMS TABLE */}
                 <div style={styles.sectionCard}>
                   <div
                     style={{
@@ -2789,41 +2764,26 @@ const DeliveryOrderPage = () => {
                       </tbody>
                     </table>
                   </div>
-
-                  {/* Line Items Total */}
-                  <div
-                    style={{
-                      display: "flex",
-                      justifyContent: "flex-end",
-                      alignItems: "center",
-                      gap: "10px",
-                      paddingTop: "12px",
-                      fontSize: "13px",
-                      color: "#94a3b8",
-                      fontFamily: FONT_FAMILY,
-                    }}
-                  >
-                    <span>Total Quantity:</span>
-                    <span
-                      style={{
-                        fontWeight: "700",
-                        color: "#38bdf8",
-                        fontSize: "15px",
-                        background: "rgba(56, 189, 248, 0.15)",
-                        padding: "2px 10px",
-                        borderRadius: "6px",
-                      }}
-                    >
-                      {items.reduce((acc, it) => acc + (parseInt(it.quantity, 10) || 0), 0)}{" "}
-                      Units
-                    </span>
-                  </div>
                 </div>
 
-                {/* 5. REMARKS & SPECIAL INSTRUCTIONS */}
-                <div style={{ ...styles.sectionCard, marginBottom: 0 }}>
+                {/* 4. REMARKS & TERMS */}
+                <div style={{ ...styles.sectionCard, marginBottom: "14px" }}>
                   <div style={styles.sectionCardHeader}>
                     <FaInfoCircle /> Remarks / Special Instructions
+                  </div>
+                  <div style={{ ...styles.formField, marginBottom: "10px" }}>
+                    <label style={styles.label}>Prepared By</label>
+                    <input
+                      style={styles.input}
+                      placeholder="Staff name"
+                      value={formData.preparedBy}
+                      onChange={(e) =>
+                        setFormData({
+                          ...formData,
+                          preparedBy: e.target.value,
+                        })
+                      }
+                    />
                   </div>
                   <label style={{ ...styles.label, marginBottom: "6px" }}>
                     Remarks / Work Completion Notes:
@@ -2843,6 +2803,12 @@ const DeliveryOrderPage = () => {
                     }}
                   ></textarea>
                 </div>
+
+                <TermsConditionsEditor
+                  value={formData.terms}
+                  onChange={(val) => setFormData((prev) => ({ ...prev, terms: val }))}
+                  title="Terms & Conditions"
+                />
               </div>
 
               {/* Modal Footer (Pinned to bottom) */}
@@ -2985,7 +2951,7 @@ const DeliveryOrderPage = () => {
                       textTransform: "uppercase",
                     }}
                   >
-                    Destination &amp; Transport
+                    Site &amp; Reference Details
                   </div>
                   <div
                     style={{
@@ -3000,17 +2966,6 @@ const DeliveryOrderPage = () => {
                       selectedDO.customerAddress ||
                       "-"}
                   </div>
-                  <div style={{ fontSize: "12px", color: "#94a3b8" }}>
-                    Mode:{" "}
-                    {selectedDO.deliveryMethod ||
-                      selectedDO.delivery_method ||
-                      "Company Delivery"}
-                  </div>
-                  {selectedDO.vehicleNo && (
-                    <div style={{ fontSize: "12px", color: "#94a3b8" }}>
-                      Vehicle: {selectedDO.vehicleNo}
-                    </div>
-                  )}
                   {selectedDO.yourPoNo && (
                     <div style={{ fontSize: "12px", color: "#94a3b8" }}>
                       PO Ref: {selectedDO.yourPoNo}
@@ -3301,47 +3256,6 @@ const DeliveryOrderPage = () => {
                   })}
                 </div>
               </div>
-
-              {(statusUpdateData.status === "partially_completed" ||
-                statusUpdateData.status === "dispatched") && (
-                <div
-                  style={{
-                    marginTop: "12px",
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: "10px",
-                  }}
-                >
-                  <div style={styles.formField}>
-                    <label style={styles.label}>Driver Name</label>
-                    <input
-                      style={styles.input}
-                      placeholder="Enter driver name"
-                      value={statusUpdateData.driverName}
-                      onChange={(e) =>
-                        setStatusUpdateData({
-                          ...statusUpdateData,
-                          driverName: e.target.value,
-                        })
-                      }
-                    />
-                  </div>
-                  <div style={styles.formField}>
-                    <label style={styles.label}>Vehicle Number</label>
-                    <input
-                      style={styles.input}
-                      placeholder="e.g. GBG 1234 A"
-                      value={statusUpdateData.vehicleNo}
-                      onChange={(e) =>
-                        setStatusUpdateData({
-                          ...statusUpdateData,
-                          vehicleNo: e.target.value,
-                        })
-                      }
-                    />
-                  </div>
-                </div>
-              )}
 
               {(statusUpdateData.status === "completed" ||
                 statusUpdateData.status === "delivered") && (

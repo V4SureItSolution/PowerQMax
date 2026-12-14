@@ -28,6 +28,28 @@ import {
 import { Eye, Printer, Pencil, Trash2 } from "lucide-react";
 import { ActionGroup, ActionBtn } from "./ActionMenu";
 import { SgPhoneInput, isValidSgPhone } from "../utils/sgPhone";
+import { COMPANY_STAMP_BASE64 } from "../assets/invoiceLogos";
+
+const COMPANY_STAMP_CSS = `
+  .pqm-stamp-block { display: inline-flex; flex-direction: column; align-items: flex-start; page-break-inside: avoid; break-inside: avoid; }
+  .pqm-stamp-heading { font-weight: 700; font-size: 9pt; color: #000000 !important; margin-bottom: 4px; text-align: left; white-space: nowrap; }
+  .pqm-stamp-img-wrap { width: 195px; display: flex; align-items: center; justify-content: center; margin: 2px 0 4px 0; }
+  .company-stamp { width: 66px; height: 66px; object-fit: contain; mix-blend-mode: multiply; display: block; margin: 0 auto; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+  .pqm-stamp-legend { font-size: 7.8pt; color: #666666 !important; text-align: left; white-space: nowrap; }
+`;
+
+const renderCompanyStampBlock = (
+  title = "For PowerQ Max Engineering Pte Ltd",
+  legend = "This is a computer-generated document. No signature is required."
+) => `
+  <div class="pqm-stamp-block">
+    <div class="pqm-stamp-heading">${title}</div>
+    <div class="pqm-stamp-img-wrap">
+      <img src="${COMPANY_STAMP_BASE64}" alt="PowerQ Max Company Stamp" class="company-stamp" />
+    </div>
+    <div class="pqm-stamp-legend">${legend}</div>
+  </div>
+`;
 
 const API_BASE_URL = process.env.REACT_APP_API_URL || "http://127.0.0.1:5000";
 
@@ -259,8 +281,7 @@ const ServiceBillView = () => {
           .summary-total { display: flex; justify-content: space-between; align-items: center; background: linear-gradient(135deg, #0b2f6b 0%, #1e3a8a 100%); color: #ffffff; padding: 9px 14px; font-size: 11pt; font-weight: 800; border-top: 2px solid #38bdf8; }
 
           .footer-box { border-top: 1px dashed #cbd5e1; padding-top: 14px; display: flex; justify-content: space-between; align-items: flex-end; font-size: 8pt; color: #64748b; }
-          .sign-area { text-align: center; width: 180px; }
-          .sign-line { border-top: 1.5px solid #0b2f6b; margin-top: 36px; padding-top: 4px; font-weight: 700; color: #0b2f6b; }
+          ${COMPANY_STAMP_CSS}
         </style>
       </head>
       <body>
@@ -342,9 +363,7 @@ const ServiceBillView = () => {
             <div style="font-weight: 600; color: #0b2f6b;">Thank you for your business!</div>
             <div style="margin-top: 2px;">PowerQ Max Engineering Pte Ltd &bull; Singapore</div>
           </div>
-          <div class="sign-area">
-            <div class="sign-line">Authorized Signature</div>
-          </div>
+          ${renderCompanyStampBlock()}
         </div>
       </body>
       </html>
@@ -486,10 +505,10 @@ const ServiceBillView = () => {
 
       const worksheet = XLSX.utils.json_to_sheet(exportData);
       const workbook = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(workbook, worksheet, "Service Bills");
+      XLSX.utils.book_append_sheet(workbook, worksheet, "Service Bill Summary");
       const date = new Date().toISOString().split("T")[0];
-      XLSX.writeFile(workbook, `Service_Bills_${date}.xlsx`);
-      setSuccessMsg(`Exported ${filteredBills.length} service bills to Excel.`);
+      XLSX.writeFile(workbook, `Service_Bill_Summary_${date}.xlsx`);
+      setSuccessMsg(`Exported ${filteredBills.length} service bill summary record(s) to Excel.`);
       setTimeout(() => setSuccessMsg(""), 3000);
     } catch (err) {
       console.error("Excel export error:", err);
@@ -521,7 +540,7 @@ const ServiceBillView = () => {
       )
       .join("");
 
-    const html = `<!DOCTYPE html><html><head><title>Service Bills Report</title>
+    const html = `<!DOCTYPE html><html><head><title>Service Bill Summary Report</title>
       <style>
         body { font-family: Arial, sans-serif; padding: 24px; color: #1e293b; }
         h2 { color: #0b2f6b; margin-bottom: 4px; }
@@ -531,14 +550,16 @@ const ServiceBillView = () => {
         th { background: #0b2f6b; color: #fff; }
         tr:nth-child(even) { background: #f8fafc; }
         .total { margin-top: 14px; font-size: 14px; font-weight: bold; text-align: right; }
+        ${COMPANY_STAMP_CSS}
       </style></head><body>
-      <h2>POWERQ MAX ENGINEERING PTE LTD — Service Bills Report</h2>
+      <h2>POWERQ MAX ENGINEERING PTE LTD — Service Bill Summary Report</h2>
       <div class="meta">Generated: ${new Date().toLocaleString()} | Total Bills: ${filteredBills.length}</div>
       <table><thead><tr>
         <th style="text-align:center;">S.No</th><th>Bill No</th><th>Customer / Company</th>
         <th>Date</th><th>Payment Method</th><th>Status</th><th style="text-align:right;">Total (SGD)</th>
       </tr></thead><tbody>${rowsHtml}</tbody></table>
       <div class="total">Grand Total: ${formatSGD(grandTotal)}</div>
+      <div style="margin-top: 20px; display: flex; justify-content: flex-end;">${renderCompanyStampBlock()}</div>
       </body></html>`;
 
     const w = window.open("", "_blank");
@@ -559,7 +580,7 @@ const ServiceBillView = () => {
       const doc = new jsPDF();
       doc.setFontSize(18);
       doc.setTextColor(37, 99, 235);
-      doc.text("Service Bills Report", 14, 20);
+      doc.text("Service Bill Summary Report", 14, 20);
 
       doc.setFontSize(10);
       doc.setTextColor(100, 100, 100);
@@ -604,7 +625,7 @@ const ServiceBillView = () => {
       });
 
       const date = new Date().toISOString().split("T")[0];
-      doc.save(`Service_Bills_${date}.pdf`);
+      doc.save(`Service_Bill_Summary_${date}.pdf`);
       setSuccessMsg(`Exported ${filteredBills.length} service bills to PDF.`);
       setTimeout(() => setSuccessMsg(""), 3000);
     } catch (err) {
@@ -784,10 +805,10 @@ const ServiceBillView = () => {
       <div style={styles.header} className="no-print">
         <div>
           <h2 style={styles.title}>
-            <FaReceipt color="#3b82f6" /> Service Bills History
+            <FaReceipt color="#3b82f6" /> Service Bill Summary
           </h2>
           <p style={styles.subtitle}>
-            Browse, inspect, and reprint all issued service bills and receipts (SGD $)
+            Browse, inspect, and reprint all issued service bill summaries and receipts (SGD $)
           </p>
         </div>
         <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
@@ -798,7 +819,7 @@ const ServiceBillView = () => {
               padding: "8px 14px",
               backgroundColor: "#059669",
             }}
-            title="Export service bills to Excel"
+            title="Export service bill summary to Excel"
           >
             <FaFileExcel /> Export Excel
           </button>
@@ -809,7 +830,7 @@ const ServiceBillView = () => {
               padding: "8px 14px",
               backgroundColor: "#dc2626",
             }}
-            title="Export service bills to PDF"
+            title="Export service bill summary to PDF"
           >
             <FaFilePdf /> Export PDF
           </button>
@@ -820,7 +841,7 @@ const ServiceBillView = () => {
               padding: "8px 14px",
               backgroundColor: "#7c3aed",
             }}
-            title="Print service bills report"
+            title="Print service bill summary report"
           >
             <FaPrint /> Print
           </button>

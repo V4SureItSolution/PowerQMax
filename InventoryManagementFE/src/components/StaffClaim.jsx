@@ -6,9 +6,103 @@ import {
   PieChart, Calculator, FileCheck, Info
 } from "lucide-react";
 import { ActionGroup, ActionBtn } from "./ActionMenu";
-import { generateExpenseClaimPDF } from "./generateExpenseClaimPDF";
-import { POWERQ_LOGO_BASE64, BCA_LOGO_BASE64 } from "../assets/invoiceLogos";
-import { COMPANY_STAMP_CSS, DOC_PRINT_SCRIPT, renderCompanyStamp, printDocumentHtml } from "../assets/companyStampHelper";
+import { generateStaffClaimPDF } from "./generateStaffClaimPDF";
+import { POWERQ_LOGO_BASE64, BCA_LOGO_BASE64, COMPANY_STAMP_BASE64 } from "../assets/invoiceLogos";
+
+const COMPANY_STAMP_CSS = `
+  .pqm-stamp-block { display: inline-flex; flex-direction: column; align-items: flex-start; page-break-inside: avoid; break-inside: avoid; }
+  .pqm-stamp-heading { font-weight: 700; font-size: 9pt; color: #000000 !important; margin-bottom: 4px; text-align: left; white-space: nowrap; }
+  .pqm-stamp-img-wrap { width: 195px; display: flex; align-items: center; justify-content: center; margin: 2px 0 4px 0; }
+  .company-stamp { width: 66px; height: 66px; object-fit: contain; mix-blend-mode: multiply; display: block; margin: 0 auto; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+  .pqm-stamp-legend { font-size: 7.8pt; color: #666666 !important; text-align: left; white-space: nowrap; }
+  @page { size: A4 portrait; margin: 0; }
+  body { position: relative; margin: 0; padding: 8mm 12mm 14mm 12mm !important; box-sizing: border-box; }
+  .doc-footer { position: fixed; bottom: 4mm; left: 0; right: 0; width: 100%; max-width: 780px; margin: 0 auto; text-align: center; background: transparent; padding: 4px 0; z-index: 9999; page-break-inside: avoid; }
+  .doc-footer-pages { font-family: Arial, Helvetica, sans-serif; font-size: 10.5px; color: #565656 !important; line-height: 1.2; text-align: center; }
+`;
+
+const renderCompanyStampBlock = (
+  title = "For PowerQ Max Engineering Pte Ltd",
+  legend = "This is a computer-generated document. No signature is required."
+) => `
+  <div class="pqm-stamp-block">
+    <div class="pqm-stamp-heading">${title}</div>
+    <div class="pqm-stamp-img-wrap">
+      <img src="${COMPANY_STAMP_BASE64}" alt="PowerQ Max Company Stamp" class="company-stamp" />
+    </div>
+    <div class="pqm-stamp-legend">${legend}</div>
+  </div>
+`;
+
+const renderDocumentFooterHtml = (currentPage = 1, totalPages = 1) => `
+  <div class="doc-footer">
+    <div class="doc-footer-pages">Page <span class="page-current">${currentPage}</span> of <span class="page-total">${totalPages}</span></div>
+  </div>
+`;
+
+const DOC_PRINT_SCRIPT = `
+  <script>
+    function initPrintDoc() {
+      try {
+        var container = document.querySelector('.invoice-container, .po-container, .do-container, .quotation-container, .claim-container') || document.body;
+        var totalPages = Math.max(1, Math.ceil((container.scrollHeight || document.body.scrollHeight) / 1040));
+        var totalEls = document.querySelectorAll('.page-total');
+        for (var i = 0; i < totalEls.length; i++) totalEls[i].textContent = totalPages;
+      } catch (e) {}
+      try { if (document.title && window.parent && window.parent !== window) window.parent.document.title = document.title; } catch (e) {}
+      setTimeout(function() { try { window.focus(); } catch (err) {} window.print(); }, 350);
+    }
+    if (document.readyState === 'complete') initPrintDoc(); else window.onload = initPrintDoc;
+  </script>
+`;
+
+const printDocumentHtml = (printContent, documentTitle) => {
+  let docTitle = documentTitle;
+  if (!docTitle && printContent) {
+    const match = printContent.match(/<title>([^<]+)<\/title>/i);
+    if (match && match[1]) docTitle = match[1].trim();
+  }
+  if (docTitle && printContent && /<title>[^<]*<\/title>/i.test(printContent)) {
+    printContent = printContent.replace(/<title>[^<]*<\/title>/i, `<title>${docTitle}</title>`);
+  }
+  const originalTitle = document.title || "PowerQMax";
+  let titleRestored = false;
+  const restoreTitle = () => {
+    if (titleRestored) return;
+    titleRestored = true;
+    document.title = originalTitle;
+    window.removeEventListener('afterprint', restoreTitle);
+    const existingFrame = document.getElementById('print-clean-iframe');
+    if (existingFrame && existingFrame.contentWindow) {
+      try { existingFrame.contentWindow.removeEventListener('afterprint', restoreTitle); } catch (e) {}
+    }
+  };
+  if (docTitle) {
+    document.title = docTitle;
+    window.addEventListener('afterprint', restoreTitle);
+    setTimeout(restoreTitle, 60000);
+  }
+  try {
+    let printFrame = document.getElementById('print-clean-iframe');
+    if (printFrame) printFrame.parentNode.removeChild(printFrame);
+    printFrame = document.createElement('iframe');
+    printFrame.id = 'print-clean-iframe';
+    Object.assign(printFrame.style, { position: 'fixed', top: '0', left: '0', width: '800px', height: '1000px', border: '0', opacity: '0', pointerEvents: 'none', zIndex: '-9999' });
+    document.body.appendChild(printFrame);
+    if (docTitle && printFrame.contentWindow) {
+      try { printFrame.contentWindow.addEventListener('afterprint', restoreTitle); } catch (e) {}
+    }
+    const frameDoc = printFrame.contentWindow.document;
+    frameDoc.open(); frameDoc.write(printContent); frameDoc.close();
+    if (docTitle) { try { frameDoc.title = docTitle; } catch (e) {} }
+    if (!/window\.print\s*\(/i.test(printContent)) {
+      setTimeout(() => { try { printFrame.contentWindow.focus(); printFrame.contentWindow.print(); } catch (e) {} }, 350);
+    }
+  } catch (err) {
+    const printWin = window.open('', '_blank');
+    if (printWin) { printWin.document.open(); printWin.document.write(printContent); printWin.document.close(); }
+  }
+};
 
 const API = process.env.REACT_APP_API_URL || "http://127.0.0.1:5000";
 const CATEGORIES = ['Transport/Taxi','Fuel/Petrol','Parking','ERP/Toll','Meals','Materials/Tools','Phone','Others'];
@@ -111,8 +205,7 @@ const ExpenseClaim = () => {
           (c.claimRef || '').toLowerCase().includes(q) ||
           (c.employeeName || '').toLowerCase().includes(q) ||
           (c.claimMonth || '').toLowerCase().includes(q) ||
-          (c.designation || '').toLowerCase().includes(q) ||
-          (c.vehicleNo || '').toLowerCase().includes(q);
+          (c.designation || '').toLowerCase().includes(q);
         if (!hit) return false;
       }
       return true;
@@ -196,53 +289,182 @@ const ExpenseClaim = () => {
       </tr>
     `).join("") || `<tr><td colspan="6" style="text-align:center;color:#64748b;">No expense lines</td></tr>`;
 
-    const html = `<!DOCTYPE html><html><head><title>Expense Claim - ${claim.claimRef}</title>
+    const html = `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><title>PowerQmax_StaffClaim_${claim.claimRef || ""}</title>
       <style>
-        body { font-family: Arial, sans-serif; padding: 24px; color: #1e293b; }
-        .hdr { display: flex; justify-content: space-between; align-items: center; border-bottom: 3px solid #0b2f6b; padding-bottom: 10px; margin-bottom: 14px; }
-        .hdr img { height: 52px; object-fit: contain; }
-        .hdr-mid { text-align: center; flex: 1; padding: 0 12px; }
-        .hdr-mid h2 { margin: 0; color: #0b2f6b; font-size: 17px; }
-        .hdr-mid p { margin: 2px 0; font-size: 11px; color: #475569; }
-        .title-bar { background: #0b2f6b; color: #fff; text-align: center; padding: 6px; font-weight: bold; font-size: 13px; margin-bottom: 12px; }
-        .meta { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: 12px; margin-bottom: 14px; background: #f8fafc; padding: 10px; border: 1px solid #cbd5e1; }
-        table { width: 100%; border-collapse: collapse; font-size: 12px; }
-        th, td { border: 1px solid #cbd5e1; padding: 6px 8px; text-align: left; }
-        th { background: #1e3a8a; color: #fff; }
-        .summary { margin-top: 14px; text-align: right; font-size: 13px; }
-        .stamp-wrap { margin-top: 24px; display: flex; justify-content: flex-end; }
+        * {
+          box-sizing: border-box;
+          -webkit-print-color-adjust: exact !important;
+          print-color-adjust: exact !important;
+          color-adjust: exact !important;
+        }
+        body {
+          font-family: Arial, Helvetica, sans-serif;
+          color: #000;
+          background: #fff;
+          font-size: 11px;
+          line-height: 1.25;
+        }
+        .claim-container {
+          width: 100%;
+          max-width: 780px;
+          margin: 0 auto;
+        }
+        .header-table {
+          width: 100%;
+          border-collapse: collapse;
+          table-layout: fixed;
+          margin-bottom: 4px;
+        }
+        .header-table td {
+          border: none !important;
+          padding: 0;
+        }
+        .header-left {
+          width: 125px;
+          vertical-align: middle;
+          text-align: left;
+        }
+        .header-left img {
+          width: 110px;
+          height: auto;
+          display: block;
+        }
+        .header-center {
+          text-align: center;
+          vertical-align: middle;
+          padding: 0 4px;
+        }
+        .header-right {
+          width: 125px;
+          vertical-align: middle;
+          text-align: right;
+        }
+        .header-right img {
+          width: 68px;
+          height: auto;
+          display: inline-block;
+        }
+        .company-name {
+          color: #0b2f6b !important;
+          font-size: 13.5pt;
+          font-weight: 800;
+          letter-spacing: 0.3px;
+          margin-bottom: 2px;
+          text-transform: uppercase;
+        }
+        .company-tags {
+          color: #0284c7 !important;
+          font-size: 8.5pt;
+          font-weight: 600;
+          margin-bottom: 3px;
+        }
+        .company-tags span { margin: 0 1px; }
+        .company-info {
+          color: #555 !important;
+          font-size: 8pt;
+          line-height: 1.35;
+        }
+        .company-info strong { color: #333 !important; }
+        .divider-container { margin: 6px 0 10px 0; width: 100%; }
+        .divider-thick { height: 2.5px; background-color: #0b2f6b !important; width: 100%; }
+        .divider-gap { height: 2px; }
+        .divider-thin { height: 1px; background-color: #38bdf8 !important; width: 100%; }
+        .title-bar {
+          background-color: #0b2f6b !important;
+          color: #ffffff !important;
+          text-align: center;
+          padding: 6px 10px;
+          font-weight: 800;
+          font-size: 12px;
+          letter-spacing: 0.8px;
+          margin-bottom: 12px;
+          text-transform: uppercase;
+        }
+        .meta {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 6px 12px;
+          font-size: 10.5px;
+          margin-bottom: 12px;
+          background-color: #f8fafc !important;
+          padding: 9px 12px;
+          border: 1px solid #cbd5e1;
+        }
+        table.claim-table {
+          width: 100%;
+          border-collapse: collapse;
+          font-size: 10.5px;
+        }
+        table.claim-table th, table.claim-table td {
+          border: 1px solid #9ca3af;
+          padding: 5px 7px;
+          text-align: left;
+        }
+        table.claim-table th {
+          background-color: #0b2f6b !important;
+          color: #ffffff !important;
+          font-weight: 700;
+        }
+        .summary { margin-top: 12px; text-align: right; font-size: 11px; line-height: 1.5; }
+        .stamp-wrap { margin-top: 20px; display: flex; justify-content: flex-end; }
         ${COMPANY_STAMP_CSS}
       </style></head><body>
-      <div class="hdr">
-        <img src="${POWERQ_LOGO_BASE64}" alt="PowerQ Max" />
-        <div class="hdr-mid">
-          <h2>POWERQ MAX ENGINEERING PTE LTD</h2>
-          <p>10 Jalan Besar, #15-02, Sim Lim Tower, Singapore 208787 | Tel: +65 9860 4001 | UEN: 202649167W</p>
+      <div class="claim-container">
+        <table class="header-table">
+          <tr>
+            <td class="header-left">
+              <img src="${POWERQ_LOGO_BASE64}" alt="PowerQ Max Logo" />
+            </td>
+            <td class="header-center">
+              <div class="company-name">POWERQ MAX ENGINEERING PTE LTD</div>
+              <div class="company-tags">
+                <span>Electrical</span> &bull;
+                <span>BMS</span> &bull;
+                <span>ELV &amp; Security</span> &bull;
+                <span>Fire Alarm</span> &bull;
+                <span>Renovation</span> &bull;
+                <span>IT</span>
+              </div>
+              <div class="company-info">Company Registration No. (UEN): 202649167W</div>
+              <div class="company-info">10 Jalan Besar, #15-02, Sim Lim Tower, Singapore 208787</div>
+              <div class="company-info"><strong>Tel:</strong> +65 9860 4001 &nbsp;|&nbsp; <strong>Email:</strong> powerqmaxengineering@gmail.com</div>
+            </td>
+            <td class="header-right">
+              <img src="${BCA_LOGO_BASE64}" alt="BCA Registered Contractor" />
+            </td>
+          </tr>
+        </table>
+
+        <div class="divider-container">
+          <div class="divider-thick"></div>
+          <div class="divider-gap"></div>
+          <div class="divider-thin"></div>
         </div>
-        <img src="${BCA_LOGO_BASE64}" alt="BCA" />
+
+        <div class="title-bar">WORKER / STAFF EXPENSE CLAIM &mdash; ${claim.claimRef || ""}</div>
+        <div class="meta">
+          <div><strong>Employee:</strong> ${claim.employeeName || "-"}</div>
+          <div><strong>Claim Month:</strong> ${claim.claimMonth || "-"}</div>
+          <div><strong>Status:</strong> ${(claim.status || "draft").toUpperCase()}</div>
+          <div><strong>Payment Mode:</strong> ${claim.paymentMode || "-"}</div>
+        </div>
+        <table class="claim-table">
+          <thead><tr>
+            <th style="text-align:center;width:44px;">No.</th><th>Date</th><th>Description</th><th>Category</th><th>Receipt No</th><th style="text-align:right;width:105px;">Amount (SGD)</th>
+          </tr></thead>
+          <tbody>${linesHtml}</tbody>
+        </table>
+        <div class="summary">
+          <div>Total Expenses: <strong>$${fmt(claim.totalExpenses)}</strong></div>
+          <div>Less Cash Advance: <strong>$${fmt(claim.cashAdvance)}</strong></div>
+          <div style="font-size:13px;margin-top:4px;color:#0b2f6b;"><strong>Net Payable: $${fmt(claim.netPayable)}</strong></div>
+        </div>
+        <div class="stamp-wrap">${renderCompanyStampBlock()}</div>
       </div>
-      <div class="title-bar">WORKER / DRIVER EXPENSE CLAIM — ${claim.claimRef}</div>
-      <div class="meta">
-        <div><strong>Employee:</strong> ${claim.employeeName || "-"}</div>
-        <div><strong>Claim Month:</strong> ${claim.claimMonth || "-"}</div>
-        <div><strong>Status:</strong> ${(claim.status || "draft").toUpperCase()}</div>
-        <div><strong>Payment Mode:</strong> ${claim.paymentMode || "-"}</div>
-      </div>
-      <table>
-        <thead><tr>
-          <th style="text-align:center;">No.</th><th>Date</th><th>Description</th><th>Category</th><th>Receipt No</th><th style="text-align:right;">Amount (SGD)</th>
-        </tr></thead>
-        <tbody>${linesHtml}</tbody>
-      </table>
-      <div class="summary">
-        <div>Total Expenses: <strong>$${fmt(claim.totalExpenses)}</strong></div>
-        <div>Less Cash Advance: <strong>$${fmt(claim.cashAdvance)}</strong></div>
-        <div style="font-size:15px;margin-top:4px;">Net Payable: <strong>$${fmt(claim.netPayable)}</strong></div>
-      </div>
-      <div class="stamp-wrap">${renderCompanyStamp()}</div>
+      ${renderDocumentFooterHtml()}
       ${DOC_PRINT_SCRIPT}
       </body></html>`;
-    printDocumentHtml(html, `PowerQmax_ExpenseClaim_${claim.claimRef}`);
+    printDocumentHtml(html, `PowerQmax_StaffClaim_${claim.claimRef}`);
   };
 
   const handlePrintFromList = async (id) => {
@@ -292,7 +514,7 @@ const ExpenseClaim = () => {
           <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
             {viewOnly&&isEditableStatus&&<button style={T.btn('#0f766e')} onClick={()=>setViewOnly(false)}><Pencil size={14}/> Edit</button>}
             {canEdit&&<button style={T.btn('#2563eb')} onClick={save} disabled={saving}><Save size={14}/> {saving?'Saving...':'Save'}</button>}
-            <button style={T.btn('#dc2626')} onClick={()=>generateExpenseClaimPDF(editClaim)}><FileText size={14}/> Export PDF</button>
+            <button style={T.btn('#dc2626')} onClick={()=>generateStaffClaimPDF(editClaim)}><FileText size={14}/> Export PDF</button>
             <button style={T.btn('#7c3aed')} onClick={()=>handlePrintClaim(editClaim)}><Printer size={14}/> Print</button>
             <button style={T.btn('rgba(239,68,68,0.12)','1px solid rgba(239,68,68,0.35)','#f87171')} onClick={()=>deleteClaim(editClaim)}><Trash2 size={14}/> Delete</button>
             {editClaim.status==='draft'&&<button style={T.btn('#0891b2')} onClick={()=>workflow('submit')}><Send size={14}/> Submit</button>}
@@ -347,7 +569,6 @@ const ExpenseClaim = () => {
             </Field>
             <Field label="Claim Month">{inp('claimMonth','text',{placeholder:'e.g. Dec 2026'})}</Field>
             <Field label="Employee ID">{inp('employeeCode')}</Field>
-            <Field label="Vehicle No.">{inp('vehicleNo')}</Field>
             <Field label="Designation">{inp('designation')}</Field>
             <Field label="PayNow / Bank">{inp('paynowBank')}</Field>
           </div>
@@ -504,7 +725,7 @@ const ExpenseClaim = () => {
                 <DollarSign size={15} color="#a78bfa"/> For Office Use — Payment Settlement
               </div>
             </div>
-            <div style={{padding:16,display:'grid',gridTemplateColumns:'repeat(3,1fr)',gap:12}}>
+            <div style={{padding:16,display:'grid',gridTemplateColumns:'repeat(auto-fit, minmax(min(100%, 190px), 1fr))',gap:12}}>
               <Field label="Paid on (date)"><span style={{color:'#e2e8f0',fontSize:13,fontWeight:600}}>{editClaim.paidOn||'—'}</span></Field>
               <Field label="Payment Mode"><span style={{color:'#e2e8f0',fontSize:13,fontWeight:600}}>{editClaim.paymentMode||'—'}</span></Field>
               <Field label="Reference No."><span style={{color:'#e2e8f0',fontSize:13,fontWeight:600}}>{editClaim.paymentRef||'—'}</span></Field>
@@ -514,8 +735,8 @@ const ExpenseClaim = () => {
 
         {/* Pay modal */}
         {payModal&&(
-          <div style={{position:'fixed',inset:0,background:'rgba(0,0,0,0.8)',display:'flex',alignItems:'center',justifyContent:'center',zIndex:9999}}>
-            <div style={{...T.card,padding:24,width:360,borderRadius:12}}>
+          <div style={{position:'fixed',inset:0,background:'rgba(0,0,0,0.8)',display:'flex',alignItems:'center',justifyContent:'center',padding:16,zIndex:9999}}>
+            <div style={{...T.card,padding:24,width:'min(360px, 94vw)',borderRadius:12}}>
               <h3 style={{margin:'0 0 16px',color:'#fff'}}>Mark as Paid</h3>
               {[['Paid On','paidOn','date'],['Payment Mode','paymentMode','text'],['Reference No.','paymentRef','text']].map(([lbl,key,type])=>(
                 <div key={key} style={{marginBottom:12}}>
@@ -650,9 +871,9 @@ const ExpenseClaim = () => {
                     <td style={{...T.td,color:'#38bdf8',fontWeight:700,whiteSpace:'nowrap'}}>{c.claimRef}</td>
                     <td style={T.td}>
                       <div style={{fontWeight:600,color:'#f8fafc'}}>{c.employeeName || '—'}</div>
-                      {(c.designation || c.vehicleNo) && (
+                      {c.designation && (
                         <div style={{fontSize:11,color:'#94a3b8'}}>
-                          {[c.designation, c.vehicleNo ? `Veh: ${c.vehicleNo}` : ''].filter(Boolean).join(' · ')}
+                          {c.designation}
                         </div>
                       )}
                     </td>

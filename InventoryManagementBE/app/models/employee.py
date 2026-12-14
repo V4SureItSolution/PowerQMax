@@ -69,7 +69,8 @@ class Employee(db.Model):
     aadhar_card_number = db.Column(db.String(20))
     pan_card_number = db.Column(db.String(20))
     emergency_contact = db.Column(db.String(100))
-    blood_group = db.Column(db.String(5))
+    blood_group = db.Column(db.String(10))
+    permanent_address = db.Column(db.Text)
     marital_status = db.Column(db.String(20))
     aadhar_attachment = db.Column(db.String(255))
     pan_attachment = db.Column(db.String(255))
@@ -140,6 +141,7 @@ class Employee(db.Model):
             'pan_card_number': self.pan_card_number,
             'emergency_contact': self.emergency_contact,
             'blood_group': self.blood_group,
+            'permanent_address': self.permanent_address,
             'marital_status': self.marital_status,
             'aadhar_attachment': self.aadhar_attachment,
             'pan_attachment': self.pan_attachment,
@@ -182,6 +184,9 @@ def ensure_employee_schema(engine=None):
                     ('salary', "FLOAT DEFAULT 0.0"),
                     ('normal_hours_per_day', "FLOAT DEFAULT 8.0"),
                     ('ot_eligible', "VARCHAR(5) DEFAULT 'Y'"),
+                    ('blood_group', "VARCHAR(10) NULL"),
+                    ('emergency_contact', "VARCHAR(100) NULL"),
+                    ('permanent_address', "TEXT NULL"),
                 ]
                 for col_name, col_sql in col_defs:
                     if col_name not in columns:

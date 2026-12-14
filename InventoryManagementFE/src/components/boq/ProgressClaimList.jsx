@@ -438,25 +438,33 @@ const ProgressClaimList = ({ project, onViewSummary }) => {
           <div style={{ display: "flex", gap: 16 }}>
             {["Submitted by: POWERQ MAX ENGINEERING PTE LTD", "Agreed & Confirmed by:"].map(title => (
               <div key={title} style={{ flex: 1, border: "1px solid #334155", borderRadius: 6, padding: "12px 14px" }}>
-                <div style={{ fontWeight: 700, color: "#93c5fd", fontSize: 11, marginBottom: 8 }}>{title}</div>
-                <div style={{ height: 68, display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 4 }}>
-                  {title.includes("POWERQ") && (
-                    <div style={{ background: "#ffffff", borderRadius: "50%", padding: 3, display: "inline-flex", alignItems: "center", justifyContent: "center" }}>
+                {title.includes("POWERQ") ? (
+                  <div style={{ background: "#ffffff", color: "#000000", padding: "8px 10px", borderRadius: 6 }}>
+                    <div style={{ fontWeight: 700, fontSize: 11.5, marginBottom: 4 }}>For PowerQ Max Engineering Pte Ltd</div>
+                    <div style={{ width: 195, height: 66, display: "flex", alignItems: "center", justifyContent: "center", margin: "2px 0 4px 0" }}>
                       <img
                         src={COMPANY_STAMP_BASE64}
                         alt="PowerQ Max Company Stamp"
-                        style={{ width: 60, height: 60, objectFit: "contain", display: "block" }}
+                        style={{ width: 64, height: 64, objectFit: "contain", mixBlendMode: "multiply", display: "block" }}
                       />
                     </div>
-                  )}
-                </div>
-                <div style={{ borderBottom: "1px solid #475569", marginBottom: 4 }} />
-                <div style={{ fontSize: 10, color: "#64748b" }}>Signature / Company Stamp</div>
-                <div style={{ marginTop: 8, fontSize: 11, color: "#94a3b8" }}>
-                  Name: _________________ &nbsp; Date: _________________
-                </div>
+                    <div style={{ fontSize: 10, color: "#666666" }}>
+                      This is a computer-generated document. No signature is required.
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <div style={{ fontWeight: 700, color: "#93c5fd", fontSize: 11, marginBottom: 8 }}>{title}</div>
+                    <div style={{ height: 68, display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 4 }} />
+                    <div style={{ borderBottom: "1px solid #475569", marginBottom: 4 }} />
+                    <div style={{ fontSize: 10, color: "#64748b" }}>Signature / Company Stamp</div>
+                    <div style={{ marginTop: 8, fontSize: 11, color: "#94a3b8" }}>
+                      Name: _________________ &nbsp; Date: _________________
+                    </div>
+                  </>
+                )}
                 {title.includes("POWERQ") && editClaim.signatoryName && (
-                  <div style={{ fontSize: 11, color: "#e2e8f0", marginTop: 4 }}>
+                  <div style={{ fontSize: 11, color: "#e2e8f0", marginTop: 8 }}>
                     {editClaim.signatoryName} — {editClaim.signatoryDesignation}
                   </div>
                 )}

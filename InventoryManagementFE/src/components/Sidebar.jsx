@@ -43,10 +43,11 @@ import {
   FaChevronRight,
 } from "react-icons/fa";
 
-const Sidebar = ({ isOpen }) => {
+const Sidebar = ({ isOpen, isMobile = false, onClose }) => {
   const HEADER_HEIGHT = "65px";
   const location = useLocation();
   const [hrmsOpen, setHrmsOpen] = useState(true);
+  const showLabels = isMobile ? true : isOpen;
 
   // Get user and permissions from localStorage
   const user = JSON.parse(localStorage.getItem("user") || "{}");
@@ -91,6 +92,13 @@ const Sidebar = ({ isOpen }) => {
       return userPermissions.some(p => (p.submodule_id === "invoices" || p.submodule_id === "quotations" || p.submodule_id === "supplier_list") && p.view === true);
     }
 
+    // Purchase bills permission can also inherit from invoices/progress_claim if not explicitly set
+    if (submodule_id === "purchase_bills") {
+      const hasDirect = userPermissions.some(p => p.submodule_id === "purchase_bills" && p.view === true);
+      if (hasDirect) return true;
+      return userPermissions.some(p => (p.submodule_id === "invoices" || p.submodule_id === "progress_claim") && p.view === true);
+    }
+
     // Payment tracking permission can inherit from supplier_list, add_supplier, or invoices if not explicitly set
     if (submodule_id === "payment_tracking") {
       const hasDirect = userPermissions.some(p => p.submodule_id === "payment_tracking" && p.view === true);
@@ -111,7 +119,7 @@ const Sidebar = ({ isOpen }) => {
 
   const styles = {
     sidebar: {
-      width: isOpen ? "230px" : "60px",
+      width: isMobile ? "245px" : isOpen ? "230px" : "60px",
       height: `calc(100vh - ${HEADER_HEIGHT})`,
       background: "linear-gradient(180deg, #111827, #0f172a)",
       color: "#fff",
@@ -119,19 +127,22 @@ const Sidebar = ({ isOpen }) => {
       position: "fixed",
       top: HEADER_HEIGHT,
       left: 0,
+      transform: isMobile ? (isOpen ? "translateX(0)" : "translateX(-100%)") : "translateX(0)",
+      zIndex: 2500,
       transition: "all 0.3s ease",
       overflowY: "auto",
       overflowX: "hidden",
       display: "flex",
       flexDirection: "column",
-      boxShadow: "4px 0 20px rgba(0,0,0,0.4)",
+      boxShadow: isMobile && !isOpen ? "none" : "4px 0 20px rgba(0,0,0,0.45)",
       scrollbarWidth: "thin",
       scrollbarColor: "#4da6ff #1f2937",
+      boxSizing: "border-box",
     },
 
     logoSection: {
       marginBottom: "25px",
-      fontSize: isOpen ? "18px" : "14px",
+      fontSize: showLabels ? "18px" : "14px",
       fontWeight: "600",
       letterSpacing: "1px",
       textAlign: "center",
@@ -152,7 +163,7 @@ const Sidebar = ({ isOpen }) => {
     link: {
       display: "flex",
       alignItems: "center",
-      justifyContent: isOpen ? "flex-start" : "center",
+      justifyContent: showLabels ? "flex-start" : "center",
       gap: "12px",
       padding: "10px 12px",
       color: "#9ca3af",
@@ -176,8 +187,8 @@ const Sidebar = ({ isOpen }) => {
     },
 
     text: {
-      display: isOpen ? "inline" : "none",
-      opacity: isOpen ? 1 : 0,
+      display: showLabels ? "inline" : "none",
+      opacity: showLabels ? 1 : 0,
       transition: "opacity 0.2s ease",
     },
 
@@ -194,7 +205,7 @@ const Sidebar = ({ isOpen }) => {
       letterSpacing: "0.5px",
       color: "#6b7280",
       padding: "8px 12px 4px",
-      display: isOpen ? "block" : "none",
+      display: showLabels ? "block" : "none",
     },
   };
 
@@ -223,12 +234,33 @@ const Sidebar = ({ isOpen }) => {
   return (
     <>
       <style>{scrollbarStyles}</style>
+      {isMobile && isOpen && (
+        <div
+          onClick={onClose}
+          style={{
+            position: "fixed",
+            top: HEADER_HEIGHT,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: "rgba(0, 0, 0, 0.55)",
+            zIndex: 2499,
+          }}
+        />
+      )}
       <div style={styles.sidebar} className="sidebar">
         <div style={styles.logoSection}>
-          {isOpen ? "PowerQMax" : "PQM"}
+          {showLabels ? "PowerQMax" : "PQM"}
         </div>
 
-        <div style={styles.navContainer}>
+        <div
+          style={styles.navContainer}
+          onClick={(e) => {
+            if (isMobile && e.target.closest("a") && onClose) {
+              onClose();
+            }
+          }}
+        >
           {/* Main Navigation */}
           {isSectionVisible(["dashboard"]) && (
             <>
@@ -243,7 +275,7 @@ const Sidebar = ({ isOpen }) => {
           )}
 
           {/* Billing Section */}
-          {isSectionVisible(["service_bill", "service_bills", "quotations", "quotation_approval", "progress_claim", "invoices", "delivery_orders", "purchase_orders", "discount"]) && (
+          {isSectionVisible(["service_bill", "service_bills", "quotations", "quotation_approval", "progress_claim", "invoices", "purchase_bills", "delivery_orders", "purchase_orders", "discount"]) && (
             <>
               <div style={styles.sectionTitle}>Billing</div>
               {hasPermission("service_bill") && (
@@ -256,7 +288,7 @@ const Sidebar = ({ isOpen }) => {
               {hasPermission("service_bills") && (
                 <NavLink to="/serviceBillView" style={getLinkStyle}>
                   <FaFileContract style={styles.icon} />
-                  <span style={styles.text}>Service Bills</span>
+                  <span style={styles.text}>Service Bill Summary</span>
                 </NavLink>
               )}
 
@@ -282,9 +314,9 @@ const Sidebar = ({ isOpen }) => {
               )}
 
               {hasPermission("progress_claim") && (
-                <NavLink to="/purchase-bills" style={getLinkStyle}>
+                <NavLink to="/purchase-orders" style={getLinkStyle}>
                   <FaReceipt style={styles.icon} />
-                  <span style={styles.text}>Purchase Bills</span>
+                  <span style={styles.text}>Purchase Order</span>
                 </NavLink>
               )}
 
@@ -298,7 +330,7 @@ const Sidebar = ({ isOpen }) => {
               {hasPermission("purchase_orders") && (
                 <NavLink to="/purchase-order" style={getLinkStyle}>
                   <FaClipboardCheck style={styles.icon} />
-                  <span style={styles.text}>Purchase Orders</span>
+                  <span style={styles.text}>Purchase Order Summary</span>
                 </NavLink>
               )}
 
@@ -306,6 +338,13 @@ const Sidebar = ({ isOpen }) => {
                 <NavLink to="/invoice" style={getLinkStyle}>
                   <FaFileInvoiceDollar style={styles.icon} />
                   <span style={styles.text}>Invoices</span>
+                </NavLink>
+              )}
+
+              {hasPermission("purchase_bills") && (
+                <NavLink to="/company-purchase-bills" style={getLinkStyle}>
+                  <FaReceipt style={styles.icon} />
+                  <span style={styles.text}>Purchase Bills</span>
                 </NavLink>
               )}
 
@@ -351,7 +390,7 @@ const Sidebar = ({ isOpen }) => {
           )}
 
           {/* HRMS Module */}
-          {isSectionVisible(["employee", "attendance", "salary", "expense_claim", "staff_appraisal"]) && (
+          {isSectionVisible(["employee", "attendance", "salary", "expense_claim"]) && (
             <>
               <div style={styles.sectionTitle}>HRMS</div>
               <div
@@ -377,12 +416,12 @@ const Sidebar = ({ isOpen }) => {
                   <FaUserTie style={styles.icon} />
                   <span style={styles.text}>HRMS</span>
                 </NavLink>
-                {isOpen && (
+                {showLabels && (
                   hrmsOpen ? <FaChevronDown style={{ fontSize: "12px" }} /> : <FaChevronRight style={{ fontSize: "12px" }} />
                 )}
               </div>
 
-              {hrmsOpen && isOpen && (
+              {hrmsOpen && showLabels && (
                 <div style={{ display: "flex", flexDirection: "column", gap: "2px", paddingLeft: "16px" }}>
                   {hasPermission("employee") && (
                     <NavLink
@@ -439,23 +478,17 @@ const Sidebar = ({ isOpen }) => {
                       <span style={styles.text}>Staff Claim</span>
                     </NavLink>
                   )}
-
-                  {hasPermission("staff_appraisal") && (
-                    <NavLink
-                      to="/hrms?tab=appraisal"
-                      style={() =>
-                        location.pathname === "/hrms" && location.search === "?tab=appraisal"
-                          ? { ...styles.link, ...styles.activeLink, minHeight: "34px", fontSize: "13px" }
-                          : { ...styles.link, minHeight: "34px", fontSize: "13px" }
-                      }
-                    >
-                      <FaStar style={{ ...styles.icon, fontSize: "14px" }} />
-                      <span style={styles.text}>Appraisal</span>
-                    </NavLink>
-                  )}
                 </div>
               )}
             </>
+          )}
+
+          {/* Appraisal (below HRMS) */}
+          {hasPermission("staff_appraisal") && (
+            <NavLink to="/staff-appraisal" style={getLinkStyle}>
+              <FaStar style={styles.icon} />
+              <span style={styles.text}>Appraisal</span>
+            </NavLink>
           )}
 
           {/* CRM Section */}
@@ -486,7 +519,7 @@ const Sidebar = ({ isOpen }) => {
           )}
         </div>
 
-        {isOpen && (
+        {showLabels && (
           <div style={{
             fontSize: "10px",
             color: "#6b7280",

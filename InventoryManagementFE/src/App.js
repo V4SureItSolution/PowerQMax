@@ -1,8 +1,9 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import {
   BrowserRouter as Router,
   Routes,
   Route,
+  Navigate,
   useLocation,
 } from "react-router-dom";
 import "./App.css";
@@ -15,23 +16,24 @@ import SupplierDuplicatePage from "./components/SupplierList";
 import Quotation from "./components/Quotation";
 import QuotationApproval from "./components/QuotationApproval";
 import Invoice from "./components/Invoice";
-import DeliveryOrder from "./components/DeliveryOrder";
-import PurchaseOrder from "./components/PurchaseOrder";
+import WorkCompletion from "./components/WorkCompletion";
+import PurchaseOrderSummary from "./components/PurchaseOrderSummary";
 import Service from "./components/ServiceBill";
-import ServiceBillView from "./components/ServiceBillView";
+import ServiceBillSummary from "./components/ServiceBillSummary";
 import UserType from "./components/UserType";
 import Employee from "./components/Employee";
 import Attendance from "./components/Attendance";
 import Salary from "./components/Salary";
 import UserSettings from "./components/UserSetting";
 import DiscountPage from "./components/DiscountPage";
-import EnquiryPage from "./components/Enquiry";
+import Reminders from "./components/Reminders";
 import CustomerPage from "./components/Customer";
 import PaymentTracking from "./components/PaymentTracking";
 import ProgressClaim from "./components/ProgressClaim";
+import PurchaseOrder from "./components/PurchaseOrder";
 import PurchaseBills from "./components/PurchaseBills";
-import GSTReturn from "./components/GSTReturn";
-import ExpenseClaim from "./components/ExpenseClaim";
+import GSTSubmission from "./components/GSTSubmission";
+import StaffClaim from "./components/StaffClaim";
 import StaffAppraisal from "./components/StaffAppraisal";
 import HRMS from "./components/HRMS";
 
@@ -41,29 +43,59 @@ function Layout() {
   // Hide layout on login page
   const hideLayout = location.pathname === "/";
 
-  const [isOpen, setIsOpen] = useState(true);
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== "undefined" ? window.innerWidth <= 768 : false
+  );
+  const [isOpen, setIsOpen] = useState(() =>
+    typeof window !== "undefined" ? window.innerWidth > 768 : true
+  );
+
+  useEffect(() => {
+    let wasMobile = window.innerWidth <= 768;
+    const onResize = () => {
+      const mobile = window.innerWidth <= 768;
+      if (mobile !== wasMobile) {
+        wasMobile = mobile;
+        setIsMobile(mobile);
+        setIsOpen(!mobile);
+      }
+    };
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
 
   const toggleSidebar = () => {
     setIsOpen((prev) => !prev);
   };
 
   const contentStyle = {
-    marginLeft: hideLayout ? "0" : isOpen ? "220px" : "70px",
-    padding: hideLayout ? "0" : "80px 20px 20px 20px",
+    marginLeft: hideLayout || isMobile ? "0" : isOpen ? "230px" : "60px",
+    padding: hideLayout ? "0" : isMobile ? "74px 10px 18px 10px" : "80px 20px 20px 20px",
     minHeight: "100vh",
+    width: "100%",
+    maxWidth: "100vw",
+    overflowX: "hidden",
+    boxSizing: "border-box",
     background: "#0f172a", // Solid dark background (no white)
     transition: "all 0.3s ease",
   };
 
   return (
     <>
-      {!hideLayout && <Sidebar isOpen={isOpen} />}
+      {!hideLayout && (
+        <Sidebar
+          isOpen={isOpen}
+          isMobile={isMobile}
+          onClose={() => isMobile && setIsOpen(false)}
+        />
+      )}
 
-      <div style={contentStyle}>
+      <div className="pq-app-content" style={contentStyle}>
         {!hideLayout && (
           <Header
             toggleSidebar={toggleSidebar}
             isOpen={isOpen}
+            isMobile={isMobile}
           />
         )}
 
@@ -76,21 +108,24 @@ function Layout() {
           <Route path="/quotation-approval" element={<QuotationApproval />} />
           <Route path="/quotationapproval" element={<QuotationApproval />} />
           <Route path="/invoice" element={<Invoice />} />
-          <Route path="/delivery-order" element={<DeliveryOrder />} />
-          <Route path="/deliveryorder" element={<DeliveryOrder />} />
-          <Route path="/purchase-order" element={<PurchaseOrder />} />
-          <Route path="/purchaseorder" element={<PurchaseOrder />} />
+          <Route path="/delivery-order" element={<WorkCompletion />} />
+          <Route path="/deliveryorder" element={<WorkCompletion />} />
+          <Route path="/work-completion" element={<WorkCompletion />} />
+          <Route path="/purchase-order" element={<PurchaseOrderSummary />} />
+          <Route path="/purchaseorder" element={<PurchaseOrderSummary />} />
+          <Route path="/purchase-order-summary" element={<PurchaseOrderSummary />} />
           <Route path="/service" element={<Service/>}/>
           <Route path="/attendance" element={<Attendance />} />
           <Route path="/salary" element={<Salary />} />
           <Route path="/userSettings" element={<UserSettings />} />
 
-          <Route path="/enquiry" element={<EnquiryPage />} />
-          <Route path="/reminders" element={<EnquiryPage />} />
+          <Route path="/enquiry" element={<Reminders />} />
+          <Route path="/reminders" element={<Reminders />} />
           <Route path="/customer" element={<CustomerPage />} />
           <Route path="/employee" element={<Employee />} />
           <Route path="/usertype" element={<UserType />} />
-          <Route path="/serviceBillView" element={<ServiceBillView />} />
+          <Route path="/serviceBillView" element={<ServiceBillSummary />} />
+          <Route path="/service-bill-summary" element={<ServiceBillSummary />} />
           <Route path="/paymenttracking" element={<PaymentTracking />} />
           <Route path="/payment-tracking" element={<PaymentTracking />} />
           <Route path="/paymentTracking" element={<PaymentTracking />} />
@@ -102,9 +137,12 @@ function Layout() {
           <Route path="/progress-claim/:projectId/monthly-claim" element={<ProgressClaim defaultTab="monthly" />} />
           <Route path="/progress-claim/:projectId/claim-register" element={<ProgressClaim defaultTab="register" />} />
           <Route path="/progressclaim" element={<ProgressClaim />} />
-          <Route path="/purchase-bills" element={<PurchaseBills />} />
-          <Route path="/gst-return" element={<GSTReturn />} />
-          <Route path="/expense-claim" element={<ExpenseClaim />} />
+          <Route path="/purchase-orders" element={<PurchaseOrder />} />
+          <Route path="/purchase-bills" element={<Navigate to="/purchase-orders" replace />} />
+          <Route path="/company-purchase-bills" element={<PurchaseBills />} />
+          <Route path="/purchase-bills-company" element={<PurchaseBills />} />
+          <Route path="/gst-return" element={<GSTSubmission />} />
+          <Route path="/expense-claim" element={<StaffClaim />} />
           <Route path="/staff-appraisal" element={<StaffAppraisal />} />
           <Route path="/hrms" element={<HRMS />} />
         </Routes>

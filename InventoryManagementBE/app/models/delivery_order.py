@@ -37,10 +37,11 @@ class DeliveryOrder(db.Model):
     received_by = db.Column(db.String(100), nullable=True)
     received_date = db.Column(db.DateTime, nullable=True)
 
-    # Quantities & Notes / Remarks
+    # Quantities & Notes / Remarks / Terms
     total_quantity = db.Column(db.Integer, default=0)
     notes = db.Column(db.Text, default='')
     remarks = db.Column(db.Text, default='')
+    terms = db.Column(db.Text, default='')
 
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
@@ -101,6 +102,7 @@ class DeliveryOrder(db.Model):
             'notes': self.notes or self.remarks or '',
             'remarks': self.remarks or self.notes or '',
             'clientRemarks': self.remarks or self.notes or '',
+            'terms': self.terms or '',
             'createdAt': self.created_at.isoformat() if self.created_at else None,
             'items': [item.to_dict() for item in self.items]
         }
@@ -177,7 +179,8 @@ def ensure_delivery_order_schema(engine=None):
                     ('prepared_by', "VARCHAR(100) NULL AFTER status"),
                     ('received_date', "DATETIME NULL AFTER received_by"),
                     ('total_quantity', "INT DEFAULT 0 AFTER received_date"),
-                    ('remarks', "TEXT NULL AFTER notes")
+                    ('remarks', "TEXT NULL AFTER notes"),
+                    ('terms', "TEXT NULL AFTER remarks")
                 ]
                 for col_name, col_sql in col_defs:
                     if col_name not in columns:

@@ -34,11 +34,12 @@ MODULES_JSON = {
             "name": "Billing",
             "submodules": [
                 {"id": "service_bill", "name": "Service Bill"},
-                {"id": "service_bills", "name": "Service Bills"},
+                {"id": "service_bills", "name": "Service Bill Summary"},
                 {"id": "quotations", "name": "Quotations"},
                 {"id": "invoices", "name": "Invoices"},
+                {"id": "purchase_bills", "name": "Purchase Bills"},
                 {"id": "delivery_orders", "name": "Delivery Orders"},
-                {"id": "purchase_orders", "name": "Purchase Orders"},
+                {"id": "purchase_orders", "name": "Purchase Order Summary"},
                 {"id": "discount", "name": "Discount"}
             ]
         },

@@ -4,11 +4,110 @@ import * as XLSX from 'xlsx';
 import { saveAs } from 'file-saver';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { POWERQ_LOGO_BASE64, BCA_LOGO_BASE64 } from "../assets/invoiceLogos";
-import { COMPANY_STAMP_CSS, renderCompanyStampHeading, renderCompanyStamp, renderDocumentFooterHtml, DOC_PRINT_SCRIPT, printDocumentHtml } from "../assets/companyStampHelper";
+import { POWERQ_LOGO_BASE64, BCA_LOGO_BASE64, COMPANY_STAMP_BASE64 } from "../assets/invoiceLogos";
 import { Eye, Pencil, Printer, Trash2, FileText, FileSpreadsheet, Plus, CheckCircle, Clock, Wallet, Info } from "lucide-react";
 import { ActionGroup, ActionBtn } from "./ActionMenu";
 import { SgPhoneInput, isValidSgPhone } from "../utils/sgPhone";
+import TermsConditionsEditor, { formatTermLineHtml } from "./TermsConditionsEditor";
+
+const COMPANY_STAMP_CSS = `
+  .sig-title { font-weight: bold; font-size: 8.5pt; color: #000; display: block; margin-bottom: 4px; }
+  .sig-space { height: 70px; position: relative; margin-bottom: 4px; background: #ffffff; display: flex; align-items: center; justify-content: center; text-align: center; }
+  .sig-block:first-child .sig-title { margin-bottom: 3px; }
+  .sig-block:first-child .sig-space { width: 195px; max-width: 100%; height: 68px; margin-bottom: 2px; }
+  .sig-block:first-child .sig-legend { margin-top: 2px; }
+  .company-stamp { width: 66px; height: 66px; object-fit: contain; z-index: 2; mix-blend-mode: multiply; pointer-events: none; display: block; margin: 0 auto; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+  .sig-line { border-bottom: 1.2px solid #000; width: 100%; margin-bottom: 4px; clear: both; }
+  .sig-legend { font-size: 7.5pt; color: #666; }
+  @page { size: A4 portrait; margin: 0; }
+  body { position: relative; margin: 0; padding: 8mm 12mm 14mm 12mm !important; box-sizing: border-box; }
+  .doc-footer { position: fixed; bottom: 4mm; left: 0; right: 0; width: 100%; max-width: 780px; margin: 0 auto; text-align: center; background: transparent; padding: 4px 0; z-index: 9999; page-break-inside: avoid; }
+  .doc-footer-pages { font-family: Arial, Helvetica, sans-serif; font-size: 10.5px; color: #565656 !important; line-height: 1.2; text-align: center; }
+`;
+
+const renderCompanyStampHeading = (title = "For PowerQ Max Engineering Pte Ltd") => `
+  <div class="sig-title">${title}</div>
+`;
+
+const renderCompanyStamp = () => `
+  <img src="${COMPANY_STAMP_BASE64}" alt="PowerQ Max Company Stamp" class="company-stamp" />
+`;
+
+const renderDocumentFooterHtml = (currentPage = 1, totalPages = 1) => `
+  <div class="doc-footer">
+    <div class="doc-footer-pages">Page <span class="page-current">${currentPage}</span> of <span class="page-total">${totalPages}</span></div>
+  </div>
+`;
+
+const DOC_PRINT_SCRIPT = `
+  <script>
+    function initPrintDoc() {
+      try {
+        var container = document.querySelector('.invoice-container, .po-container, .do-container, .quotation-container') || document.body;
+        var totalPages = Math.max(1, Math.ceil((container.scrollHeight || document.body.scrollHeight) / 1040));
+        var totalEls = document.querySelectorAll('.page-total');
+        for (var i = 0; i < totalEls.length; i++) totalEls[i].textContent = totalPages;
+      } catch (e) {}
+      try { if (document.title && window.parent && window.parent !== window) window.parent.document.title = document.title; } catch (e) {}
+      setTimeout(function() { try { window.focus(); } catch (err) {} window.print(); }, 350);
+    }
+    if (document.readyState === 'complete') initPrintDoc(); else window.onload = initPrintDoc;
+  </script>
+`;
+
+const printDocumentHtml = (printContent, documentTitle) => {
+  let docTitle = documentTitle;
+  if (!docTitle && printContent) {
+    const match = printContent.match(/<title>([^<]+)<\/title>/i);
+    if (match && match[1]) docTitle = match[1].trim();
+  }
+  if (docTitle && printContent && /<title>[^<]*<\/title>/i.test(printContent)) {
+    printContent = printContent.replace(/<title>[^<]*<\/title>/i, `<title>${docTitle}</title>`);
+  }
+  const originalTitle = document.title || "PowerQMax";
+  let titleRestored = false;
+  const restoreTitle = () => {
+    if (titleRestored) return;
+    titleRestored = true;
+    document.title = originalTitle;
+    window.removeEventListener('afterprint', restoreTitle);
+    const existingFrame = document.getElementById('print-clean-iframe');
+    if (existingFrame && existingFrame.contentWindow) {
+      try { existingFrame.contentWindow.removeEventListener('afterprint', restoreTitle); } catch (e) {}
+    }
+  };
+  if (docTitle) {
+    document.title = docTitle;
+    window.addEventListener('afterprint', restoreTitle);
+    setTimeout(restoreTitle, 60000);
+  }
+  try {
+    let printFrame = document.getElementById('print-clean-iframe');
+    if (printFrame) printFrame.parentNode.removeChild(printFrame);
+    printFrame = document.createElement('iframe');
+    printFrame.id = 'print-clean-iframe';
+    Object.assign(printFrame.style, { position: 'fixed', top: '0', left: '0', width: '800px', height: '1000px', border: '0', opacity: '0', pointerEvents: 'none', zIndex: '-9999' });
+    document.body.appendChild(printFrame);
+    if (docTitle && printFrame.contentWindow) {
+      try { printFrame.contentWindow.addEventListener('afterprint', restoreTitle); } catch (e) {}
+    }
+    const frameDoc = printFrame.contentWindow.document;
+    frameDoc.open(); frameDoc.write(printContent); frameDoc.close();
+    if (docTitle) { try { frameDoc.title = docTitle; } catch (e) {} }
+    if (!/window\.print\s*\(/i.test(printContent)) {
+      setTimeout(() => { try { printFrame.contentWindow.focus(); printFrame.contentWindow.print(); } catch (e) {} }, 350);
+    }
+  } catch (err) {
+    const printWin = window.open('', '_blank');
+    if (printWin) { printWin.document.open(); printWin.document.write(printContent); printWin.document.close(); }
+  }
+};
+
+const DEFAULT_QUOTATION_TERMS = `1. Validity and price: This quotation is valid for 30 days. All prices are in SGD; PowerQ Max Engineering Pte Ltd is not GST-registered, so no GST is charged.
+2. Scope and exclusions: Only the works and materials stated here are included. Variation works, works after office hours or on weekends and public holidays, and any work at height above 3.5m (including scaffolding or lifting equipment) are charged separately.
+3. Site and timing: The customer shall provide safe access, power supply and any building approvals required. Completion dates depend on site readiness, access and material availability.
+4. Payment and warranty: Payment is due on completion of works, or as agreed in writing before work starts. Warranty is as agreed in writing and excludes misuse, power surges, acts of nature and third-party alterations.
+5. Acceptance: Acceptance of this quotation, by signature, purchase order or written confirmation, means agreement to these terms. Cancellation after acceptance is charged for work done and materials ordered.`;
 
 const QuotationPage = () => {
   // Create axios instance with credentials
@@ -100,7 +199,7 @@ const QuotationPage = () => {
   const [searchError, setSearchError] = useState("");
   const [quotationDate, setQuotationDate] = useState(new Date().toISOString().split('T')[0]);
   const [validUntil, setValidUntil] = useState(new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]);
-  const [notes, setNotes] = useState("");
+  const [notes, setNotes] = useState(DEFAULT_QUOTATION_TERMS);
   const [customerErrors, setCustomerErrors] = useState({});
   const [isAuthenticated, setIsAuthenticated] = useState(true);
   const [error, setError] = useState('');
@@ -527,7 +626,7 @@ const QuotationPage = () => {
     setManualItem({ name: "", model: "", price: "", quantity: 1, unit: "nos", gst: 0 });
     setDiscount(0);
     setDiscountType("fixed");
-    setNotes("");
+    setNotes(DEFAULT_QUOTATION_TERMS);
     setQuotationDate(new Date().toISOString().split('T')[0]);
     setValidUntil(new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]);
     setModalStep(1);
@@ -584,7 +683,7 @@ const QuotationPage = () => {
     setValidUntil(formatDateYMD(q.validUntil || q.valid_until) || new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split("T")[0]);
     setDiscount(q.discountRate !== undefined ? q.discountRate : (q.discount || 0));
     setDiscountType(q.discountType === "percentage" ? "percentage" : "fixed");
-    setNotes(q.notes || "");
+    setNotes(q.notes || DEFAULT_QUOTATION_TERMS);
 
     const loadedItems = (q.items || []).map((it, idx) => ({
       id: it.id || idx,
@@ -1316,11 +1415,11 @@ const QuotationPage = () => {
           <!-- Terms & Conditions -->
           <div class="section-heading">TERMS &amp; CONDITIONS</div>
           <ol class="terms-ol">
-            <li>This quotation is valid for 30 days. All prices are in SGD; PowerQ Max Engineering Pte Ltd is not GST-registered, so no GST is charged.</li>
-            <li>Payment is due on completion of works, or as agreed in writing before work starts. Late payment may incur additional charges.</li>
-            <li>Work or materials not stated here are excluded. Variation works, works after office hours or on weekends and public holidays, and any work at height above 3.5m (including scaffolding or lifting equipment) will be charged separately.</li>
-            <li>Completion dates depend on site readiness, access and material availability. Warranty is as agreed in writing and excludes misuse, power surges, acts of nature and third-party alterations.</li>
-            <li>Acceptance of this quotation, by signature or purchase order, means agreement to these terms.</li>
+            ${(quotation.notes || DEFAULT_QUOTATION_TERMS)
+              .split('\n')
+              .map(formatTermLineHtml)
+              .filter(Boolean)
+              .join('')}
           </ol>
 
           <!-- Signatures -->
@@ -2251,15 +2350,12 @@ const QuotationPage = () => {
                     </div>
                   )}
 
-                  {/* Notes */}
+                  {/* Terms & Conditions */}
                   <div style={styles.notesSection}>
-                    <label style={styles.label}>Notes / Terms & Conditions:</label>
-                    <textarea
-                      style={styles.notesInput}
-                      rows="3"
+                    <TermsConditionsEditor
                       value={notes}
-                      onChange={(e) => setNotes(e.target.value)}
-                      placeholder="Enter any additional notes, terms, or conditions..."
+                      onChange={setNotes}
+                      title="Terms & Conditions"
                     />
                   </div>
 
@@ -2580,7 +2676,7 @@ const styles = {
   },
   formGrid: {
     display: "grid",
-    gridTemplateColumns: "repeat(2, 1fr)",
+    gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))",
     gap: "16px",
   },
   formField: {
@@ -2628,7 +2724,7 @@ const styles = {
   },
   dateSection: {
     display: "grid",
-    gridTemplateColumns: "repeat(2, 1fr)",
+    gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))",
     gap: "16px",
     marginTop: "8px",
   },

@@ -60,7 +60,7 @@ function kv(doc, pairs, startY, margin, pageW, colsPerRow = 3) {
 /* ══════════════════════════════════════════════
    MAIN EXPORT
 ══════════════════════════════════════════════ */
-export function generateExpenseClaimPDF(claim) {
+export function generateStaffClaimPDF(claim) {
   const doc    = new jsPDF({ unit: "mm", format: "a4" });
   const pageW  = doc.internal.pageSize.getWidth();
   const pageH  = doc.internal.pageSize.getHeight();
@@ -109,7 +109,6 @@ export function generateExpenseClaimPDF(claim) {
     ["Employee ID",    claim.employeeCode],
     ["Designation",    claim.designation],
     ["Claim Month",    claim.claimMonth],
-    ["Vehicle No.",    claim.vehicleNo],
     ["PayNow / Bank",  claim.paynowBank],
   ], y, margin, pageW, 3);
 
@@ -272,10 +271,10 @@ export function generateExpenseClaimPDF(claim) {
     doc.setFont("helvetica", "normal");
     doc.setTextColor(...MID_GREY);
     doc.text(
-      `PowerQ Max Engineering Pte Ltd  |  Expense Claim ${claim.claimRef || ""}  |  Page ${i} of ${pageCount}`,
+      `PowerQ Max Engineering Pte Ltd  |  Staff Claim ${claim.claimRef || ""}  |  Page ${i} of ${pageCount}`,
       pageW / 2, pageH - 6, { align: "center" }
     );
   }
 
-  doc.save(`ExpenseClaim_${claim.claimRef || "draft"}.pdf`);
+  doc.save(`StaffClaim_${claim.claimRef || "draft"}.pdf`);
 }
