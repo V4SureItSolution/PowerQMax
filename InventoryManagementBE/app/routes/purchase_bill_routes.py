@@ -137,23 +137,45 @@ def list_bills():
         period = (request.args.get('period') or '').strip()
         tax_code = (request.args.get('tax_code') or '').strip().upper()
         search = (request.args.get('search') or '').strip().lower()
+        supplier_filter = (request.args.get('supplier') or '').strip().lower()
+        status_filter = (request.args.get('status') or '').strip().lower()
+        date_from = _parse_bill_date(request.args.get('date_from'))
+        date_to = _parse_bill_date(request.args.get('date_to'))
 
         q = PurchaseBill.query
         if period and period.lower() != 'all':
             q = q.filter(PurchaseBill.period_label == period)
         if tax_code and tax_code != 'ALL':
             q = q.filter(PurchaseBill.tax_code == tax_code)
+        if date_from:
+            q = q.filter(PurchaseBill.bill_date >= date_from)
+        if date_to:
+            q = q.filter(PurchaseBill.bill_date <= date_to)
 
         all_rows = q.order_by(PurchaseBill.bill_date.desc(), PurchaseBill.id.desc()).all()
         bills = [r.to_dict() for r in all_rows if _has_bill_data(r)]
+
+        if supplier_filter and supplier_filter != 'all':
+            bills = [
+                b for b in bills
+                if (b.get('supplier') or '').strip().lower() == supplier_filter
+            ]
+
+        if status_filter and status_filter != 'all':
+            bills = [
+                b for b in bills
+                if (b.get('poStatus') or 'issued').strip().lower() == status_filter
+            ]
 
         if search:
             bills = [
                 b for b in bills
                 if search in (b.get('billNo') or '').lower()
                 or search in (b.get('supplier') or '').lower()
+                or search in (b.get('attn') or '').lower()
                 or search in (b.get('supplierGstNo') or '').lower()
                 or search in (b.get('description') or '').lower()
+                or search in (b.get('projectSubtitle') or '').lower()
                 or search in (b.get('periodLabel') or '').lower()
             ]
 
@@ -184,6 +206,7 @@ def create_bill():
         _ensure_pb_ready()
         d = request.get_json() or {}
         bill_date = _parse_bill_date(d.get('billDate'))
+        delivery_date = _parse_bill_date(d.get('deliveryDate'))
         period_label = _derive_period_label(bill_date, d.get('periodLabel'))
 
         last_row = PurchaseBill.query.filter_by(period_label=period_label).order_by(PurchaseBill.row_no.desc()).first()
@@ -202,9 +225,18 @@ def create_bill():
             row_no=next_row_no,
             bill_date=bill_date,
             supplier=(d.get('supplier') or '').strip(),
+            supplier_id=int(d['supplierId']) if d.get('supplierId') not in (None, '') else None,
+            attn=(d.get('attn') or '').strip(),
+            supplier_phone=(d.get('supplierPhone') or '').strip(),
+            supplier_email=(d.get('supplierEmail') or '').strip(),
+            supplier_address=(d.get('supplierAddress') or '').strip(),
             supplier_gst_no=(d.get('supplierGstNo') or '').strip(),
             bill_no=(d.get('billNo') or '').strip(),
-            title=(d.get('title') or 'MATERIAL LIST & PRICE').strip(),
+            delivery_date=delivery_date,
+            deliver_to=(d.get('deliverTo') or '').strip(),
+            your_quote_ref=(d.get('yourQuoteRef') or '').strip(),
+            po_status=(d.get('poStatus') or 'issued').strip().lower(),
+            title='PURCHASE ORDER',
             project_subtitle=(d.get('projectSubtitle') or '').strip(),
             description=desc_text,
             sections_json=sections_json,
@@ -318,10 +350,19 @@ def update_bill(rid):
             row.period_label = row.bill_date.strftime('%b %Y')
         elif 'billDate' in d and row.bill_date and 'periodLabel' not in d:
             row.period_label = row.bill_date.strftime('%b %Y')
-        if 'supplier'        in d: row.supplier         = d['supplier']
-        if 'supplierGstNo'   in d: row.supplier_gst_no  = d['supplierGstNo']
-        if 'billNo'          in d: row.bill_no          = d['billNo']
-        if 'title'           in d: row.title            = (d['title'] or 'MATERIAL LIST & PRICE').strip()
+        if 'supplier'        in d: row.supplier         = (d['supplier'] or '').strip()
+        if 'supplierId'      in d: row.supplier_id      = int(d['supplierId']) if d['supplierId'] not in (None, '') else None
+        if 'attn'            in d: row.attn             = (d['attn'] or '').strip()
+        if 'supplierPhone'   in d: row.supplier_phone   = (d['supplierPhone'] or '').strip()
+        if 'supplierEmail'   in d: row.supplier_email   = (d['supplierEmail'] or '').strip()
+        if 'supplierAddress' in d: row.supplier_address = (d['supplierAddress'] or '').strip()
+        if 'supplierGstNo'   in d: row.supplier_gst_no  = (d['supplierGstNo'] or '').strip()
+        if 'billNo'          in d: row.bill_no          = (d['billNo'] or '').strip()
+        if 'deliveryDate'    in d: row.delivery_date    = _parse_bill_date(d['deliveryDate'])
+        if 'deliverTo'       in d: row.deliver_to       = (d['deliverTo'] or '').strip()
+        if 'yourQuoteRef'    in d: row.your_quote_ref   = (d['yourQuoteRef'] or '').strip()
+        if 'poStatus'        in d: row.po_status        = (d['poStatus'] or 'issued').strip().lower()
+        row.title = 'PURCHASE ORDER'
         if 'projectSubtitle' in d: row.project_subtitle = (d['projectSubtitle'] or '').strip()
         if 'description'     in d: row.description      = d['description']
         if 'notes'           in d: row.notes            = (d['notes'] or '').strip()

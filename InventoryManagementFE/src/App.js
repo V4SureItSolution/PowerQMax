@@ -72,9 +72,7 @@ function Layout() {
     marginLeft: hideLayout || isMobile ? "0" : isOpen ? "230px" : "60px",
     padding: hideLayout ? "0" : isMobile ? "74px 10px 18px 10px" : "80px 20px 20px 20px",
     minHeight: "100vh",
-    width: "100%",
-    maxWidth: "100vw",
-    overflowX: "hidden",
+    minWidth: 0,
     boxSizing: "border-box",
     background: "#0f172a", // Solid dark background (no white)
     transition: "all 0.3s ease",

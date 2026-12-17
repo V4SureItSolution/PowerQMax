@@ -546,8 +546,35 @@ def complete_all_bill_items(bill_id):
 # ------------------ FAST CUSTOMER LIST & BILLS ------------------
 @billing_bp.route("/billing/customers/summary", methods=["GET"])
 def get_unique_customers():
-    """Return deduplicated customer list aggregated in a single lightweight SQL query (no N+1 BillItem loads)."""
+    """Return deduplicated customer list merging saved Customer profiles and billing aggregates."""
     try:
+        from app.models.customer import Customer, ensure_customer_schema
+        ensure_customer_schema()
+
+        customer_map = {}
+        saved_by_name = {}
+        for c in Customer.query.order_by(Customer.created_at.desc(), Customer.id.desc()).all():
+            primary_phone = (c.phone or "").strip() or (c.hp or "").strip()
+            key = primary_phone or (c.name or "").strip().lower() or f"cust-{c.id}"
+            entry = {
+                'id': f"cust-{c.id}",
+                'customerId': c.id,
+                'customerName': c.name or c.company or 'Unknown',
+                'company': c.company or '',
+                'customerPhone': c.phone or '',
+                'customerHp': c.hp or '',
+                'customerEmail': c.email or '',
+                'customerWebsite': c.website or '',
+                'customerAddress': c.address or '',
+                'customerCategory': c.category or 'Regular',
+                'billCount': 0,
+                'totalSpent': 0.0,
+                'isSavedCustomer': True,
+            }
+            customer_map[key] = entry
+            if c.name:
+                saved_by_name[c.name.strip().lower()] = key
+
         rows = (
             db.session.query(
                 Bill.id,
@@ -562,19 +589,29 @@ def get_unique_customers():
             .all()
         )
 
-        customer_map = {}
         for r in rows:
-            key = (r.customer_phone or "").strip() or (r.customer_name or "").strip() or f"bill-{r.id}"
+            raw_phone = (r.customer_phone or "").strip()
+            raw_name = (r.customer_name or "").strip()
+            key = raw_phone or saved_by_name.get(raw_name.lower()) or raw_name or f"bill-{r.id}"
+            if key not in customer_map and raw_name:
+                name_key = saved_by_name.get(raw_name.lower())
+                if name_key and name_key in customer_map:
+                    key = name_key
             if key not in customer_map:
                 customer_map[key] = {
                     'id': r.id,
+                    'customerId': None,
                     'customerName': r.customer_name or 'Unknown',
+                    'company': '',
                     'customerPhone': r.customer_phone or '',
+                    'customerHp': '',
                     'customerEmail': r.customer_email or '',
+                    'customerWebsite': '',
                     'customerAddress': r.customer_address or '',
                     'customerCategory': r.customer_type or 'regular',
                     'billCount': 1,
                     'totalSpent': round(float(r.total or 0), 2),
+                    'isSavedCustomer': False,
                 }
             else:
                 entry = customer_map[key]

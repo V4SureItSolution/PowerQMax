@@ -8,9 +8,13 @@ import {
   FaEnvelope,
   FaMapMarkerAlt,
   FaTimes,
+  FaGlobe,
+  FaMobileAlt,
+  FaBuilding,
 } from 'react-icons/fa';
-import { Eye, Users, Wallet, Building2, Star, RefreshCw, Info, Search } from 'lucide-react';
+import { Eye, Pencil, Trash2, Plus, Users, Wallet, Building2, Star, RefreshCw, Info, Search } from 'lucide-react';
 import { ActionGroup, ActionBtn } from './ActionMenu';
+import { SgPhoneInput, isValidSgPhone } from '../utils/sgPhone';
 
 const API_BASE_URL = `${process.env.REACT_APP_API_URL || 'http://127.0.0.1:5000'}/api`;
 
@@ -33,6 +37,24 @@ const CustomerDetailsPage = () => {
   const [selectedCustomer, setSelectedCustomer] = useState(null);
   const [customerBills, setCustomerBills] = useState([]);
   const [loadingBills, setLoadingBills] = useState(false);
+
+  // Add / Edit Customer modal state (fields matching Supplier)
+  const emptyCustomerForm = {
+    name: '',
+    company: '',
+    email: '',
+    phone: '',
+    hp: '',
+    website: '',
+    address: '',
+    category: 'Regular',
+  };
+  const [showCustomerModal, setShowCustomerModal] = useState(false);
+  const [editingCustomerId, setEditingCustomerId] = useState(null);
+  const [customerForm, setCustomerForm] = useState(emptyCustomerForm);
+  const [customerFormError, setCustomerFormError] = useState('');
+  const [savingCustomer, setSavingCustomer] = useState(false);
+  const [successMsg, setSuccessMsg] = useState('');
 
   // Fetch all bills and extract unique customers
   useEffect(() => {
@@ -119,12 +141,16 @@ const CustomerDetailsPage = () => {
     
     // Filter by search term
     if (searchTerm) {
+      const q = searchTerm.toLowerCase();
       filtered = filtered.filter(customer =>
-        (customer.customerName && customer.customerName.toLowerCase().includes(searchTerm.toLowerCase())) ||
-        (customer.customerPhone && customer.customerPhone.includes(searchTerm)) ||
-        (customer.customerEmail && customer.customerEmail.toLowerCase().includes(searchTerm.toLowerCase())) ||
-        (customer.customerAddress && customer.customerAddress.toLowerCase().includes(searchTerm.toLowerCase())) ||
-        (customer.customerCategory && customer.customerCategory.toLowerCase().includes(searchTerm.toLowerCase()))
+        (customer.customerName && customer.customerName.toLowerCase().includes(q)) ||
+        (customer.company && customer.company.toLowerCase().includes(q)) ||
+        (customer.customerPhone && customer.customerPhone.toLowerCase().includes(q)) ||
+        (customer.customerHp && customer.customerHp.toLowerCase().includes(q)) ||
+        (customer.customerEmail && customer.customerEmail.toLowerCase().includes(q)) ||
+        (customer.customerWebsite && customer.customerWebsite.toLowerCase().includes(q)) ||
+        (customer.customerAddress && customer.customerAddress.toLowerCase().includes(q)) ||
+        (customer.customerCategory && customer.customerCategory.toLowerCase().includes(q))
       );
     }
     
@@ -206,6 +232,114 @@ const CustomerDetailsPage = () => {
     setShowBillModal(false);
     setSelectedCustomer(null);
     setCustomerBills([]);
+  };
+
+  const notifySuccess = (msg) => {
+    setSuccessMsg(msg);
+    setTimeout(() => setSuccessMsg(''), 3500);
+  };
+
+  const openAddCustomerModal = () => {
+    setEditingCustomerId(null);
+    setCustomerForm(emptyCustomerForm);
+    setCustomerFormError('');
+    setShowCustomerModal(true);
+  };
+
+  const openEditCustomerModal = (customer) => {
+    setEditingCustomerId(customer.customerId || null);
+    setCustomerForm({
+      name: customer.customerName || '',
+      company: customer.company || '',
+      email: customer.customerEmail || '',
+      phone: customer.customerPhone || '',
+      hp: customer.customerHp || '',
+      website: customer.customerWebsite || '',
+      address: customer.customerAddress || '',
+      category: customer.customerCategory || 'Regular',
+    });
+    setCustomerFormError('');
+    setShowCustomerModal(true);
+  };
+
+  const closeCustomerModal = () => {
+    setShowCustomerModal(false);
+    setEditingCustomerId(null);
+    setCustomerFormError('');
+  };
+
+  const handleSaveCustomer = async (e) => {
+    e.preventDefault();
+    setCustomerFormError('');
+
+    if (!customerForm.name.trim() && !customerForm.company.trim()) {
+      setCustomerFormError('Please enter Customer Name or Company Name.');
+      return;
+    }
+    if (customerForm.phone && !isValidSgPhone(customerForm.phone)) {
+      setCustomerFormError('Tel must be 8 digits (+65).');
+      return;
+    }
+    if (customerForm.hp && !isValidSgPhone(customerForm.hp)) {
+      setCustomerFormError('H/P must be 8 digits (+65).');
+      return;
+    }
+
+    setSavingCustomer(true);
+    try {
+      const payload = {
+        name: customerForm.name.trim() || customerForm.company.trim(),
+        company: customerForm.company.trim(),
+        email: customerForm.email.trim(),
+        phone: customerForm.phone.trim(),
+        hp: customerForm.hp.trim(),
+        website: customerForm.website.trim(),
+        address: customerForm.address.trim(),
+        category: customerForm.category.trim() || 'Regular',
+      };
+
+      const url = editingCustomerId
+        ? `${API_BASE_URL}/customers/${editingCustomerId}`
+        : `${API_BASE_URL}/customers`;
+      const method = editingCustomerId ? 'PUT' : 'POST';
+
+      const res = await fetch(url, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.success === false) {
+        throw new Error(data.error || 'Failed to save customer');
+      }
+
+      closeCustomerModal();
+      notifySuccess(editingCustomerId ? 'Customer updated successfully' : 'Customer added successfully');
+      await fetchAllCustomers();
+    } catch (err) {
+      setCustomerFormError(err.message || 'Failed to save customer');
+    } finally {
+      setSavingCustomer(false);
+    }
+  };
+
+  const handleDeleteCustomer = async (customer) => {
+    if (!customer.customerId) return;
+    const label = customer.customerName || customer.company || `#${customer.customerId}`;
+    if (!window.confirm(`Delete customer "${label}"?`)) return;
+    try {
+      const res = await fetch(`${API_BASE_URL}/customers/${customer.customerId}`, {
+        method: 'DELETE',
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.success === false) {
+        throw new Error(data.error || 'Failed to delete customer');
+      }
+      notifySuccess(`Customer "${label}" deleted`);
+      await fetchAllCustomers();
+    } catch (err) {
+      setError(err.message || 'Failed to delete customer');
+    }
   };
   
   const getCustomerCategoryBadgeStyle = (category) => {
@@ -366,25 +500,62 @@ const CustomerDetailsPage = () => {
               </p>
             </div>
           </div>
-          <button
-            onClick={fetchAllCustomers}
-            style={{
-              background: '#1e293b',
-              color: '#cbd5e1',
-              border: '1px solid #334155',
-              padding: '9px 16px',
-              borderRadius: '8px',
-              fontSize: '12.5px',
-              fontWeight: '600',
-              cursor: 'pointer',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '7px'
-            }}
-          >
-            <RefreshCw size={14} /> Refresh
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+            <button
+              onClick={fetchAllCustomers}
+              style={{
+                background: '#1e293b',
+                color: '#cbd5e1',
+                border: '1px solid #334155',
+                padding: '9px 16px',
+                borderRadius: '8px',
+                fontSize: '12.5px',
+                fontWeight: '600',
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '7px'
+              }}
+            >
+              <RefreshCw size={14} /> Refresh
+            </button>
+            <button
+              onClick={openAddCustomerModal}
+              style={{
+                background: 'linear-gradient(135deg, #2563eb, #0284c7)',
+                color: '#ffffff',
+                border: 'none',
+                padding: '9px 16px',
+                borderRadius: '8px',
+                fontSize: '12.5px',
+                fontWeight: '600',
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '7px',
+                boxShadow: '0 4px 12px rgba(37,99,235,0.3)'
+              }}
+            >
+              <Plus size={15} /> Add Customer
+            </button>
+          </div>
         </div>
+
+        {/* Success Message */}
+        {successMsg && (
+          <div style={{
+            marginBottom: '16px',
+            background: 'rgba(16, 185, 129, 0.15)',
+            border: '1px solid rgba(16, 185, 129, 0.35)',
+            borderRadius: '10px',
+            padding: '11px 16px',
+            color: '#34d399',
+            fontSize: '13px',
+            fontWeight: '600'
+          }}>
+            {successMsg}
+          </div>
+        )}
 
         {/* Workflow Banner */}
         <div style={{
@@ -508,6 +679,7 @@ const CustomerDetailsPage = () => {
                 <option value="corporate">Corporate</option>
                 <option value="vip">VIP</option>
                 <option value="wholesale">Wholesale</option>
+                <option value="general">General</option>
               </select>
             </div>
           </div>
@@ -573,6 +745,12 @@ const CustomerDetailsPage = () => {
                         </td>
                         <td style={{ padding: '12px 16px' }}>
                           <div style={{ fontWeight: '600', color: '#ffffff' }}>{customer.customerName}</div>
+                          {customer.company && (
+                            <div style={{ fontSize: '11.5px', color: '#cbd5e1', marginTop: '2px', display: 'flex', alignItems: 'center', gap: '5px' }}>
+                              <FaBuilding size={10} color="#64748b" />
+                              {customer.company}
+                            </div>
+                          )}
                           {customer.customerAddress && (
                             <div style={{ fontSize: '11px', color: '#94a3b8', marginTop: '2px', display: 'flex', alignItems: 'center', gap: '4px' }}>
                               <FaMapMarkerAlt size={10} color="#64748b" />
@@ -583,12 +761,22 @@ const CustomerDetailsPage = () => {
                         <td style={{ padding: '12px 16px' }}>
                           {customer.customerPhone && (
                             <div style={{ color: '#38bdf8', display: 'flex', alignItems: 'center', gap: '5px' }}>
-                              <FaPhone size={10} /> {customer.customerPhone}
+                              <FaPhone size={10} /> Tel: {customer.customerPhone}
+                            </div>
+                          )}
+                          {customer.customerHp && (
+                            <div style={{ color: '#34d399', fontSize: '11.5px', marginTop: '2px', display: 'flex', alignItems: 'center', gap: '5px' }}>
+                              <FaMobileAlt size={11} /> H/P: {customer.customerHp}
                             </div>
                           )}
                           {customer.customerEmail && (
                             <div style={{ fontSize: '11px', color: '#94a3b8', marginTop: '2px', display: 'flex', alignItems: 'center', gap: '5px' }}>
                               <FaEnvelope size={10} /> {customer.customerEmail}
+                            </div>
+                          )}
+                          {customer.customerWebsite && (
+                            <div style={{ fontSize: '11px', color: '#60a5fa', marginTop: '2px', display: 'flex', alignItems: 'center', gap: '5px' }}>
+                              <FaGlobe size={10} /> {customer.customerWebsite}
                             </div>
                           )}
                         </td>
@@ -622,6 +810,22 @@ const CustomerDetailsPage = () => {
                             >
                               <Eye size={15} />
                             </ActionBtn>
+                            <ActionBtn
+                              variant="edit"
+                              onClick={() => openEditCustomerModal(customer)}
+                              title={customer.customerId ? 'Edit Customer' : 'Save Customer Profile'}
+                            >
+                              <Pencil size={15} />
+                            </ActionBtn>
+                            {customer.customerId && (
+                              <ActionBtn
+                                variant="delete"
+                                onClick={() => handleDeleteCustomer(customer)}
+                                title="Delete Customer"
+                              >
+                                <Trash2 size={15} />
+                              </ActionBtn>
+                            )}
                           </ActionGroup>
                         </td>
                       </tr>
@@ -713,6 +917,282 @@ const CustomerDetailsPage = () => {
         </div>
       </div>
       
+      {/* Add / Edit Customer Modal (Fields matching Supplier) */}
+      {showCustomerModal && (
+        <div className="modal-overlay" onClick={closeCustomerModal}>
+          <div className="modal-content" style={{ maxWidth: '680px' }} onClick={(e) => e.stopPropagation()}>
+            <div style={{
+              padding: '18px 24px',
+              borderBottom: '1px solid #334155',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              background: '#111827',
+              borderRadius: '14px 14px 0 0'
+            }}>
+              <div>
+                <h2 style={{ fontSize: '18px', fontWeight: '700', color: '#ffffff', margin: 0 }}>
+                  {editingCustomerId ? 'Edit Customer' : 'Add New Customer'}
+                </h2>
+                <div style={{ fontSize: '12px', color: '#94a3b8', marginTop: '3px' }}>
+                  {editingCustomerId ? 'Update customer details below' : 'Fill in the customer details below'}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={closeCustomerModal}
+                style={{
+                  background: '#334155',
+                  border: 'none',
+                  fontSize: '14px',
+                  cursor: 'pointer',
+                  color: '#ffffff',
+                  padding: '6px 10px',
+                  borderRadius: '6px'
+                }}
+              >
+                <FaTimes />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveCustomer} style={{ padding: '22px 24px' }}>
+              {customerFormError && (
+                <div style={{
+                  marginBottom: '14px',
+                  background: 'rgba(239, 68, 68, 0.15)',
+                  border: '1px solid rgba(239, 68, 68, 0.35)',
+                  borderRadius: '8px',
+                  padding: '10px 14px',
+                  color: '#f87171',
+                  fontSize: '12.5px'
+                }}>
+                  {customerFormError}
+                </div>
+              )}
+
+              <div className="pq-grid-stack" style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '14px' }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', color: '#cbd5e1', marginBottom: '6px' }}>
+                    Customer Name *
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g., John Doe"
+                    value={customerForm.name}
+                    onChange={(e) => setCustomerForm(prev => ({ ...prev, name: e.target.value }))}
+                    disabled={savingCustomer}
+                    style={{
+                      width: '100%',
+                      padding: '9px 12px',
+                      background: '#0f172a',
+                      border: '1px solid #334155',
+                      borderRadius: '8px',
+                      color: '#ffffff',
+                      fontSize: '13px',
+                      boxSizing: 'border-box',
+                      outline: 'none'
+                    }}
+                  />
+                </div>
+
+                <div>
+                  <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', color: '#cbd5e1', marginBottom: '6px' }}>
+                    Company Name
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g., ABC Corp Pte Ltd"
+                    value={customerForm.company}
+                    onChange={(e) => setCustomerForm(prev => ({ ...prev, company: e.target.value }))}
+                    disabled={savingCustomer}
+                    style={{
+                      width: '100%',
+                      padding: '9px 12px',
+                      background: '#0f172a',
+                      border: '1px solid #334155',
+                      borderRadius: '8px',
+                      color: '#ffffff',
+                      fontSize: '13px',
+                      boxSizing: 'border-box',
+                      outline: 'none'
+                    }}
+                  />
+                </div>
+
+                <div>
+                  <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', color: '#cbd5e1', marginBottom: '6px' }}>
+                    Email
+                  </label>
+                  <input
+                    type="email"
+                    placeholder="e.g., john@company.com"
+                    value={customerForm.email}
+                    onChange={(e) => setCustomerForm(prev => ({ ...prev, email: e.target.value }))}
+                    disabled={savingCustomer}
+                    style={{
+                      width: '100%',
+                      padding: '9px 12px',
+                      background: '#0f172a',
+                      border: '1px solid #334155',
+                      borderRadius: '8px',
+                      color: '#ffffff',
+                      fontSize: '13px',
+                      boxSizing: 'border-box',
+                      outline: 'none'
+                    }}
+                  />
+                </div>
+
+                <div>
+                  <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', color: '#cbd5e1', marginBottom: '6px' }}>
+                    Tel
+                  </label>
+                  <SgPhoneInput
+                    name="phone"
+                    value={customerForm.phone}
+                    onChange={(val) => setCustomerForm(prev => ({ ...prev, phone: val }))}
+                    placeholder="8-digit Tel (e.g. 61234567)"
+                    disabled={savingCustomer}
+                  />
+                </div>
+
+                <div>
+                  <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', color: '#cbd5e1', marginBottom: '6px' }}>
+                    H/P
+                  </label>
+                  <SgPhoneInput
+                    name="hp"
+                    value={customerForm.hp}
+                    onChange={(val) => setCustomerForm(prev => ({ ...prev, hp: val }))}
+                    placeholder="8-digit H/P (e.g. 98604001)"
+                    disabled={savingCustomer}
+                  />
+                </div>
+
+                <div>
+                  <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', color: '#cbd5e1', marginBottom: '6px' }}>
+                    Website
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="https://www.company.com"
+                    value={customerForm.website}
+                    onChange={(e) => setCustomerForm(prev => ({ ...prev, website: e.target.value }))}
+                    disabled={savingCustomer}
+                    style={{
+                      width: '100%',
+                      padding: '9px 12px',
+                      background: '#0f172a',
+                      border: '1px solid #334155',
+                      borderRadius: '8px',
+                      color: '#ffffff',
+                      fontSize: '13px',
+                      boxSizing: 'border-box',
+                      outline: 'none'
+                    }}
+                  />
+                </div>
+
+                <div style={{ gridColumn: '1 / -1' }}>
+                  <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', color: '#cbd5e1', marginBottom: '6px' }}>
+                    Customer Category
+                  </label>
+                  <input
+                    type="text"
+                    list="customer-categories-list"
+                    placeholder="e.g., Regular, Corporate, VIP, Wholesale..."
+                    value={customerForm.category}
+                    onChange={(e) => setCustomerForm(prev => ({ ...prev, category: e.target.value }))}
+                    disabled={savingCustomer}
+                    style={{
+                      width: '100%',
+                      padding: '9px 12px',
+                      background: '#0f172a',
+                      border: '1px solid #334155',
+                      borderRadius: '8px',
+                      color: '#ffffff',
+                      fontSize: '13px',
+                      boxSizing: 'border-box',
+                      outline: 'none'
+                    }}
+                  />
+                  <datalist id="customer-categories-list">
+                    <option value="Regular" />
+                    <option value="Corporate" />
+                    <option value="VIP" />
+                    <option value="Wholesale" />
+                    <option value="Internal" />
+                    <option value="General" />
+                  </datalist>
+                </div>
+
+                <div style={{ gridColumn: '1 / -1' }}>
+                  <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', color: '#cbd5e1', marginBottom: '6px' }}>
+                    Address
+                  </label>
+                  <textarea
+                    rows={2}
+                    placeholder="Enter complete address"
+                    value={customerForm.address}
+                    onChange={(e) => setCustomerForm(prev => ({ ...prev, address: e.target.value }))}
+                    disabled={savingCustomer}
+                    style={{
+                      width: '100%',
+                      padding: '9px 12px',
+                      background: '#0f172a',
+                      border: '1px solid #334155',
+                      borderRadius: '8px',
+                      color: '#ffffff',
+                      fontSize: '13px',
+                      boxSizing: 'border-box',
+                      outline: 'none',
+                      resize: 'vertical',
+                      fontFamily: 'inherit'
+                    }}
+                  />
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '20px', paddingTop: '14px', borderTop: '1px solid #334155' }}>
+                <button
+                  type="button"
+                  onClick={closeCustomerModal}
+                  disabled={savingCustomer}
+                  style={{
+                    background: '#334155',
+                    color: '#e2e8f0',
+                    border: 'none',
+                    padding: '9px 18px',
+                    borderRadius: '8px',
+                    fontSize: '13px',
+                    fontWeight: '600',
+                    cursor: 'pointer'
+                  }}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingCustomer}
+                  style={{
+                    background: 'linear-gradient(135deg, #2563eb, #0284c7)',
+                    color: '#ffffff',
+                    border: 'none',
+                    padding: '9px 20px',
+                    borderRadius: '8px',
+                    fontSize: '13px',
+                    fontWeight: '600',
+                    cursor: 'pointer'
+                  }}
+                >
+                  {savingCustomer ? 'Saving...' : editingCustomerId ? 'Save Changes' : 'Save Customer'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       {/* Bill Details Modal */}
       {showBillModal && selectedCustomer && (
         <div className="modal-overlay" onClick={closeBillModal}>

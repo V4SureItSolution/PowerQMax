@@ -118,18 +118,62 @@ def list_company_bills():
         return jsonify({'error': str(e)}), 500
 
 
+def _normalize_bill_items(raw_items, default_vendor='', default_category='General'):
+    import json
+    if not raw_items or not isinstance(raw_items, list):
+        return []
+    cleaned = []
+    for it in raw_items:
+        if not isinstance(it, dict):
+            continue
+        b_no = str(it.get('billNo') or '').strip()
+        v_name = str(it.get('vendorName') or default_vendor or '').strip()
+        desc = str(it.get('description') or '').strip()
+        cat = str(it.get('category') or default_category or 'General').strip()
+        tax_code = str(it.get('taxCode') or 'TX').strip().upper()
+        excl = float(it.get('amountExclGst') or 0)
+        gst = float(it.get('gstPaid') or 0)
+        if not b_no and not desc and excl == 0 and gst == 0:
+            continue
+        cleaned.append({
+            'billNo': b_no,
+            'billDate': str(it.get('billDate') or '').strip(),
+            'vendorName': v_name,
+            'vendorGstNo': str(it.get('vendorGstNo') or '').strip(),
+            'category': cat,
+            'description': desc,
+            'taxCode': tax_code,
+            'amountExclGst': round(excl, 2),
+            'gstPaid': round(gst, 2),
+        })
+    return cleaned
+
+
 @company_purchase_bill_bp.route('/company-purchase-bills', methods=['POST'])
 def create_company_bill():
     try:
+        import json
         _ensure_ready()
         d = request.get_json() or {}
         bill_date = _parse_date(d.get('billDate')) or datetime.now().date()
         due_date = _parse_date(d.get('dueDate'))
         vendor_name = (d.get('vendorName') or d.get('supplier') or '').strip()
         bill_no = (d.get('billNo') or '').strip()
+        default_cat = (d.get('category') or 'General').strip()
 
+        items = _normalize_bill_items(d.get('items'), vendor_name, default_cat)
+        if not vendor_name and items:
+            vendor_name = items[0].get('vendorName') or ''
         if not vendor_name:
             return jsonify({'error': 'Vendor / Provider name is required'}), 400
+        if not bill_no and items:
+            nos = [x['billNo'] for x in items if x.get('billNo')]
+            bill_no = ', '.join(nos[:3]) + (f' (+{len(nos) - 3})' if len(nos) > 3 else '')
+
+        desc_text = (d.get('description') or '').strip()
+        if not desc_text and items:
+            descs = [x['description'] for x in items if x.get('description')]
+            desc_text = '; '.join(descs[:3])
 
         bill = CompanyPurchaseBill(
             bill_date=bill_date,
@@ -137,8 +181,8 @@ def create_company_bill():
             bill_no=bill_no,
             vendor_name=vendor_name,
             vendor_gst_no=(d.get('vendorGstNo') or '').strip(),
-            category=(d.get('category') or 'General').strip(),
-            description=(d.get('description') or '').strip(),
+            category=default_cat,
+            description=desc_text,
             tax_code=(d.get('taxCode') or 'TX').strip().upper(),
             amount_excl_gst=float(d.get('amountExclGst') or 0),
             gst_paid=float(d.get('gstPaid') or 0),
@@ -148,6 +192,7 @@ def create_company_bill():
             attachment_path=(d.get('attachmentPath') or '').strip(),
             attachment_name=(d.get('attachmentName') or '').strip(),
             notes=(d.get('notes') or '').strip(),
+            items_json=json.dumps(items),
         )
         bill.calc()
         db.session.add(bill)
@@ -161,6 +206,7 @@ def create_company_bill():
 @company_purchase_bill_bp.route('/company-purchase-bills/<int:bill_id>', methods=['PUT'])
 def update_company_bill(bill_id):
     try:
+        import json
         _ensure_ready()
         bill = CompanyPurchaseBill.query.get_or_404(bill_id)
         d = request.get_json() or {}
@@ -189,6 +235,12 @@ def update_company_bill(bill_id):
         if 'attachmentPath' in d: bill.attachment_path = (d['attachmentPath'] or '').strip()
         if 'attachmentName' in d: bill.attachment_name = (d['attachmentName'] or '').strip()
         if 'notes' in d: bill.notes = (d['notes'] or '').strip()
+        if 'items' in d:
+            items = _normalize_bill_items(d.get('items'), bill.vendor_name, bill.category)
+            bill.items_json = json.dumps(items)
+            if not bill.bill_no and items:
+                nos = [x['billNo'] for x in items if x.get('billNo')]
+                bill.bill_no = ', '.join(nos[:3]) + (f' (+{len(nos) - 3})' if len(nos) > 3 else '')
 
         bill.calc()
         db.session.commit()

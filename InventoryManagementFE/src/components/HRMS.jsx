@@ -74,9 +74,8 @@ const HRMS = () => {
           background: "linear-gradient(90deg, #111827 0%, #1e293b 100%)",
           borderBottom: "1px solid #334155",
           padding: "12px clamp(12px, 3vw, 24px) 0 clamp(12px, 3vw, 24px)",
-          position: "sticky",
-          top: "65px",
-          zIndex: 20,
+          borderRadius: "10px 10px 0 0",
+          marginBottom: "8px",
         }}
       >
         <div

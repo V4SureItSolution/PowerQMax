@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import {
   FaShoppingCart,
   FaMoneyBillWave,
@@ -11,6 +11,7 @@ import {
   FaArrowRight,
   FaCreditCard,
   FaCheckCircle,
+  FaTimes,
 } from "react-icons/fa";
 import axios from "axios";
 import { useNavigate } from "react-router-dom";
@@ -21,6 +22,9 @@ const Dashboard = () => {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [revenuePreset, setRevenuePreset] = useState("all");
+  const [revenueDateFrom, setRevenueDateFrom] = useState("");
+  const [revenueDateTo, setRevenueDateTo] = useState("");
   const [stats, setStats] = useState({
     billing: {
       today: { bills: 0, sales: 0, average: 0 },
@@ -30,14 +34,48 @@ const Dashboard = () => {
       pendingInvoicesCount: 0,
       pendingInvoicesTotal: 0,
       totalPayments: 0,
+      revenueCount: 0,
     },
     paymentMethods: [],
     recentBills: [],
   });
 
-  useEffect(() => {
-    fetchDashboardData();
-  }, []);
+  const applyRevenuePreset = (preset) => {
+    setRevenuePreset(preset);
+    if (preset === "all") {
+      setRevenueDateFrom("");
+      setRevenueDateTo("");
+      return;
+    }
+    if (preset === "custom") return;
+
+    const sgTodayStr = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Singapore" });
+    const [ty, tm, td] = sgTodayStr.split("-").map(Number);
+    const sgToday = new Date(Date.UTC(ty, tm - 1, td));
+
+    if (preset === "today") {
+      setRevenueDateFrom(sgTodayStr);
+      setRevenueDateTo(sgTodayStr);
+    } else if (preset === "this_week") {
+      const dow = (sgToday.getUTCDay() + 6) % 7;
+      const start = new Date(sgToday);
+      start.setUTCDate(sgToday.getUTCDate() - dow);
+      setRevenueDateFrom(start.toISOString().slice(0, 10));
+      setRevenueDateTo(sgTodayStr);
+    } else if (preset === "this_month") {
+      setRevenueDateFrom(`${sgTodayStr.slice(0, 7)}-01`);
+      setRevenueDateTo(sgTodayStr);
+    } else if (preset === "last_month") {
+      const firstThisMonth = new Date(Date.UTC(ty, tm - 1, 1));
+      const lastPrevMonth = new Date(firstThisMonth.getTime() - 86400000);
+      const firstPrevMonth = new Date(Date.UTC(lastPrevMonth.getUTCFullYear(), lastPrevMonth.getUTCMonth(), 1));
+      setRevenueDateFrom(firstPrevMonth.toISOString().slice(0, 10));
+      setRevenueDateTo(lastPrevMonth.toISOString().slice(0, 10));
+    } else if (preset === "this_year") {
+      setRevenueDateFrom(`${ty}-01-01`);
+      setRevenueDateTo(sgTodayStr);
+    }
+  };
 
   const normalizeMethodKey = (raw) => {
     const val = String(raw || "cash")
@@ -59,15 +97,25 @@ const Dashboard = () => {
     return raw || "Cash";
   };
 
-  const fetchDashboardData = async () => {
+  const fetchDashboardData = useCallback(async () => {
     setLoading(true);
     setError(null);
 
     try {
+      const effFrom =
+        revenueDateFrom && revenueDateTo && revenueDateFrom > revenueDateTo ? revenueDateTo : revenueDateFrom;
+      const effTo =
+        revenueDateFrom && revenueDateTo && revenueDateFrom > revenueDateTo ? revenueDateFrom : revenueDateTo;
+      const hasDateFilter = Boolean(effFrom || effTo);
+
+      const dashboardParams = {};
+      if (effFrom) dashboardParams.date_from = effFrom;
+      if (effTo) dashboardParams.date_to = effTo;
+
       const [invStatsRes, billingStatsRes, invoicesRes] = await Promise.allSettled([
-        axios.get(`${API_BASE_URL}/api/invoice/stats/dashboard`),
+        axios.get(`${API_BASE_URL}/api/invoice/stats/dashboard`, { params: dashboardParams }),
         axios.get(`${API_BASE_URL}/api/billing/statistics`),
-        axios.get(`${API_BASE_URL}/api/invoice?page=1&per_page=100`),
+        axios.get(`${API_BASE_URL}/api/invoice?page=1&per_page=500`),
       ]);
 
       const invStats = invStatsRes.status === "fulfilled" ? invStatsRes.value.data || {} : {};
@@ -84,13 +132,24 @@ const Dashboard = () => {
 
       const recentBills = allInvoices.slice(0, 6);
 
-      // Prefer synced backend /api/invoice/stats/dashboard when available; otherwise compute client-side
-      // from /api/invoice items + /api/billing/statistics so Dashboard always matches live Invoices.
-      if (invStats.today && invStats.thisWeek && invStats.thisMonth && Array.isArray(invStats.paymentMethods)) {
+      // Prefer synced backend /api/invoice/stats/dashboard when available (and honors date filter);
+      // otherwise compute client-side from /api/invoice items + /api/billing/statistics.
+      const backendSupportsDateFilter = !hasDateFilter || invStats.filteredByDate === true;
+      if (
+        backendSupportsDateFilter &&
+        invStats.today &&
+        invStats.thisWeek &&
+        invStats.thisMonth &&
+        Array.isArray(invStats.paymentMethods)
+      ) {
         const totalPayments =
           typeof invStats.totalRevenue === "number"
             ? invStats.totalRevenue
             : invStats.paymentMethods.reduce((sum, m) => sum + (m.total || 0), 0);
+        const revCount =
+          typeof invStats.revenueCount === "number"
+            ? invStats.revenueCount
+            : invStats.paymentMethods.reduce((sum, m) => sum + (Number(m.count) || 0), 0);
 
         setStats({
           billing: {
@@ -101,6 +160,7 @@ const Dashboard = () => {
             pendingInvoicesCount: invStats.stats?.pendingInvoices?.count || 0,
             pendingInvoicesTotal: invStats.stats?.pendingInvoices?.total || 0,
             totalPayments,
+            revenueCount: revCount,
           },
           paymentMethods: invStats.paymentMethods,
           recentBills,
@@ -130,19 +190,31 @@ const Dashboard = () => {
           bank_transfer: { method: "bank_transfer", count: 0, total: 0 },
         };
 
-        // Seed from Bill paymentMethods if any exist
-        (billingStats.paymentMethods || []).forEach((m) => {
-          const k = normalizeMethodKey(m.method);
-          if (!pmMap[k]) pmMap[k] = { method: k, count: 0, total: 0 };
-          pmMap[k].count += Number(m.count) || 0;
-          pmMap[k].total += Number(m.total) || 0;
-        });
+        const inRevRange = (dStr) => {
+          if (!hasDateFilter) return true;
+          if (!dStr) return false;
+          if (effFrom && dStr < effFrom) return false;
+          if (effTo && dStr > effTo) return false;
+          return true;
+        };
+
+        // Seed from Bill paymentMethods only when not date-filtering client-side
+        if (!hasDateFilter) {
+          (billingStats.paymentMethods || []).forEach((m) => {
+            const k = normalizeMethodKey(m.method);
+            if (!pmMap[k]) pmMap[k] = { method: k, count: 0, total: 0 };
+            pmMap[k].count += Number(m.count) || 0;
+            pmMap[k].total += Number(m.total) || 0;
+          });
+        }
 
         allInvoices.forEach((inv) => {
           if ((inv.status || "").toLowerCase() === "cancelled") return;
           const total = parseFloat(inv.total) || 0;
           const rawDate = inv.invoice_date || inv.invoiceDate || inv.created_at || inv.createdAt || "";
           const dateStr = String(rawDate).slice(0, 10);
+          const rawPayDate = inv.payment_date || inv.paymentDate || rawDate;
+          const payDateStr = String(rawPayDate).slice(0, 10);
 
           if (dateStr === sgTodayStr) {
             invTodayCount += 1;
@@ -159,25 +231,28 @@ const Dashboard = () => {
 
           const pStatus = (inv.payment_status || inv.paymentStatus || "unpaid").toLowerCase();
           if (pStatus === "paid") {
-            const k = normalizeMethodKey(inv.payment_method || inv.paymentMethod);
-            if (!pmMap[k]) pmMap[k] = { method: k, count: 0, total: 0 };
-            pmMap[k].count += 1;
-            pmMap[k].total += total;
+            if (inRevRange(payDateStr)) {
+              const k = normalizeMethodKey(inv.payment_method || inv.paymentMethod);
+              if (!pmMap[k]) pmMap[k] = { method: k, count: 0, total: 0 };
+              pmMap[k].count += 1;
+              pmMap[k].total += total;
+            }
           } else {
             unpaidCount += 1;
             unpaidTotal += total;
           }
         });
 
-        const todayBills = (billingStats.today?.bills || 0) + invTodayCount;
-        const todaySales = (billingStats.today?.sales || 0) + invTodaySales;
-        const weekBills = (billingStats.thisWeek?.bills || 0) + invWeekCount;
-        const weekSales = (billingStats.thisWeek?.sales || 0) + invWeekSales;
-        const monthBills = (billingStats.thisMonth?.bills || 0) + invMonthCount;
-        const monthSales = (billingStats.thisMonth?.sales || 0) + invMonthSales;
+        const todayBills = invStats.today?.bills ?? ((billingStats.today?.bills || 0) + invTodayCount);
+        const todaySales = invStats.today?.sales ?? ((billingStats.today?.sales || 0) + invTodaySales);
+        const weekBills = invStats.thisWeek?.bills ?? ((billingStats.thisWeek?.bills || 0) + invWeekCount);
+        const weekSales = invStats.thisWeek?.sales ?? ((billingStats.thisWeek?.sales || 0) + invWeekSales);
+        const monthBills = invStats.thisMonth?.bills ?? ((billingStats.thisMonth?.bills || 0) + invMonthCount);
+        const monthSales = invStats.thisMonth?.sales ?? ((billingStats.thisMonth?.sales || 0) + invMonthSales);
 
         const paymentMethods = Object.values(pmMap);
         const totalPayments = paymentMethods.reduce((s, m) => s + (m.total || 0), 0);
+        const revCount = paymentMethods.reduce((s, m) => s + (Number(m.count) || 0), 0);
 
         setStats({
           billing: {
@@ -189,9 +264,10 @@ const Dashboard = () => {
             thisWeek: { bills: weekBills, sales: weekSales },
             thisMonth: { bills: monthBills, sales: monthSales },
             pendingItems: billingStats.pendingItems || 0,
-            pendingInvoicesCount: unpaidCount,
-            pendingInvoicesTotal: unpaidTotal,
+            pendingInvoicesCount: invStats.stats?.pendingInvoices?.count ?? unpaidCount,
+            pendingInvoicesTotal: invStats.stats?.pendingInvoices?.total ?? unpaidTotal,
             totalPayments,
+            revenueCount: revCount,
           },
           paymentMethods,
           recentBills,
@@ -207,7 +283,11 @@ const Dashboard = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [revenueDateFrom, revenueDateTo]);
+
+  useEffect(() => {
+    fetchDashboardData();
+  }, [fetchDashboardData]);
 
   const formatCurrency = (amount) => {
     return new Intl.NumberFormat("en-SG", {
@@ -489,6 +569,112 @@ const Dashboard = () => {
         </button>
       </div>
 
+      {/* Total Revenue Date Filter */}
+      <div
+        style={{
+          backgroundColor: "#1e293b",
+          border: "1px solid #334155",
+          borderRadius: "12px",
+          padding: "11px 16px",
+          marginBottom: "20px",
+          display: "flex",
+          flexWrap: "wrap",
+          alignItems: "center",
+          gap: "10px",
+        }}
+      >
+        <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "13px", fontWeight: "600", color: "#10b981" }}>
+          <FaCalendarAlt /> Total Revenue Received Filter:
+        </div>
+
+        <select
+          aria-label="Revenue Date Range Preset"
+          value={revenuePreset}
+          onChange={(e) => applyRevenuePreset(e.target.value)}
+          style={{
+            backgroundColor: "#0f172a",
+            border: "1px solid #334155",
+            borderRadius: "8px",
+            padding: "8px 12px",
+            color: "#ffffff",
+            fontSize: "13px",
+            cursor: "pointer",
+            outline: "none",
+          }}
+        >
+          <option value="all">All Time</option>
+          <option value="today">Today</option>
+          <option value="this_week">This Week</option>
+          <option value="this_month">This Month</option>
+          <option value="last_month">Last Month</option>
+          <option value="this_year">This Year</option>
+          <option value="custom">Custom Date Range</option>
+        </select>
+
+        <div style={{ display: "inline-flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+          <span style={{ fontSize: "12px", color: "#94a3b8" }}>From</span>
+          <input
+            aria-label="Revenue From Date"
+            type="date"
+            value={revenueDateFrom}
+            onChange={(e) => {
+              setRevenuePreset("custom");
+              setRevenueDateFrom(e.target.value);
+            }}
+            style={{
+              backgroundColor: "#0f172a",
+              border: "1px solid #334155",
+              borderRadius: "8px",
+              padding: "7px 10px",
+              color: "#ffffff",
+              fontSize: "13px",
+              outline: "none",
+            }}
+          />
+          <span style={{ fontSize: "12px", color: "#94a3b8" }}>To</span>
+          <input
+            aria-label="Revenue To Date"
+            type="date"
+            value={revenueDateTo}
+            onChange={(e) => {
+              setRevenuePreset("custom");
+              setRevenueDateTo(e.target.value);
+            }}
+            style={{
+              backgroundColor: "#0f172a",
+              border: "1px solid #334155",
+              borderRadius: "8px",
+              padding: "7px 10px",
+              color: "#ffffff",
+              fontSize: "13px",
+              outline: "none",
+            }}
+          />
+        </div>
+
+        {(revenueDateFrom || revenueDateTo) && (
+          <button
+            type="button"
+            onClick={() => applyRevenuePreset("all")}
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "5px",
+              padding: "7px 12px",
+              borderRadius: "8px",
+              border: "1px solid rgba(248,113,113,0.4)",
+              backgroundColor: "rgba(239,68,68,0.12)",
+              color: "#f87171",
+              fontSize: "12px",
+              fontWeight: "600",
+              cursor: "pointer",
+            }}
+          >
+            <FaTimes size={11} /> Clear Date Filter
+          </button>
+        )}
+      </div>
+
       {/* Error Message */}
       {error && (
         <div style={styles.errorContainer}>
@@ -557,7 +743,9 @@ const Dashboard = () => {
               {formatCurrency(stats.billing.totalPayments || 0)}
             </div>
             <div style={styles.cardSmallValue}>
-              {stats.billing.pendingInvoicesCount > 0
+              {revenueDateFrom || revenueDateTo
+                ? `${revenueDateFrom ? formatDate(revenueDateFrom) : "Start"} – ${revenueDateTo ? formatDate(revenueDateTo) : "Now"} (${stats.billing.revenueCount || 0} paid)`
+                : stats.billing.pendingInvoicesCount > 0
                 ? `${stats.billing.pendingInvoicesCount} unpaid (${formatCurrency(stats.billing.pendingInvoicesTotal)})`
                 : stats.billing.pendingItems > 0
                 ? `${stats.billing.pendingItems} items pending delivery`
@@ -760,7 +948,10 @@ const Dashboard = () => {
                 gap: "4px",
               }}
             >
-              <FaCheckCircle size={10} color="#10b981" /> Cumulative sales collected
+              <FaCheckCircle size={10} color="#10b981" />{" "}
+              {revenueDateFrom || revenueDateTo
+                ? `Filtered: ${revenueDateFrom ? formatDate(revenueDateFrom) : "Start"} – ${revenueDateTo ? formatDate(revenueDateTo) : "Now"}`
+                : "Cumulative sales collected"}
             </div>
           </div>
         </div>

@@ -86,6 +86,12 @@ def create_app():
             print(f"Supplier schema check skipped/failed: {e}")
 
         try:
+            from app.models.customer import ensure_customer_schema
+            ensure_customer_schema(db.engine)
+        except Exception as e:
+            print(f"Customer schema check skipped/failed: {e}")
+
+        try:
             from app.models.quotation import ensure_quotation_schema
             ensure_quotation_schema(db.engine)
         except Exception as e:
@@ -156,6 +162,7 @@ def create_app():
     from app.routes.product_routes import product_bp
     from app.routes.billing_routes import billing_bp
     from app.routes.supplier_routes import supplier_bp
+    from app.routes.customer_routes import customer_bp
     from app.routes.quotation_routes import quotation_bp
     from app.routes.invoice_routes import invoice_bp
     from app.routes.delivery_order_routes import delivery_order_bp
@@ -184,6 +191,7 @@ def create_app():
     app.register_blueprint(product_bp, url_prefix="/api")
     app.register_blueprint(billing_bp, url_prefix="/api")
     app.register_blueprint(supplier_bp)
+    app.register_blueprint(customer_bp, url_prefix="/api")
     app.register_blueprint(quotation_bp, url_prefix='/api')
     app.register_blueprint(invoice_bp, url_prefix='/api')
     app.register_blueprint(delivery_order_bp, url_prefix='/api')

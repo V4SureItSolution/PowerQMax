@@ -617,7 +617,7 @@ const GSTReturn = () => {
       </table>`;
 
     const purchTableHtml = `
-      <h3>Purchase Orders — Input Tax Register (${usePurchRows.length})</h3>
+      <h3>Purchase Orders &amp; Purchase Bills — Input Tax Register (${usePurchRows.length})</h3>
       <table class="rep">
         <thead><tr>
           <th style="width:28px;text-align:center;">No.</th>
@@ -633,7 +633,7 @@ const GSTReturn = () => {
         </tr></thead>
         <tbody>${purchHtml}</tbody>
         <tfoot><tr>
-          <td colspan="6">TOTAL PURCHASE ORDERS (${usePurchRows.length})</td>
+          <td colspan="6">TOTAL PURCHASE ORDERS &amp; PURCHASE BILLS (${usePurchRows.length})</td>
           <td style="text-align:right;white-space:nowrap;">$${fmt(repPurchTotals.excl)}</td>
           <td style="text-align:right;white-space:nowrap;">$${fmt(repPurchTotals.gstPaid)}</td>
           <td style="text-align:right;white-space:nowrap;">$${fmt(repPurchTotals.claimable)}</td>
@@ -661,12 +661,12 @@ const GSTReturn = () => {
           ${footerSignHtml("Output tax schedule listing all paid customer sales invoices included in the IRAS GST F5 return.")}
         </div>`;
     } else if (scope === "purchases") {
-      docTitle = `PowerQmax_GST_Purchase_Orders_${periodLabel}`;
+      docTitle = `PowerQmax_GST_Purchase_Orders_Bills_${periodLabel}`;
       bodySectionsHtml = `
         <div class="report-wrap">
-          ${headerHtml("PURCHASE ORDERS — INPUT TAX REGISTER", purchMetaStrip)}
+          ${headerHtml("PURCHASE ORDERS &amp; PURCHASE BILLS — INPUT TAX REGISTER", purchMetaStrip)}
           ${purchTableHtml}
-          ${footerSignHtml("Input tax schedule listing all supplier purchase orders and claimable TX/IM GST for the IRAS GST F5 return.")}
+          ${footerSignHtml("Input tax schedule listing all supplier purchase orders &amp; company purchase bills and claimable TX/IM GST for the IRAS GST F5 return.")}
         </div>`;
     } else {
       docTitle = `PowerQmax_GST_Full_Return_${periodLabel}`;
@@ -678,9 +678,9 @@ const GSTReturn = () => {
           ${headerHtml("PAID INVOICES — OUTPUT TAX REGISTER", salesMetaStrip)}
           ${salesTableHtml}
           <div class="page-brk"></div>
-          ${headerHtml("PURCHASE ORDERS — INPUT TAX REGISTER", purchMetaStrip)}
+          ${headerHtml("PURCHASE ORDERS &amp; PURCHASE BILLS — INPUT TAX REGISTER", purchMetaStrip)}
           ${purchTableHtml}
-          ${footerSignHtml("Prepared from paid sales invoices and recorded supplier purchase orders in accordance with IRAS GST F5 reporting.")}
+          ${footerSignHtml("Prepared from paid sales invoices and recorded purchase orders &amp; purchase bills in accordance with IRAS GST F5 reporting.")}
         </div>`;
     }
 
@@ -947,7 +947,7 @@ const GSTReturn = () => {
   const tabsList = [
     { id: 0, label: "GST Summary" },
     { id: 1, label: `Paid Invoices (${salesRows.length})` },
-    { id: 2, label: `Purchase Bills & Orders (${purchRows.length})` },
+    { id: 2, label: `Purchase Orders & Purchase Bills (${purchRows.length})` },
     { id: 3, label: `Pending Invoices (${unpaidRows.length})` },
   ];
 
@@ -1468,7 +1468,7 @@ const GSTReturn = () => {
                       </div>
                       <div>
                         <div style={{ fontSize: "16px", fontWeight: "700", color: "#f8fafc" }}>
-                          Purchase Bills & Orders (Input Tax)
+                          Purchase Orders &amp; Purchase Bills (Input Tax)
                         </div>
                         <div style={{ fontSize: "12px", color: "#94a3b8" }}>
                           {filteredPurch.length} record(s) • {period === "All" ? "All Periods" : period}
@@ -1498,7 +1498,7 @@ const GSTReturn = () => {
                       </button>
                       <button
                         onClick={() => handlePrintGSTReturn("purchases")}
-                        title="Print Purchase Bills & Orders"
+                        title="Print Purchase Orders & Purchase Bills"
                         style={{
                           backgroundColor: "rgba(5, 150, 105, 0.16)",
                           color: "#34d399",
@@ -1576,7 +1576,7 @@ const GSTReturn = () => {
                         {filteredPurch.length === 0 ? (
                           <tr>
                             <td colSpan="7" style={{ padding: "28px 16px", textAlign: "center", color: "#64748b" }}>
-                              No purchase bills or orders found for {period === "All" ? "any period" : period}.
+                              No purchase orders or bills found for {period === "All" ? "any period" : period}.
                             </td>
                           </tr>
                         ) : (
@@ -1642,7 +1642,7 @@ const GSTReturn = () => {
                         onClick={() => setTab(2)}
                         style={{ background: "none", border: "none", color: "#34d399", fontWeight: "600", cursor: "pointer", padding: 0 }}
                       >
-                        Open Purchase Bills & Orders Table →
+                        Open Purchase Orders &amp; Purchase Bills Table →
                       </button>
                     </div>
                   )}
@@ -1723,7 +1723,7 @@ const GSTReturn = () => {
 
                 <div style={{ marginBottom: "20px" }}>
                   <div style={{ fontSize: "12px", fontWeight: "700", color: "#34d399", marginBottom: "10px", textTransform: "uppercase", letterSpacing: "0.5px" }}>
-                    Input Tax — Purchase Bills & Orders
+                    Input Tax — Purchase Orders &amp; Purchase Bills
                   </div>
                   <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: "12px" }}>
                     {[

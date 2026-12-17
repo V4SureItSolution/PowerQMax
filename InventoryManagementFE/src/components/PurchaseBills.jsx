@@ -201,7 +201,22 @@ const CompanyPurchaseBills = () => {
   const [showViewModal, setShowViewModal] = useState(false);
   const [editingBill, setEditingBill] = useState(null);
   const [selectedBill, setSelectedBill] = useState(null);
-  const [manualGstOverride, setManualGstOverride] = useState(false);
+
+  const emptySubBill = useCallback(
+    (overrides = {}) => ({
+      billNo: "",
+      billDate: overrides.billDate || todayIso,
+      vendorName: overrides.vendorName || "",
+      vendorGstNo: overrides.vendorGstNo || "",
+      category: overrides.category || "Utilities",
+      description: "",
+      taxCode: overrides.taxCode || "TX",
+      amountExclGst: "",
+      gstPaid: "",
+      manualGst: false,
+    }),
+    [todayIso]
+  );
 
   const emptyForm = {
     billDate: todayIso,
@@ -220,6 +235,7 @@ const CompanyPurchaseBills = () => {
     attachmentPath: "",
     attachmentName: "",
     notes: "",
+    items: [emptySubBill()],
   };
   const [formData, setFormData] = useState(emptyForm);
 
@@ -287,21 +303,72 @@ const CompanyPurchaseBills = () => {
     [gstRate]
   );
 
-  const formExcl = parseFloat(formData.amountExclGst) || 0;
-  const formGstPaid = parseFloat(formData.gstPaid) || 0;
-  const formGstClaimable = GST_CLAIMABLE.has(formData.taxCode) ? formGstPaid : 0;
+  const itemTotals = React.useMemo(() => {
+    const rows = Array.isArray(formData.items) ? formData.items : [];
+    let excl = 0;
+    let gstPaid = 0;
+    let claimable = 0;
+    rows.forEach((it) => {
+      const e = parseFloat(it.amountExclGst) || 0;
+      const g = parseFloat(it.gstPaid) || 0;
+      excl += e;
+      gstPaid += g;
+      if (GST_CLAIMABLE.has((it.taxCode || "TX").toUpperCase())) {
+        claimable += g;
+      }
+    });
+    return {
+      count: rows.length,
+      excl,
+      gstPaid,
+      claimable,
+      total: excl + gstPaid,
+    };
+  }, [formData.items]);
+
+  const formExcl = (formData.items || []).length > 0 ? itemTotals.excl : (parseFloat(formData.amountExclGst) || 0);
+  const formGstPaid = (formData.items || []).length > 0 ? itemTotals.gstPaid : (parseFloat(formData.gstPaid) || 0);
+  const formGstClaimable = (formData.items || []).length > 0 ? itemTotals.claimable : (GST_CLAIMABLE.has(formData.taxCode) ? formGstPaid : 0);
   const formTotal = formExcl + formGstPaid;
 
   const handleOpenAdd = () => {
     setEditingBill(null);
-    setManualGstOverride(false);
-    setFormData(emptyForm);
+    setFormData({
+      ...emptyForm,
+      items: [emptySubBill()],
+    });
     setShowFormModal(true);
   };
 
   const handleOpenEdit = (bill) => {
     setEditingBill(bill);
-    setManualGstOverride((parseFloat(bill.gstPaid) || 0) > 0);
+    const existingItems = Array.isArray(bill.items) && bill.items.length > 0
+      ? bill.items.map((it) => ({
+          billNo: it.billNo || "",
+          billDate: it.billDate || bill.billDate || todayIso,
+          vendorName: it.vendorName || bill.vendorName || bill.supplier || "",
+          vendorGstNo: it.vendorGstNo || bill.vendorGstNo || "",
+          category: it.category || bill.category || "Utilities",
+          description: it.description || "",
+          taxCode: it.taxCode || bill.taxCode || "TX",
+          amountExclGst: it.amountExclGst ?? "",
+          gstPaid: it.gstPaid ?? "",
+          manualGst: (parseFloat(it.gstPaid) || 0) > 0,
+        }))
+      : [
+          {
+            billNo: bill.billNo || "",
+            billDate: bill.billDate || todayIso,
+            vendorName: bill.vendorName || bill.supplier || "",
+            vendorGstNo: bill.vendorGstNo || "",
+            category: bill.category || "Utilities",
+            description: bill.description || "",
+            taxCode: bill.taxCode || "TX",
+            amountExclGst: bill.amountExclGst ?? "",
+            gstPaid: bill.gstPaid ?? "",
+            manualGst: (parseFloat(bill.gstPaid) || 0) > 0,
+          },
+        ];
     setFormData({
       billDate: bill.billDate || todayIso,
       dueDate: bill.dueDate || "",
@@ -319,18 +386,86 @@ const CompanyPurchaseBills = () => {
       attachmentPath: bill.attachmentPath || "",
       attachmentName: bill.attachmentName || "",
       notes: bill.notes || "",
+      items: existingItems,
     });
     setShowFormModal(true);
   };
 
   const handleVendorChange = (val) => {
+    const lower = val.trim().toLowerCase();
     const matched = suppliers.find(
-      (s) => (s.name || s.company_name || "").trim().toLowerCase() === val.trim().toLowerCase()
+      (s) =>
+        (s.company || s.company_name || "").trim().toLowerCase() === lower ||
+        (s.name || "").trim().toLowerCase() === lower
     );
+    const gstNo = matched?.gst_number || matched?.gstNumber || matched?.uen || "";
     setFormData((prev) => ({
       ...prev,
       vendorName: val,
-      vendorGstNo: matched?.gst_number || matched?.gstNumber || matched?.uen || prev.vendorGstNo,
+      vendorGstNo: gstNo || prev.vendorGstNo,
+      items: (prev.items || []).map((it, idx) =>
+        idx === 0 && !it.vendorName
+          ? { ...it, vendorName: val, vendorGstNo: gstNo || it.vendorGstNo }
+          : it
+      ),
+    }));
+  };
+
+  const addSubBillRow = () => {
+    setFormData((prev) => ({
+      ...prev,
+      items: [
+        ...(prev.items || []),
+        emptySubBill({
+          billDate: prev.billDate || todayIso,
+          vendorName: prev.vendorName || "",
+          vendorGstNo: prev.vendorGstNo || "",
+          category: prev.category || "Utilities",
+          taxCode: prev.taxCode || "TX",
+        }),
+      ],
+    }));
+  };
+
+  const removeSubBillRow = (idx) => {
+    setFormData((prev) => {
+      const next = (prev.items || []).filter((_, i) => i !== idx);
+      return {
+        ...prev,
+        items: next.length > 0 ? next : [emptySubBill({ billDate: prev.billDate, vendorName: prev.vendorName, category: prev.category })],
+      };
+    });
+  };
+
+  const updateSubBillField = (idx, field, val) => {
+    setFormData((prev) => ({
+      ...prev,
+      items: (prev.items || []).map((it, i) => {
+        if (i !== idx) return it;
+        const next = { ...it, [field]: val };
+        if (field === "taxCode") {
+          next.manualGst = false;
+          next.gstPaid = autoCalcGst(next.amountExclGst, val);
+        } else if (field === "amountExclGst") {
+          if (!next.manualGst) {
+            next.gstPaid = autoCalcGst(val, next.taxCode);
+          }
+        } else if (field === "gstPaid") {
+          next.manualGst = val !== "";
+          if (val === "") next.gstPaid = autoCalcGst(next.amountExclGst, next.taxCode);
+        } else if (field === "vendorName") {
+          const lower = String(val || "").trim().toLowerCase();
+          const matched = suppliers.find(
+            (s) =>
+              (s.company || s.company_name || "").trim().toLowerCase() === lower ||
+              (s.name || "").trim().toLowerCase() === lower
+          );
+          if (matched?.gst_number || matched?.gstNumber || matched?.uen) {
+            next.vendorGstNo = matched.gst_number || matched.gstNumber || matched.uen;
+          }
+        }
+        return next;
+      }),
     }));
   };
 
@@ -361,29 +496,68 @@ const CompanyPurchaseBills = () => {
 
   const handleSaveBill = async (e) => {
     e.preventDefault();
-    if (!formData.vendorName.trim()) {
+    const validItems = (formData.items || [])
+      .filter(
+        (it) =>
+          (it.billNo || "").trim() ||
+          (it.description || "").trim() ||
+          (parseFloat(it.amountExclGst) || 0) !== 0 ||
+          (parseFloat(it.gstPaid) || 0) !== 0
+      )
+      .map((it) => ({
+        billNo: (it.billNo || "").trim(),
+        billDate: it.billDate || formData.billDate,
+        vendorName: (it.vendorName || formData.vendorName || "").trim(),
+        vendorGstNo: (it.vendorGstNo || formData.vendorGstNo || "").trim(),
+        category: it.category || formData.category || "General",
+        description: (it.description || "").trim(),
+        taxCode: it.taxCode || "TX",
+        amountExclGst: parseFloat(it.amountExclGst) || 0,
+        gstPaid: parseFloat(it.gstPaid) || 0,
+      }));
+
+    const resolvedVendor =
+      formData.vendorName.trim() ||
+      (validItems.find((it) => it.vendorName)?.vendorName || "");
+
+    if (!resolvedVendor) {
       notify("Please enter Vendor / Provider name", true);
       return;
     }
+    if (validItems.length === 0) {
+      notify("Please enter at least one bill row with amount or details", true);
+      return;
+    }
+
     setSaving(true);
     try {
+      const uniqueCodes = [...new Set(validItems.map((it) => it.taxCode))];
+      const summaryCode = uniqueCodes.length === 1 ? uniqueCodes[0] : "MIXED";
+      const summaryBillNo =
+        formData.billNo.trim() ||
+        validItems.map((it) => it.billNo).filter(Boolean).slice(0, 3).join(", ");
+      const summaryDesc =
+        formData.description.trim() ||
+        validItems.map((it) => it.description).filter(Boolean).slice(0, 3).join("; ");
+
       const payload = {
         billDate: formData.billDate,
         dueDate: formData.dueDate || null,
         periodLabel: (formData.periodLabel || "").trim() || derivePeriodFromDate(formData.billDate),
-        billNo: formData.billNo.trim(),
-        vendorName: formData.vendorName.trim(),
+        billNo: summaryBillNo,
+        vendorName: resolvedVendor,
         vendorGstNo: formData.vendorGstNo.trim(),
         category: formData.category || "General",
-        description: formData.description.trim(),
-        taxCode: formData.taxCode || "TX",
-        amountExclGst: parseFloat(formData.amountExclGst) || 0,
-        gstPaid: parseFloat(formData.gstPaid) || 0,
+        description: summaryDesc,
+        taxCode: summaryCode,
+        amountExclGst: formExcl,
+        gstPaid: formGstPaid,
         paymentStatus: formData.paymentStatus || "Paid",
         paymentMethod: formData.paymentMethod || "Bank Transfer",
         attachmentPath: formData.attachmentPath || "",
         attachmentName: formData.attachmentName || "",
         notes: formData.notes.trim(),
+        items: validItems,
       };
 
       if (editingBill) {
@@ -417,6 +591,39 @@ const CompanyPurchaseBills = () => {
 
   const handlePrintSingleBill = (bill) => {
     const isClaimable = GST_CLAIMABLE.has(bill.taxCode);
+    const subItems = Array.isArray(bill.items) && bill.items.length > 0 ? bill.items : null;
+    const itemRowsHtml = subItems
+      ? subItems
+          .map((it, idx) => {
+            const itClaim = GST_CLAIMABLE.has(it.taxCode);
+            const itGstClaim = it.gstClaimable !== undefined ? it.gstClaimable : (itClaim ? it.gstPaid : 0);
+            const itTotal = it.total !== undefined ? it.total : (parseFloat(it.amountExclGst) || 0) + (parseFloat(it.gstPaid) || 0);
+            return `<tr>
+              <td style="text-align:center;">${idx + 1}</td>
+              <td><strong>${escHtml(it.billNo || "—")}</strong></td>
+              <td>${escHtml(it.vendorName || bill.vendorName || "—")}</td>
+              <td>${escHtml(it.category || bill.category || "—")}</td>
+              <td>${escHtml(it.description || "—")}</td>
+              <td style="text-align:center;"><strong>${escHtml(it.taxCode || "TX")}</strong></td>
+              <td style="text-align:right;">$${fmt(it.amountExclGst)}</td>
+              <td style="text-align:right;">$${fmt(it.gstPaid)}</td>
+              <td style="text-align:right;font-weight:700;color:${itClaim ? "#047857" : "#475569"};">$${fmt(itGstClaim)}</td>
+              <td style="text-align:right;font-weight:700;">$${fmt(itTotal)}</td>
+            </tr>`;
+          })
+          .join("")
+      : `<tr>
+          <td style="text-align:center;">1</td>
+          <td><strong>${escHtml(bill.billNo || `#${bill.id}`)}</strong></td>
+          <td>${escHtml(bill.vendorName || "—")}</td>
+          <td>${escHtml(bill.category || "General")}</td>
+          <td>${escHtml(bill.description || "—")}</td>
+          <td style="text-align:center;"><strong>${escHtml(bill.taxCode || "TX")}</strong></td>
+          <td style="text-align:right;">$${fmt(bill.amountExclGst)}</td>
+          <td style="text-align:right;">$${fmt(bill.gstPaid)}</td>
+          <td style="text-align:right;font-weight:700;color:${isClaimable ? "#047857" : "#475569"};">$${fmt(bill.gstClaimable)}</td>
+          <td style="text-align:right;font-weight:700;">$${fmt(bill.total)}</td>
+        </tr>`;
     const html = `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8">
       <title>Purchase_Bill_${escHtml(bill.billNo || bill.id)}</title>
       <style>
@@ -455,7 +662,7 @@ const CompanyPurchaseBills = () => {
         <td class="hdr-right"><img src="${BCA_LOGO_BASE64}" alt="BCA" /></td>
       </tr></table>
       <div class="divider"></div>
-      <div class="title">COMPANY PURCHASE BILL VOUCHER</div>
+      <div class="title">COMPANY PURCHASE BILL</div>
       <table class="det">
         <tr><th>Bill No.</th><td>${escHtml(bill.billNo || `#${bill.id}`)}</td><th>Bill Date</th><td>${escHtml(formatDate(bill.billDate))}</td></tr>
         <tr><th>Vendor / Provider</th><td>${escHtml(bill.vendorName || "—")}</td><th>Due Date</th><td>${escHtml(formatDate(bill.dueDate))}</td></tr>
@@ -466,21 +673,23 @@ const CompanyPurchaseBills = () => {
       </table>
       <table class="amt">
         <thead><tr>
-          <th>Tax Code</th>
-          <th style="text-align:right;">Amount Excl. GST (SGD)</th>
-          <th style="text-align:right;">GST Paid (SGD)</th>
-          <th style="text-align:right;">Claimable Input Tax (SGD)</th>
+          <th style="width:28px;text-align:center;">No.</th>
+          <th>Bill No.</th>
+          <th>Vendor</th>
+          <th>Category</th>
+          <th>Description</th>
+          <th style="text-align:center;">Code</th>
+          <th style="text-align:right;">Excl. GST</th>
+          <th style="text-align:right;">GST Paid</th>
+          <th style="text-align:right;">Claimable</th>
           <th style="text-align:right;">Total (SGD)</th>
         </tr></thead>
-        <tbody><tr>
-          <td><strong>${escHtml(bill.taxCode || "TX")}</strong> ${isClaimable ? "(Claimable)" : "(Non-claimable)"}</td>
+        <tbody>${itemRowsHtml}</tbody>
+        <tfoot><tr>
+          <td colspan="6">TOTAL PURCHASE BILL (${subItems ? `${subItems.length} Bills` : "1 Bill"})</td>
           <td style="text-align:right;">$${fmt(bill.amountExclGst)}</td>
           <td style="text-align:right;">$${fmt(bill.gstPaid)}</td>
-          <td style="text-align:right;font-weight:700;color:${isClaimable ? "#047857" : "#475569"};">$${fmt(bill.gstClaimable)}</td>
-          <td style="text-align:right;font-weight:700;">$${fmt(bill.total)}</td>
-        </tr></tbody>
-        <tfoot><tr>
-          <td colspan="4">TOTAL BILL AMOUNT</td>
+          <td style="text-align:right;">$${fmt(bill.gstClaimable)}</td>
           <td style="text-align:right;color:#fde047;">$${fmt(bill.total)}</td>
         </tr></tfoot>
       </table>
@@ -925,7 +1134,14 @@ const CompanyPurchaseBills = () => {
                 return (
                   <tr key={bill.id}>
                     <td style={styles.td}>{formatDate(bill.billDate)}</td>
-                    <td style={{ ...styles.td, fontWeight: "700", color: "#38bdf8" }}>{bill.billNo || "—"}</td>
+                    <td style={{ ...styles.td, fontWeight: "700", color: "#38bdf8" }}>
+                      <div>{bill.billNo || "—"}</div>
+                      {Array.isArray(bill.items) && bill.items.length > 1 && (
+                        <div style={{ fontSize: "10.5px", fontWeight: "600", color: "#34d399" }}>
+                          {bill.items.length} bills included
+                        </div>
+                      )}
+                    </td>
                     <td style={styles.td}>
                       <div style={{ fontWeight: "600", color: "#ffffff" }}>{bill.vendorName || "—"}</div>
                       {bill.vendorGstNo && (
@@ -995,7 +1211,7 @@ const CompanyPurchaseBills = () => {
                         <ActionBtn variant="edit" onClick={() => handleOpenEdit(bill)} title="Edit Bill">
                           <Pencil size={15} />
                         </ActionBtn>
-                        <ActionBtn variant="print" onClick={() => handlePrintSingleBill(bill)} title="Print Voucher">
+                        <ActionBtn variant="print" onClick={() => handlePrintSingleBill(bill)} title="Print Purchase Bill">
                           <Printer size={15} />
                         </ActionBtn>
                         <ActionBtn variant="delete" onClick={() => handleDeleteBill(bill)} title="Delete Bill">
@@ -1014,7 +1230,7 @@ const CompanyPurchaseBills = () => {
       {/* Add / Edit Modal */}
       {showFormModal && (
         <div style={styles.modalOverlay}>
-          <div style={styles.modalCard}>
+          <div style={{ ...styles.modalCard, maxWidth: "980px" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px", paddingBottom: "12px", borderBottom: "1px solid #334155" }}>
               <h2 style={{ fontSize: "19px", fontWeight: "800", color: "#ffffff", margin: 0 }}>
                 {editingBill ? "Edit Purchase Bill" : "New Company Purchase Bill"}
@@ -1093,7 +1309,7 @@ const CompanyPurchaseBills = () => {
                     <option value="Singtel" />
                     <option value="StarHub" />
                     {suppliers.map((s) => (
-                      <option key={s.id} value={s.name || s.company_name || ""} />
+                      <option key={s.id} value={s.company || s.company_name || s.name || ""} />
                     ))}
                   </datalist>
                 </div>
@@ -1156,94 +1372,206 @@ const CompanyPurchaseBills = () => {
                 />
               </div>
 
-              {/* Tax & Totals Box */}
+              {/* Multiple Bills inside this Purchase Bill */}
               <div style={{ background: "#0f172a", border: "1px solid #334155", borderRadius: "10px", padding: "14px", marginBottom: "14px" }}>
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 190px), 1fr))", gap: "12px", marginBottom: "10px" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "10px", flexWrap: "wrap", marginBottom: "10px" }}>
                   <div>
-                    <label style={{ display: "block", fontSize: "11px", color: "#94a3b8", marginBottom: "4px" }}>Tax Code</label>
-                    <select
-                      value={formData.taxCode}
-                      onChange={(e) => {
-                        const code = e.target.value;
-                        setManualGstOverride(false);
-                        setFormData((prev) => ({
-                          ...prev,
-                          taxCode: code,
-                          gstPaid: autoCalcGst(prev.amountExclGst, code),
-                        }));
-                      }}
-                      style={{ ...styles.input, width: "100%" }}
-                    >
-                      {TAX_CODE_OPTIONS.map((t) => (
-                        <option key={t.code} value={t.code}>{t.label}</option>
-                      ))}
-                    </select>
+                    <div style={{ fontSize: "13px", fontWeight: "700", color: "#f8fafc" }}>
+                      Bills Included in This Purchase Bill ({(formData.items || []).length})
+                    </div>
+                    <div style={{ fontSize: "11px", color: "#94a3b8" }}>
+                      Add one or more bills below — each bill supports its own Bill No., Vendor, Category, Tax Code &amp; GST amount.
+                    </div>
                   </div>
-                  <div>
-                    <label style={{ display: "block", fontSize: "11px", color: "#94a3b8", marginBottom: "4px" }}>Amount Excl. GST (SGD $)</label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      value={formData.amountExclGst}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setFormData((prev) => ({
-                          ...prev,
-                          amountExclGst: val,
-                          gstPaid: manualGstOverride ? prev.gstPaid : autoCalcGst(val, prev.taxCode),
-                        }));
-                      }}
-                      style={{ ...styles.input, width: "100%" }}
-                      placeholder="0.00"
-                    />
-                  </div>
-                  <div>
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "4px" }}>
-                      <label style={{ fontSize: "11px", color: "#94a3b8" }}>GST Paid (SGD $)</label>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setManualGstOverride(false);
-                          setFormData((prev) => ({
-                            ...prev,
-                            gstPaid: autoCalcGst(prev.amountExclGst, prev.taxCode),
-                          }));
-                        }}
+                  <button
+                    type="button"
+                    onClick={addSubBillRow}
+                    style={{
+                      backgroundColor: "#059669",
+                      color: "#ffffff",
+                      border: "none",
+                      borderRadius: "8px",
+                      padding: "7px 12px",
+                      fontSize: "12px",
+                      fontWeight: "600",
+                      cursor: "pointer",
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: "6px",
+                    }}
+                  >
+                    <FaPlus size={11} /> Add More Bill
+                  </button>
+                </div>
+
+                <div style={{ display: "flex", flexDirection: "column", gap: "10px", marginBottom: "10px" }}>
+                  {(formData.items || []).map((it, idx) => {
+                    const rowExcl = parseFloat(it.amountExclGst) || 0;
+                    const rowGst = parseFloat(it.gstPaid) || 0;
+                    const rowTotal = rowExcl + rowGst;
+                    const rowClaim = GST_CLAIMABLE.has(it.taxCode) ? rowGst : 0;
+                    return (
+                      <div
+                        key={idx}
                         style={{
-                          background: "rgba(56,189,248,0.14)",
-                          color: "#38bdf8",
-                          border: "1px solid rgba(56,189,248,0.35)",
-                          borderRadius: "4px",
-                          padding: "1px 6px",
-                          fontSize: "10px",
-                          fontWeight: "600",
-                          cursor: "pointer",
+                          background: "#1e293b",
+                          border: "1px solid #334155",
+                          borderRadius: "8px",
+                          padding: "10px 12px",
                         }}
                       >
-                        Auto ({gstRate}%)
-                      </button>
-                    </div>
-                    <input
-                      type="number"
-                      step="0.01"
-                      value={formData.gstPaid}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setManualGstOverride(val !== "");
-                        setFormData((prev) => ({
-                          ...prev,
-                          gstPaid: val === "" ? autoCalcGst(prev.amountExclGst, prev.taxCode) : val,
-                        }));
-                      }}
-                      style={{ ...styles.input, width: "100%" }}
-                      placeholder="0.00"
-                    />
-                  </div>
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
+                          <span style={{ fontSize: "11.5px", fontWeight: "700", color: "#38bdf8" }}>
+                            Bill #{idx + 1}
+                          </span>
+                          <div style={{ display: "flex", alignItems: "center", gap: "10px", fontSize: "11.5px" }}>
+                            <span style={{ color: GST_CLAIMABLE.has(it.taxCode) ? "#34d399" : "#64748b" }}>
+                              Claimable: <strong>${fmt(rowClaim)}</strong>
+                            </span>
+                            <span style={{ color: "#60a5fa", fontWeight: "700" }}>
+                              Total: ${fmt(rowTotal)}
+                            </span>
+                            {(formData.items || []).length > 1 && (
+                              <button
+                                type="button"
+                                onClick={() => removeSubBillRow(idx)}
+                                title="Remove this bill row"
+                                style={{
+                                  background: "rgba(239,68,68,0.15)",
+                                  border: "1px solid rgba(239,68,68,0.35)",
+                                  color: "#f87171",
+                                  borderRadius: "6px",
+                                  padding: "3px 7px",
+                                  cursor: "pointer",
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                }}
+                              >
+                                <Trash2 size={13} />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 160px), 1fr))", gap: "8px" }}>
+                          <div>
+                            <label style={{ display: "block", fontSize: "10.5px", color: "#94a3b8", marginBottom: "3px" }}>Bill / Inv No.</label>
+                            <input
+                              type="text"
+                              value={it.billNo}
+                              onChange={(e) => updateSubBillField(idx, "billNo", e.target.value)}
+                              style={{ ...styles.input, width: "100%", padding: "7px 9px", fontSize: "12px" }}
+                              placeholder="e.g. SP-1042"
+                            />
+                          </div>
+                          <div>
+                            <label style={{ display: "block", fontSize: "10.5px", color: "#94a3b8", marginBottom: "3px" }}>Vendor / Provider</label>
+                            <input
+                              type="text"
+                              list="company-bill-vendors"
+                              value={it.vendorName}
+                              onChange={(e) => updateSubBillField(idx, "vendorName", e.target.value)}
+                              style={{ ...styles.input, width: "100%", padding: "7px 9px", fontSize: "12px" }}
+                              placeholder={formData.vendorName || "Vendor"}
+                            />
+                          </div>
+                          <div>
+                            <label style={{ display: "block", fontSize: "10.5px", color: "#94a3b8", marginBottom: "3px" }}>Category</label>
+                            <select
+                              value={it.category}
+                              onChange={(e) => updateSubBillField(idx, "category", e.target.value)}
+                              style={{ ...styles.input, width: "100%", padding: "7px 9px", fontSize: "12px" }}
+                            >
+                              {CATEGORIES.map((c) => (
+                                <option key={c} value={c}>{c}</option>
+                              ))}
+                            </select>
+                          </div>
+                          <div>
+                            <label style={{ display: "block", fontSize: "10.5px", color: "#94a3b8", marginBottom: "3px" }}>Description</label>
+                            <input
+                              type="text"
+                              value={it.description}
+                              onChange={(e) => updateSubBillField(idx, "description", e.target.value)}
+                              style={{ ...styles.input, width: "100%", padding: "7px 9px", fontSize: "12px" }}
+                              placeholder="Item / bill details"
+                            />
+                          </div>
+                          <div>
+                            <label style={{ display: "block", fontSize: "10.5px", color: "#94a3b8", marginBottom: "3px" }}>Tax Code</label>
+                            <select
+                              value={it.taxCode}
+                              onChange={(e) => updateSubBillField(idx, "taxCode", e.target.value)}
+                              style={{ ...styles.input, width: "100%", padding: "7px 9px", fontSize: "12px" }}
+                            >
+                              {TAX_CODE_OPTIONS.map((t) => (
+                                <option key={t.code} value={t.code}>{t.code} — {t.code === "TX" || t.code === "IM" ? "Claimable" : t.code === "BL" ? "Blocked" : "0%"}</option>
+                              ))}
+                            </select>
+                          </div>
+                          <div>
+                            <label style={{ display: "block", fontSize: "10.5px", color: "#94a3b8", marginBottom: "3px" }}>Excl. GST ($)</label>
+                            <input
+                              type="number"
+                              step="0.01"
+                              value={it.amountExclGst}
+                              onChange={(e) => updateSubBillField(idx, "amountExclGst", e.target.value)}
+                              style={{ ...styles.input, width: "100%", padding: "7px 9px", fontSize: "12px" }}
+                              placeholder="0.00"
+                            />
+                          </div>
+                          <div>
+                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "3px" }}>
+                              <label style={{ fontSize: "10.5px", color: "#94a3b8" }}>GST Paid ($)</label>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const auto = autoCalcGst(it.amountExclGst, it.taxCode);
+                                  setFormData((prev) => ({
+                                    ...prev,
+                                    items: (prev.items || []).map((row, rIdx) =>
+                                      rIdx === idx ? { ...row, gstPaid: auto, manualGst: false } : row
+                                    ),
+                                  }));
+                                }}
+                                style={{
+                                  background: "rgba(56,189,248,0.14)",
+                                  color: "#38bdf8",
+                                  border: "1px solid rgba(56,189,248,0.35)",
+                                  borderRadius: "4px",
+                                  padding: "0px 5px",
+                                  fontSize: "9.5px",
+                                  fontWeight: "600",
+                                  cursor: "pointer",
+                                }}
+                              >
+                                {gstRate}%
+                              </button>
+                            </div>
+                            <input
+                              type="number"
+                              step="0.01"
+                              value={it.gstPaid}
+                              onChange={(e) => updateSubBillField(idx, "gstPaid", e.target.value)}
+                              style={{ ...styles.input, width: "100%", padding: "7px 9px", fontSize: "12px" }}
+                              placeholder="0.00"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
-                <div style={{ display: "flex", justifyContent: "space-between", fontSize: "12.5px", paddingTop: "8px", borderTop: "1px solid #1e293b" }}>
+
+                <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "10px", fontSize: "12.5px", paddingTop: "8px", borderTop: "1px solid #1e293b" }}>
                   <span style={{ color: "#94a3b8" }}>
-                    GST Claimable (IRAS Box 7):{" "}
-                    <strong style={{ color: GST_CLAIMABLE.has(formData.taxCode) ? "#34d399" : "#64748b" }}>${fmt(formGstClaimable)}</strong>
+                    Excl. GST: <strong style={{ color: "#e2e8f0" }}>${fmt(formExcl)}</strong>
+                  </span>
+                  <span style={{ color: "#94a3b8" }}>
+                    GST Paid: <strong style={{ color: "#fbbf24" }}>${fmt(formGstPaid)}</strong>
+                  </span>
+                  <span style={{ color: "#94a3b8" }}>
+                    Claimable (Box 7): <strong style={{ color: formGstClaimable > 0 ? "#34d399" : "#64748b" }}>${fmt(formGstClaimable)}</strong>
                   </span>
                   <span style={{ color: "#94a3b8" }}>
                     Grand Total: <strong style={{ color: "#60a5fa", fontSize: "14px" }}>${fmt(formTotal)}</strong>
@@ -1357,6 +1685,42 @@ const CompanyPurchaseBills = () => {
               <span>Total: <strong style={{ color: "#38bdf8" }}>${fmt(selectedBill.total)}</strong></span>
             </div>
 
+            {Array.isArray(selectedBill.items) && selectedBill.items.length > 0 && (
+              <div style={{ background: "#0f172a", border: "1px solid #334155", borderRadius: "10px", overflowX: "auto", marginBottom: "16px" }}>
+                <div style={{ padding: "8px 12px", fontSize: "12px", fontWeight: "700", color: "#38bdf8", borderBottom: "1px solid #1e293b" }}>
+                  Bills Included ({selectedBill.items.length})
+                </div>
+                <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "12px" }}>
+                  <thead>
+                    <tr style={{ background: "#111827", color: "#94a3b8" }}>
+                      <th style={{ padding: "7px 10px", textAlign: "center" }}>#</th>
+                      <th style={{ padding: "7px 10px", textAlign: "left" }}>Bill No.</th>
+                      <th style={{ padding: "7px 10px", textAlign: "left" }}>Vendor</th>
+                      <th style={{ padding: "7px 10px", textAlign: "left" }}>Description</th>
+                      <th style={{ padding: "7px 10px", textAlign: "center" }}>Code</th>
+                      <th style={{ padding: "7px 10px", textAlign: "right" }}>Excl. GST</th>
+                      <th style={{ padding: "7px 10px", textAlign: "right" }}>GST</th>
+                      <th style={{ padding: "7px 10px", textAlign: "right" }}>Total</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {selectedBill.items.map((it, idx) => (
+                      <tr key={idx} style={{ borderTop: "1px solid #1e293b" }}>
+                        <td style={{ padding: "7px 10px", textAlign: "center", color: "#64748b" }}>{idx + 1}</td>
+                        <td style={{ padding: "7px 10px", color: "#38bdf8", fontWeight: "600" }}>{it.billNo || "—"}</td>
+                        <td style={{ padding: "7px 10px" }}>{it.vendorName || selectedBill.vendorName || "—"}</td>
+                        <td style={{ padding: "7px 10px", color: "#94a3b8" }}>{it.description || "—"}</td>
+                        <td style={{ padding: "7px 10px", textAlign: "center" }}>{it.taxCode || "TX"}</td>
+                        <td style={{ padding: "7px 10px", textAlign: "right" }}>${fmt(it.amountExclGst)}</td>
+                        <td style={{ padding: "7px 10px", textAlign: "right", color: "#fbbf24" }}>${fmt(it.gstPaid)}</td>
+                        <td style={{ padding: "7px 10px", textAlign: "right", fontWeight: "700", color: "#60a5fa" }}>${fmt(it.total ?? ((parseFloat(it.amountExclGst) || 0) + (parseFloat(it.gstPaid) || 0)))}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
             {selectedBill.attachmentPath && (
               <div style={{ background: "#0f172a", border: "1px solid #334155", borderRadius: "10px", padding: "12px", marginBottom: "16px" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
@@ -1391,7 +1755,7 @@ const CompanyPurchaseBills = () => {
                 style={{ ...styles.btnPrimary, backgroundColor: "#7c3aed" }}
                 onClick={() => handlePrintSingleBill(selectedBill)}
               >
-                <FaPrint /> Print Bill Voucher
+                <FaPrint /> Print Purchase Bill
               </button>
             </div>
           </div>

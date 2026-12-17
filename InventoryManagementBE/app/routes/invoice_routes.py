@@ -670,6 +670,32 @@ def get_dashboard_stats():
         start_of_week = today - timedelta(days=today.weekday())
         start_of_month = today.replace(day=1)
 
+        def _parse_iso_date(raw):
+            val = str(raw or '').strip()
+            if not val:
+                return None
+            try:
+                return datetime.strptime(val[:10], '%Y-%m-%d').date()
+            except Exception:
+                return None
+
+        rev_date_from = _parse_iso_date(request.args.get('date_from'))
+        rev_date_to = _parse_iso_date(request.args.get('date_to'))
+        if rev_date_from and rev_date_to and rev_date_from > rev_date_to:
+            rev_date_from, rev_date_to = rev_date_to, rev_date_from
+        has_rev_filter = bool(rev_date_from or rev_date_to)
+
+        def _in_rev_range(dt_val):
+            if not has_rev_filter:
+                return True
+            if dt_val is None:
+                return False
+            if rev_date_from and dt_val < rev_date_from:
+                return False
+            if rev_date_to and dt_val > rev_date_to:
+                return False
+            return True
+
         def _norm_method(raw):
             val = str(raw or 'cash').strip().lower().replace('-', '_').replace(' ', '_')
             if 'paynow' in val or val == 'pay_now':
@@ -691,6 +717,7 @@ def get_dashboard_stats():
         overdue_count = 0
         overdue_total = 0.0
         total_revenue = 0.0
+        revenue_count = 0
 
         pm_totals = {
             'cash': {'method': 'cash', 'count': 0, 'total': 0.0},
@@ -702,6 +729,7 @@ def get_dashboard_stats():
         for inv in invoices:
             amt = float(inv.total or 0)
             eff_date = inv.invoice_date or (inv.created_at.date() if inv.created_at else today)
+            rev_date = (inv.payment_date.date() if inv.payment_date else None) or eff_date
             if eff_date == today:
                 today_count += 1
                 today_sales += amt
@@ -714,12 +742,14 @@ def get_dashboard_stats():
 
             p_status = str(inv.payment_status or 'unpaid').strip().lower()
             if p_status == 'paid':
-                total_revenue += amt
-                m_key = _norm_method(inv.payment_method)
-                if m_key not in pm_totals:
-                    pm_totals[m_key] = {'method': m_key, 'count': 0, 'total': 0.0}
-                pm_totals[m_key]['count'] += 1
-                pm_totals[m_key]['total'] += amt
+                if _in_rev_range(rev_date):
+                    total_revenue += amt
+                    revenue_count += 1
+                    m_key = _norm_method(inv.payment_method)
+                    if m_key not in pm_totals:
+                        pm_totals[m_key] = {'method': m_key, 'count': 0, 'total': 0.0}
+                    pm_totals[m_key]['count'] += 1
+                    pm_totals[m_key]['total'] += amt
             else:
                 pending_count += 1
                 pending_total += amt
@@ -744,8 +774,9 @@ def get_dashboard_stats():
             p_status = str(b.payment_status or 'pending').strip().lower()
             paid_amt = float(b.paid_amount or 0)
             collected = amt if p_status == 'paid' else (paid_amt if paid_amt > 0 else 0.0)
-            if collected > 0:
+            if collected > 0 and _in_rev_range(eff_date):
                 total_revenue += collected
+                revenue_count += 1
                 m_key = _norm_method(b.payment_method)
                 if m_key not in pm_totals:
                     pm_totals[m_key] = {'method': m_key, 'count': 0, 'total': 0.0}
@@ -765,6 +796,10 @@ def get_dashboard_stats():
 
         return jsonify({
             'success': True,
+            'filteredByDate': has_rev_filter,
+            'revenueDateFrom': rev_date_from.isoformat() if rev_date_from else None,
+            'revenueDateTo': rev_date_to.isoformat() if rev_date_to else None,
+            'revenueCount': revenue_count,
             'today': {
                 'bills': today_count,
                 'sales': round(today_sales, 2),

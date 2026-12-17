@@ -12,6 +12,7 @@ from app.models.quotation import Quotation, QuotationItem
 from app.models.purchase_order import PurchaseOrder, PurchaseOrderItem, ensure_purchase_order_schema
 from app.models.service import Service, ServiceBillItem
 from app.models.supplier import Supplier, Item, ensure_supplier_schema
+from app.models.customer import Customer, ensure_customer_schema
 from app.models.usertype import UserType
 from app.models.enquiry import Enquiry
 from app.models.expense import Expense, ExpensePartialPayment, ensure_expense_schema
@@ -48,6 +49,8 @@ __all__ = [
     'Supplier',
     'Item',
     'ensure_supplier_schema',
+    'Customer',
+    'ensure_customer_schema',
     'UserType',
     'Enquiry',
     'Expense',

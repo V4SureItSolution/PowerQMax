@@ -13,8 +13,17 @@ class PurchaseBill(db.Model):
     row_no           = db.Column(db.Integer, nullable=False)          # 1-40
     bill_date        = db.Column(db.Date)
     supplier         = db.Column(db.String(200))
+    supplier_id      = db.Column(db.Integer)
+    attn             = db.Column(db.String(200))
+    supplier_phone   = db.Column(db.String(50))
+    supplier_email   = db.Column(db.String(200))
+    supplier_address = db.Column(db.Text)
     supplier_gst_no  = db.Column(db.String(50))
     bill_no          = db.Column(db.String(100))
+    delivery_date    = db.Column(db.Date)
+    deliver_to       = db.Column(db.Text)
+    your_quote_ref   = db.Column(db.String(100))
+    po_status        = db.Column(db.String(50), default='issued')
     title            = db.Column(db.String(200))                      # e.g. "MATERIAL LIST & PRICE"
     project_subtitle = db.Column(db.String(300))                      # e.g. "Fire Alarm Containment..."
     description      = db.Column(db.Text)
@@ -47,9 +56,18 @@ class PurchaseBill(db.Model):
             'rowNo':           self.row_no,
             'billDate':        self.bill_date.isoformat() if self.bill_date else None,
             'supplier':        self.supplier,
+            'supplierId':      self.supplier_id,
+            'attn':            self.attn or '',
+            'supplierPhone':   self.supplier_phone or '',
+            'supplierEmail':   self.supplier_email or '',
+            'supplierAddress': self.supplier_address or '',
             'supplierGstNo':   self.supplier_gst_no,
             'billNo':          self.bill_no,
-            'title':           self.title or 'MATERIAL LIST & PRICE',
+            'deliveryDate':    self.delivery_date.isoformat() if self.delivery_date else None,
+            'deliverTo':       self.deliver_to or '',
+            'yourQuoteRef':    self.your_quote_ref or '',
+            'poStatus':        self.po_status or 'issued',
+            'title':           'PURCHASE ORDER',
             'projectSubtitle': self.project_subtitle or '',
             'description':     self.description,
             'sections':        sections,
@@ -77,8 +95,17 @@ def ensure_purchase_bill_schema(engine=None):
                 ('row_no', 'INT NOT NULL DEFAULT 1'),
                 ('bill_date', 'DATE NULL'),
                 ('supplier', 'VARCHAR(200) NULL'),
+                ('supplier_id', 'INT NULL'),
+                ('attn', 'VARCHAR(200) NULL'),
+                ('supplier_phone', 'VARCHAR(50) NULL'),
+                ('supplier_email', 'VARCHAR(200) NULL'),
+                ('supplier_address', 'TEXT NULL'),
                 ('supplier_gst_no', 'VARCHAR(50) NULL'),
                 ('bill_no', 'VARCHAR(100) NULL'),
+                ('delivery_date', 'DATE NULL'),
+                ('deliver_to', 'TEXT NULL'),
+                ('your_quote_ref', 'VARCHAR(100) NULL'),
+                ('po_status', "VARCHAR(50) DEFAULT 'issued'"),
                 ('title', 'VARCHAR(200) NULL'),
                 ('project_subtitle', 'VARCHAR(300) NULL'),
                 ('description', 'TEXT NULL'),

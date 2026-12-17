@@ -13,11 +13,14 @@ import {
   FaCoins,
   FaArrowRight,
   FaInfoCircle,
+  FaBuilding,
+  FaFileInvoice,
 } from "react-icons/fa";
 import { Eye, Pencil, Printer, Trash2 } from "lucide-react";
 import { POWERQ_LOGO_BASE64, BCA_LOGO_BASE64, COMPANY_STAMP_BASE64 } from "../assets/invoiceLogos";
 import { ActionGroup, ActionBtn } from "./ActionMenu";
 import TermsConditionsEditor, { formatTermLineHtml } from "./TermsConditionsEditor";
+import { SgPhoneInput } from "../utils/sgPhone";
 
 const COMPANY_STAMP_CSS = `
   .pqm-stamp-block { display: inline-flex; flex-direction: column; align-items: flex-start; page-break-inside: avoid; break-inside: avoid; }
@@ -240,6 +243,37 @@ const escapeHtml = (str) =>
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
 
+const DEFAULT_DELIVER_TO =
+  "PowerQ Max Engineering Pte Ltd\n10 Jalan Besar, #15-02, Sim Lim Tower, Singapore 208787";
+
+const PO_STATUS_OPTIONS = [
+  { value: "issued", label: "Issued" },
+  { value: "draft", label: "Draft" },
+  { value: "partially_received", label: "Partially Received" },
+  { value: "completed", label: "Completed / Received" },
+  { value: "cancelled", label: "Cancelled" },
+];
+
+const formatPoStatusLabel = (val) => {
+  const found = PO_STATUS_OPTIONS.find((o) => o.value === String(val || "").toLowerCase());
+  return found ? found.label : (val || "Issued");
+};
+
+const getPoStatusStyle = (val) => {
+  switch (String(val || "issued").toLowerCase()) {
+    case "completed":
+      return { bg: "rgba(16,185,129,0.16)", color: "#34d399", border: "rgba(16,185,129,0.35)" };
+    case "partially_received":
+      return { bg: "rgba(245,158,11,0.16)", color: "#fbbf24", border: "rgba(245,158,11,0.35)" };
+    case "draft":
+      return { bg: "rgba(148,163,184,0.16)", color: "#cbd5e1", border: "rgba(148,163,184,0.35)" };
+    case "cancelled":
+      return { bg: "rgba(239,68,68,0.16)", color: "#f87171", border: "rgba(239,68,68,0.35)" };
+    default:
+      return { bg: "rgba(56,189,248,0.16)", color: "#38bdf8", border: "rgba(56,189,248,0.35)" };
+  }
+};
+
 const PurchaseBills = () => {
   const navigate = useNavigate();
 
@@ -259,6 +293,10 @@ const PurchaseBills = () => {
   const [search, setSearch] = useState("");
   const [filterPeriod, setFilterPeriod] = useState("All");
   const [filterTaxCode, setFilterTaxCode] = useState("ALL");
+  const [filterStatus, setFilterStatus] = useState("ALL");
+  const [filterSupplier, setFilterSupplier] = useState("ALL");
+  const [filterDateFrom, setFilterDateFrom] = useState("");
+  const [filterDateTo, setFilterDateTo] = useState("");
 
   // UI state
   const [loading, setLoading] = useState(false);
@@ -277,11 +315,19 @@ const PurchaseBills = () => {
   const initialForm = useMemo(
     () => ({
       billDate: todayIso,
+      deliveryDate: "",
       periodLabel: derivePeriodFromDate(todayIso),
       billNo: "",
-      title: "MATERIAL LIST & PRICE",
+      deliverTo: DEFAULT_DELIVER_TO,
+      poStatus: "issued",
+      title: "PURCHASE ORDER",
       projectSubtitle: "",
+      supplierId: "",
       supplier: "",
+      attn: "",
+      supplierPhone: "",
+      supplierEmail: "",
+      supplierAddress: "",
       supplierGstNo: "",
       description: "",
       taxCode: "TX",
@@ -315,6 +361,10 @@ const PurchaseBills = () => {
           period: filterPeriod,
           tax_code: filterTaxCode,
           search,
+          supplier: filterSupplier,
+          status: filterStatus,
+          date_from: filterDateFrom,
+          date_to: filterDateTo,
         },
       });
       if (res.data?.success) {
@@ -395,7 +445,82 @@ const PurchaseBills = () => {
     } finally {
       setLoading(false);
     }
-  }, [filterPeriod, filterTaxCode, search]);
+  }, [filterPeriod, filterTaxCode, search, filterSupplier, filterStatus, filterDateFrom, filterDateTo]);
+
+  const supplierFilterOptions = useMemo(() => {
+    const map = new Map();
+    suppliers.forEach((s) => {
+      const name = (s.company || s.company_name || s.name || "").trim();
+      if (name && !map.has(name.toLowerCase())) map.set(name.toLowerCase(), name);
+    });
+    bills.forEach((b) => {
+      const name = (b.supplier || "").trim();
+      if (name && !map.has(name.toLowerCase())) map.set(name.toLowerCase(), name);
+    });
+    return Array.from(map.values()).sort((a, b) => a.localeCompare(b));
+  }, [suppliers, bills]);
+
+  const filteredBills = useMemo(() => {
+    return (bills || []).filter((b) => {
+      if (filterPeriod !== "All" && (b.periodLabel || "") !== filterPeriod) return false;
+      if (filterTaxCode !== "ALL" && (b.taxCode || "").toUpperCase() !== filterTaxCode) return false;
+      if (filterSupplier !== "ALL" && (b.supplier || "").trim().toLowerCase() !== filterSupplier.toLowerCase()) {
+        return false;
+      }
+      if (filterStatus !== "ALL" && (b.poStatus || "issued").toLowerCase() !== filterStatus.toLowerCase()) {
+        return false;
+      }
+      if (filterDateFrom && (!b.billDate || b.billDate < filterDateFrom)) return false;
+      if (filterDateTo && (!b.billDate || b.billDate > filterDateTo)) return false;
+      if (search.trim()) {
+        const q = search.trim().toLowerCase();
+        const hit =
+          (b.billNo || "").toLowerCase().includes(q) ||
+          (b.supplier || "").toLowerCase().includes(q) ||
+          (b.attn || "").toLowerCase().includes(q) ||
+          (b.supplierGstNo || "").toLowerCase().includes(q) ||
+          (b.description || "").toLowerCase().includes(q) ||
+          (b.projectSubtitle || "").toLowerCase().includes(q) ||
+          (b.periodLabel || "").toLowerCase().includes(q);
+        if (!hit) return false;
+      }
+      return true;
+    });
+  }, [bills, filterPeriod, filterTaxCode, filterSupplier, filterStatus, filterDateFrom, filterDateTo, search]);
+
+  const displayStats = useMemo(() => {
+    const hasExtraClientFilter =
+      filterStatus !== "ALL" || filterSupplier !== "ALL" || filterDateFrom || filterDateTo;
+    if (!hasExtraClientFilter && filteredBills.length === bills.length && stats.count === bills.length) {
+      return stats;
+    }
+    return {
+      count: filteredBills.length,
+      amountExclGst: filteredBills.reduce((s, b) => s + (parseFloat(b.amountExclGst) || 0), 0),
+      gstPaid: filteredBills.reduce((s, b) => s + (parseFloat(b.gstPaid) || 0), 0),
+      gstClaimable: filteredBills.reduce((s, b) => s + (parseFloat(b.gstClaimable) || 0), 0),
+      total: filteredBills.reduce((s, b) => s + (parseFloat(b.total) || 0), 0),
+    };
+  }, [filteredBills, bills, stats, filterStatus, filterSupplier, filterDateFrom, filterDateTo]);
+
+  const activeFilterCount =
+    (search.trim() ? 1 : 0) +
+    (filterPeriod !== "All" ? 1 : 0) +
+    (filterTaxCode !== "ALL" ? 1 : 0) +
+    (filterStatus !== "ALL" ? 1 : 0) +
+    (filterSupplier !== "ALL" ? 1 : 0) +
+    (filterDateFrom ? 1 : 0) +
+    (filterDateTo ? 1 : 0);
+
+  const handleClearFilters = () => {
+    setSearch("");
+    setFilterPeriod("All");
+    setFilterTaxCode("ALL");
+    setFilterStatus("ALL");
+    setFilterSupplier("ALL");
+    setFilterDateFrom("");
+    setFilterDateTo("");
+  };
 
   useEffect(() => {
     loadBills();
@@ -495,11 +620,26 @@ const PurchaseBills = () => {
     syncSectionAmountsToTotals(next);
   };
 
+  const getNextPoNumber = useCallback(() => {
+    const nums = (bills || []).map((b) => {
+      const m = String(b.billNo || "").match(/(\d+)$/);
+      return m ? parseInt(m[1], 10) : 0;
+    });
+    const maxNum = nums.length > 0 ? Math.max(...nums, 0) : 0;
+    return `PQM-PO-${String(maxNum + 1).padStart(4, "0")}`;
+  }, [bills]);
+
   const handleOpenAdd = () => {
     setEditingBill(null);
     setManualPeriodOverride(false);
     setManualGstOverride(false);
-    setFormData(initialForm);
+    setFormData({
+      ...initialForm,
+      billNo: getNextPoNumber(),
+      deliverTo: DEFAULT_DELIVER_TO,
+      poStatus: "issued",
+      title: "PURCHASE ORDER",
+    });
     setShowFormModal(true);
   };
 
@@ -508,14 +648,33 @@ const PurchaseBills = () => {
     setManualPeriodOverride(true);
     setManualGstOverride((parseFloat(bill.gstPaid) || 0) > 0);
     const resolved = resolveBillSections(bill);
+    const matchedSup = suppliers.find(
+      (s) =>
+        (bill.supplierId && Number(s.id) === Number(bill.supplierId)) ||
+        (s.company || s.company_name || s.name || "").trim().toLowerCase() ===
+          (bill.supplier || "").trim().toLowerCase()
+    );
+    const supCompany = bill.supplier || matchedSup?.company || matchedSup?.company_name || "";
+    const fallbackAttn =
+      matchedSup?.name && matchedSup.name.trim().toLowerCase() !== supCompany.trim().toLowerCase()
+        ? matchedSup.name
+        : "";
     setFormData({
       billDate: bill.billDate || todayIso,
+      deliveryDate: bill.deliveryDate || "",
       periodLabel: bill.periodLabel || derivePeriodFromDate(bill.billDate || todayIso),
-      billNo: bill.billNo || "",
-      title: bill.title || "MATERIAL LIST & PRICE",
+      billNo: bill.billNo || `PQM-PO-${String(bill.id || 1).padStart(4, "0")}`,
+      deliverTo: bill.deliverTo || DEFAULT_DELIVER_TO,
+      poStatus: bill.poStatus || "issued",
+      title: "PURCHASE ORDER",
       projectSubtitle: bill.projectSubtitle || bill.description || "",
+      supplierId: bill.supplierId || matchedSup?.id || "",
       supplier: bill.supplier || "",
-      supplierGstNo: bill.supplierGstNo || "",
+      attn: bill.attn || fallbackAttn || "",
+      supplierPhone: bill.supplierPhone || matchedSup?.phone || matchedSup?.hp || "",
+      supplierEmail: bill.supplierEmail || matchedSup?.email || "",
+      supplierAddress: bill.supplierAddress || matchedSup?.address || "",
+      supplierGstNo: bill.supplierGstNo || matchedSup?.gst_number || matchedSup?.gstNumber || matchedSup?.uen || "",
       description: bill.description || "",
       taxCode: bill.taxCode || "TX",
       amountExclGst: bill.amountExclGst ?? "",
@@ -526,16 +685,60 @@ const PurchaseBills = () => {
     setShowFormModal(true);
   };
 
-  const handleSupplierChange = (val) => {
-    const matched = suppliers.find(
-      (s) => (s.name || s.company_name || "").trim().toLowerCase() === val.trim().toLowerCase()
-    );
+  const handleSupplierSelect = (supplierIdVal) => {
+    if (!supplierIdVal) {
+      setFormData((prev) => ({ ...prev, supplierId: "" }));
+      return;
+    }
+    const sup = suppliers.find((s) => String(s.id) === String(supplierIdVal));
+    if (!sup) return;
+    const companyName = sup.company || sup.company_name || sup.name || "";
+    const contactName =
+      sup.name && sup.name.trim().toLowerCase() !== companyName.trim().toLowerCase()
+        ? sup.name
+        : sup.name || "";
     setFormData((prev) => ({
       ...prev,
-      supplier: val,
-      supplierGstNo:
-        matched?.gst_number || matched?.gstNumber || matched?.uen || prev.supplierGstNo,
+      supplierId: String(sup.id),
+      supplier: companyName,
+      attn: contactName,
+      supplierPhone: sup.phone || sup.hp || "",
+      supplierEmail: sup.email || "",
+      supplierAddress: sup.address || "",
+      supplierGstNo: sup.gst_number || sup.gstNumber || sup.uen || prev.supplierGstNo,
     }));
+  };
+
+  const resolveSupplierMeta = (row) => {
+    const rawSup = (row?.supplier || "").trim();
+    const lower = rawSup.toLowerCase();
+    const matched = suppliers.find(
+      (s) =>
+        (row?.supplierId && Number(s.id) === Number(row.supplierId)) ||
+        (lower &&
+          ((s.company || s.company_name || "").trim().toLowerCase() === lower ||
+            (s.name || "").trim().toLowerCase() === lower))
+    );
+    const companyName = rawSup || matched?.company || matched?.company_name || matched?.name || "—";
+    const matchedAttn =
+      matched?.name && matched.name.trim().toLowerCase() !== companyName.toLowerCase()
+        ? matched.name
+        : matched?.name || "";
+    const attnName = (row?.attn || "").trim() || matchedAttn || "—";
+    const address = (row?.supplierAddress || "").trim() || matched?.address || "—";
+    const tel =
+      (row?.supplierPhone || "").trim() ||
+      [matched?.phone, matched?.hp].filter(Boolean).join(" / ") ||
+      "—";
+    const email = (row?.supplierEmail || "").trim() || matched?.email || "—";
+    return {
+      supplier: companyName,
+      attn: attnName,
+      address,
+      tel,
+      email,
+      gstNo: row?.supplierGstNo || matched?.gst_number || matched?.gstNumber || matched?.uen || "—",
+    };
   };
 
   const handleSaveBill = async (e) => {
@@ -571,11 +774,19 @@ const PurchaseBills = () => {
 
       const payload = {
         billDate: formData.billDate,
+        deliveryDate: formData.deliveryDate || null,
         periodLabel: formData.periodLabel.trim() || derivePeriodFromDate(formData.billDate),
         billNo: formData.billNo.trim(),
-        title: (formData.title || "MATERIAL LIST & PRICE").trim(),
+        deliverTo: formData.deliverTo.trim(),
+        poStatus: formData.poStatus || "issued",
+        title: "PURCHASE ORDER",
         projectSubtitle: formData.projectSubtitle.trim(),
+        supplierId: formData.supplierId ? Number(formData.supplierId) : null,
         supplier: formData.supplier.trim(),
+        attn: formData.attn.trim(),
+        supplierPhone: formData.supplierPhone.trim(),
+        supplierEmail: formData.supplierEmail.trim(),
+        supplierAddress: formData.supplierAddress.trim(),
         supplierGstNo: formData.supplierGstNo.trim(),
         description: summaryDesc,
         sections: cleanedSections,
@@ -615,11 +826,11 @@ const PurchaseBills = () => {
   };
 
   const handlePrintRegister = () => {
-    if (bills.length === 0) {
+    if (filteredBills.length === 0) {
       notify("No purchase orders to print", true);
       return;
     }
-    const rowsHtml = bills
+    const rowsHtml = filteredBills
       .map(
         (r, i) => `
       <tr>
@@ -676,10 +887,10 @@ const PurchaseBills = () => {
         <tbody>${rowsHtml}</tbody>
         <tfoot><tr>
           <td colspan="7">TOTAL</td>
-          <td style="text-align:right;">$${fmt(stats.amountExclGst)}</td>
-          <td style="text-align:right;">$${fmt(stats.gstPaid)}</td>
-          <td style="text-align:right;">$${fmt(stats.gstClaimable)}</td>
-          <td style="text-align:right;">$${fmt(stats.total)}</td>
+          <td style="text-align:right;">$${fmt(displayStats.amountExclGst)}</td>
+          <td style="text-align:right;">$${fmt(displayStats.gstPaid)}</td>
+          <td style="text-align:right;">$${fmt(displayStats.gstClaimable)}</td>
+          <td style="text-align:right;">$${fmt(displayStats.total)}</td>
         </tr></tfoot>
       </table>
       <div class="stamp-wrap">${renderCompanyStampBlock()}</div>
@@ -690,13 +901,15 @@ const PurchaseBills = () => {
 
   const handlePrintSingleBill = (row) => {
     const meta = resolveBillSections(row);
+    const supMeta = resolveSupplierMeta(row);
     const grandExcl = meta.totalItems > 0 ? meta.grandTotal : (parseFloat(row.amountExclGst) || 0);
-    const docTitle = escapeHtml(row.title || "MATERIAL LIST & PRICE");
-    const subParts = [
-      (row.projectSubtitle || row.description || "").trim(),
-      row.billDate ? `Date: ${formatDateDMY(row.billDate)}` : "",
-    ].filter(Boolean);
-    const subtitleLine = escapeHtml(subParts.join("  ·  "));
+    const gstAmt = parseFloat(row.gstPaid) || 0;
+    const grandTotalWithGst = parseFloat(row.total) || (grandExcl + gstAmt);
+    const gstLabel =
+      gstAmt > 0 && grandExcl > 0 && Math.abs(gstAmt - (grandExcl * gstRate) / 100) < 0.05
+        ? `GST (${gstRate}%)`
+        : "GST";
+    const docTitle = "PURCHASE ORDER";
 
     const sectionsHtml = meta.sections
       .map((sec) => {
@@ -725,18 +938,6 @@ const PurchaseBills = () => {
       })
       .join("");
 
-    const summaryRowsHtml = meta.sections
-      .map(
-        (sec) => `
-        <tr>
-          <td>${escapeHtml(sec.summaryLabel || sec.title || `Section ${sec.code}`)}</td>
-          <td style="text-align:center;">${sec.itemCount}</td>
-          <td style="text-align:right;">${fmt(sec.subtotal)}</td>
-        </tr>
-      `
-      )
-      .join("");
-
     const notesLines = String(row.notes || DEFAULT_TEMPLATE_NOTES)
       .split(/\r?\n/)
       .map((l) => l.trim())
@@ -753,25 +954,28 @@ const PurchaseBills = () => {
         .hdr-mid h2 { margin: 0; color: #1f4e8c; font-size: 15px; letter-spacing: 0.3px; font-weight: 800; }
         .hdr-mid .tagline { margin: 1px 0; font-size: 8.5px; color: #2b5b9e; font-weight: 700; }
         .hdr-mid p { margin: 0.5px 0; font-size: 8px; color: #475569; }
-        .doc-title { text-align: center; color: #1f4e8c; font-size: 14.5px; font-weight: 800; margin: 2px 0 1px; letter-spacing: 0.4px; }
-        .doc-sub { text-align: center; color: #475569; font-size: 8.8px; margin-bottom: 6px; }
+        .doc-title { text-align: center; color: #1f4e8c; font-size: 14.5px; font-weight: 800; margin: 2px 0 7px; letter-spacing: 0.4px; }
+        .meta-wrapper { display: flex; justify-content: space-between; gap: 14px; margin-bottom: 7px; width: 100%; border: 1px solid #c5cdd9; border-radius: 3px; padding: 5px 8px; background: #f8fafd; }
+        .meta-table { border-collapse: collapse; }
+        .meta-left { width: 58%; }
+        .meta-right { width: 40%; }
+        .meta-label { color: #1f3c73; font-weight: 700; font-size: 8.2px; padding: 1.5px 6px 1.5px 0; vertical-align: top; white-space: nowrap; width: 82px; }
+        .meta-val { font-size: 8.2px; padding: 1.5px 4px; color: #111827; vertical-align: top; }
         table.main { width: 100%; border-collapse: collapse; margin-bottom: 8px; }
         table.main th, table.main td { border: 1px solid #c5cdd9; padding: 2.3px 5px; font-size: 8.4px; line-height: 1.2; }
         table.main th { background: #1f3c73; color: #fff; font-weight: 700; text-align: left; border-color: #1f3c73; }
         tr.sec-row td { background: #d9e1f2; color: #1f3c73; font-weight: 800; border-color: #c5cdd9; }
-        tr.total-row td.note-cell { border: none; font-style: italic; color: #475569; padding-left: 0; font-size: 8.2px; }
+        tr.sub-row td.note-cell, tr.total-row td.note-cell { border: none; font-style: italic; color: #475569; padding-left: 0; font-size: 8.2px; }
+        tr.sub-row td.sub-lbl { background: #eef2f8; color: #1f3c73; font-weight: 700; text-align: center; font-size: 8.8px; border-color: #c5cdd9; }
+        tr.sub-row td.sub-val { background: #eef2f8; color: #111827; font-weight: 700; text-align: right; font-size: 8.8px; border-color: #c5cdd9; }
         tr.total-row td.tot-lbl { background: #1f3c73; color: #fff; font-weight: 800; text-align: center; font-size: 9.5px; border-color: #1f3c73; }
         tr.total-row td.tot-val { background: #1f3c73; color: #fff; font-weight: 800; text-align: right; font-size: 9.5px; border-color: #1f3c73; }
         .sec-heading { color: #1f4e8c; font-size: 10px; font-weight: 800; margin: 6px 0 3px; letter-spacing: 0.3px; }
-        table.summary { width: 100%; border-collapse: collapse; margin-bottom: 6px; }
-        table.summary th, table.summary td { border: 1px solid #c5cdd9; padding: 2.5px 6px; font-size: 8.4px; }
-        table.summary th { background: #1f3c73; color: #fff; font-weight: 700; text-align: left; border-color: #1f3c73; }
-        table.summary tfoot td { background: #eef2f8; font-weight: 800; color: #111827; }
-        .bottom-row { display: flex; justify-content: space-between; align-items: flex-end; gap: 14px; margin-top: 4px; page-break-inside: avoid; }
-        .notes-box { flex: 1; }
-        .notes-list { margin: 2px 0 0; padding-left: 0; list-style: none; font-size: 8.2px; color: #334155; line-height: 1.28; }
-        .notes-list li { margin-bottom: 1.5px; }
-        .stamp-wrap { flex-shrink: 0; transform: scale(0.78); transform-origin: bottom right; }
+        .terms-block { margin-top: 6px; page-break-inside: avoid; }
+        .notes-list { margin: 3px 0 0; padding-left: 18px; list-style-type: decimal; list-style-position: outside; font-size: 8.2px; color: #334155; line-height: 1.32; }
+        .notes-list li { margin-bottom: 2px; padding-left: 2px; }
+        .stamp-footer { display: flex; justify-content: flex-start; margin-top: 12px; page-break-inside: avoid; break-inside: avoid; }
+        .stamp-wrap { flex-shrink: 0; transform: scale(0.84); transform-origin: bottom left; }
         ${COMPANY_STAMP_CSS}
       </style></head><body>
       <div class="hdr">
@@ -786,7 +990,24 @@ const PurchaseBills = () => {
         <img src="${BCA_LOGO_BASE64}" alt="BCA" />
       </div>
       <div class="doc-title">${docTitle}</div>
-      ${subtitleLine ? `<div class="doc-sub">${subtitleLine}</div>` : ""}
+      <div class="meta-wrapper">
+        <table class="meta-table meta-left">
+          <tr><td class="meta-label">Supplier:</td><td class="meta-val"><strong>${escapeHtml(supMeta.supplier)}</strong></td></tr>
+          <tr><td class="meta-label">Attn:</td><td class="meta-val">${escapeHtml(supMeta.attn)}</td></tr>
+          <tr><td class="meta-label">Address:</td><td class="meta-val">${escapeHtml(supMeta.address).replace(/\n/g, "<br/>")}</td></tr>
+          <tr><td class="meta-label">Tel:</td><td class="meta-val">${escapeHtml(supMeta.tel)}</td></tr>
+          <tr><td class="meta-label">Email:</td><td class="meta-val">${escapeHtml(supMeta.email)}</td></tr>
+        </table>
+        <table class="meta-table meta-right">
+          <tr><td class="meta-label">PO No.:</td><td class="meta-val"><strong>${escapeHtml(row.billNo || `PQM-PO-${String(row.id || 1).padStart(4, "0")}`)}</strong></td></tr>
+          <tr><td class="meta-label">PO Date:</td><td class="meta-val">${escapeHtml(formatDateDMY(row.billDate) || "—")}</td></tr>
+          <tr><td class="meta-label">Delivery Date:</td><td class="meta-val">${escapeHtml(row.deliveryDate ? formatDateDMY(row.deliveryDate) : "—")}</td></tr>
+          <tr><td class="meta-label">Delivery Address:</td><td class="meta-val">${escapeHtml(row.deliverTo || DEFAULT_DELIVER_TO).replace(/\n/g, "<br/>")}</td></tr>
+          <tr><td class="meta-label">Status:</td><td class="meta-val">${escapeHtml(formatPoStatusLabel(row.poStatus))}</td></tr>
+          <tr><td class="meta-label">Period / Tax:</td><td class="meta-val">${escapeHtml(row.periodLabel || "—")} · ${escapeHtml(row.taxCode || "TX")}</td></tr>
+          <tr><td class="meta-label">GST Reg / UEN:</td><td class="meta-val">${escapeHtml(supMeta.gstNo)}</td></tr>
+        </table>
+      </div>
       <table class="main">
         <thead>
           <tr>
@@ -800,52 +1021,34 @@ const PurchaseBills = () => {
         </thead>
         <tbody>${sectionsHtml}</tbody>
         <tfoot>
+          ${gstAmt > 0 ? `
+          <tr class="sub-row">
+            <td colspan="4" class="note-cell">Prices exclude delivery.</td>
+            <td class="sub-lbl">SUBTOTAL</td>
+            <td class="sub-val">$${fmt(grandExcl)}</td>
+          </tr>
+          ` : ""}
+          <tr class="sub-row">
+            <td colspan="4" class="note-cell">${gstAmt > 0 ? "" : "Prices exclude GST and delivery."}</td>
+            <td class="sub-lbl">${gstLabel}</td>
+            <td class="sub-val">$${fmt(gstAmt)}</td>
+          </tr>
           <tr class="total-row">
-            <td colspan="4" class="note-cell">Prices exclude GST and delivery.</td>
+            <td colspan="4" class="note-cell"></td>
             <td class="tot-lbl">TOTAL</td>
-            <td class="tot-val">$${fmt(grandExcl)}</td>
+            <td class="tot-val">$${fmt(grandTotalWithGst)}</td>
           </tr>
         </tfoot>
       </table>
-      <div class="sec-heading">SUMMARY</div>
-      <table class="summary">
-        <thead>
-          <tr>
-            <th>Section</th>
-            <th style="width:96px;text-align:center;">No. of items</th>
-            <th style="width:110px;text-align:right;">Amount (S$)</th>
-          </tr>
-        </thead>
-        <tbody>${summaryRowsHtml}</tbody>
-        <tfoot>
-          <tr>
-            <td>TOTAL (excluding GST)</td>
-            <td style="text-align:center;">${meta.totalItems}</td>
-            <td style="text-align:right;">$${fmt(grandExcl)}</td>
-          </tr>
-          ${(parseFloat(row.gstPaid) || 0) > 0 ? `
-          <tr>
-            <td>Add: GST (${escapeHtml(row.taxCode || "TX")} — Claimable: $${fmt(row.gstClaimable)})</td>
-            <td style="text-align:center;">—</td>
-            <td style="text-align:right;">$${fmt(row.gstPaid)}</td>
-          </tr>
-          <tr>
-            <td>TOTAL (including GST)</td>
-            <td style="text-align:center;">${meta.totalItems}</td>
-            <td style="text-align:right;">$${fmt(row.total)}</td>
-          </tr>
-          ` : ""}
-        </tfoot>
-      </table>
-      <div class="bottom-row">
-        <div class="notes-box">
-          ${notesLines.length > 0 ? `
-            <div class="sec-heading" style="margin-top:0;">TERMS &amp; CONDITIONS</div>
-            <ol class="notes-list" style="padding-left:16px;">
-              ${notesLines.map(formatTermLineHtml).filter(Boolean).join("")}
-            </ol>
-          ` : ""}
-        </div>
+      ${notesLines.length > 0 ? `
+      <div class="terms-block">
+        <div class="sec-heading" style="margin-top:2px;">TERMS &amp; CONDITIONS</div>
+        <ol class="notes-list">
+          ${notesLines.map(formatTermLineHtml).filter(Boolean).join("")}
+        </ol>
+      </div>
+      ` : ""}
+      <div class="stamp-footer">
         <div class="stamp-wrap">${renderCompanyStampBlock()}</div>
       </div>
       ${DOC_PRINT_SCRIPT}
@@ -1081,9 +1284,9 @@ const PurchaseBills = () => {
             <FaFileInvoiceDollar />
           </div>
           <div>
-            <div style={{ fontSize: "12px", color: "#94a3b8" }}>Total Bills ({stats.count})</div>
+            <div style={{ fontSize: "12px", color: "#94a3b8" }}>Total Orders ({displayStats.count})</div>
             <div style={{ fontSize: "21px", fontWeight: "700", color: "#ffffff", marginTop: "2px" }}>
-              ${fmt(stats.amountExclGst)}
+              ${fmt(displayStats.amountExclGst)}
             </div>
             <div style={{ fontSize: "11px", color: "#64748b" }}>Amount Excl. GST</div>
           </div>
@@ -1096,7 +1299,7 @@ const PurchaseBills = () => {
           <div>
             <div style={{ fontSize: "12px", color: "#94a3b8" }}>Total GST Paid</div>
             <div style={{ fontSize: "21px", fontWeight: "700", color: "#fbbf24", marginTop: "2px" }}>
-              ${fmt(stats.gstPaid)}
+              ${fmt(displayStats.gstPaid)}
             </div>
             <div style={{ fontSize: "11px", color: "#64748b" }}>Paid to Suppliers</div>
           </div>
@@ -1109,7 +1312,7 @@ const PurchaseBills = () => {
           <div>
             <div style={{ fontSize: "12px", color: "#94a3b8" }}>GST Claimable (F5 Box 7)</div>
             <div style={{ fontSize: "21px", fontWeight: "700", color: "#10b981", marginTop: "2px" }}>
-              ${fmt(stats.gstClaimable)}
+              ${fmt(displayStats.gstClaimable)}
             </div>
             <div style={{ fontSize: "11px", color: "#64748b" }}>TX &amp; IM Input Tax</div>
           </div>
@@ -1122,7 +1325,7 @@ const PurchaseBills = () => {
           <div>
             <div style={{ fontSize: "12px", color: "#94a3b8" }}>Grand Total</div>
             <div style={{ fontSize: "21px", fontWeight: "700", color: "#c084fc", marginTop: "2px" }}>
-              ${fmt(stats.total)}
+              ${fmt(displayStats.total)}
             </div>
             <div style={{ fontSize: "11px", color: "#64748b" }}>Inclusive of GST</div>
           </div>
@@ -1130,12 +1333,24 @@ const PurchaseBills = () => {
       </div>
 
       {/* Filter & Search Bar */}
-      <div style={styles.filterBar}>
-        <div style={{ display: "flex", alignItems: "center", gap: "8px", flex: 1, minWidth: "220px" }}>
-          <FaSearch color="#64748b" />
+      <div
+        style={{
+          backgroundColor: "#1e293b",
+          padding: "12px 16px",
+          borderRadius: "12px",
+          border: "1px solid #334155",
+          marginBottom: "18px",
+          display: "flex",
+          flexWrap: "wrap",
+          gap: "10px",
+          alignItems: "center",
+        }}
+      >
+        <div style={{ display: "flex", alignItems: "center", gap: "8px", flex: "1 1 240px", minWidth: "200px" }}>
+          <FaSearch color="#64748b" style={{ flexShrink: 0 }} />
           <input
             type="text"
-            placeholder="Search by supplier, bill #, GST reg no., description..."
+            placeholder="Search by PO #, supplier, GST reg no., description..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             style={{ ...styles.input, width: "100%" }}
@@ -1143,9 +1358,38 @@ const PurchaseBills = () => {
         </div>
 
         <select
+          aria-label="Filter by Supplier"
+          value={filterSupplier}
+          onChange={(e) => setFilterSupplier(e.target.value)}
+          style={{ ...styles.input, width: "175px", cursor: "pointer" }}
+        >
+          <option value="ALL">All Suppliers</option>
+          {supplierFilterOptions.map((supName) => (
+            <option key={supName} value={supName}>
+              {supName}
+            </option>
+          ))}
+        </select>
+
+        <select
+          aria-label="Filter by PO Status"
+          value={filterStatus}
+          onChange={(e) => setFilterStatus(e.target.value)}
+          style={{ ...styles.input, width: "145px", cursor: "pointer" }}
+        >
+          <option value="ALL">All Statuses</option>
+          {PO_STATUS_OPTIONS.map((opt) => (
+            <option key={opt.value} value={opt.value}>
+              {opt.label}
+            </option>
+          ))}
+        </select>
+
+        <select
+          aria-label="Filter by GST Period"
           value={filterPeriod}
           onChange={(e) => setFilterPeriod(e.target.value)}
-          style={{ ...styles.input, width: "170px", cursor: "pointer" }}
+          style={{ ...styles.input, width: "135px", cursor: "pointer" }}
         >
           <option value="All">All Periods</option>
           {periods.map((p) => (
@@ -1156,9 +1400,10 @@ const PurchaseBills = () => {
         </select>
 
         <select
+          aria-label="Filter by Tax Code"
           value={filterTaxCode}
           onChange={(e) => setFilterTaxCode(e.target.value)}
-          style={{ ...styles.input, width: "170px", cursor: "pointer" }}
+          style={{ ...styles.input, width: "155px", cursor: "pointer" }}
         >
           <option value="ALL">All Tax Codes</option>
           {TAX_CODE_OPTIONS.map((t) => (
@@ -1167,6 +1412,48 @@ const PurchaseBills = () => {
             </option>
           ))}
         </select>
+
+        <div style={{ display: "inline-flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
+          <span style={{ fontSize: "11px", color: "#94a3b8", fontWeight: "600" }}>From</span>
+          <input
+            aria-label="From PO Date"
+            type="date"
+            value={filterDateFrom}
+            onChange={(e) => setFilterDateFrom(e.target.value)}
+            style={{ ...styles.input, width: "136px", padding: "8px 10px" }}
+          />
+          <span style={{ fontSize: "11px", color: "#94a3b8", fontWeight: "600" }}>To</span>
+          <input
+            aria-label="To PO Date"
+            type="date"
+            value={filterDateTo}
+            onChange={(e) => setFilterDateTo(e.target.value)}
+            style={{ ...styles.input, width: "136px", padding: "8px 10px" }}
+          />
+        </div>
+
+        {activeFilterCount > 0 && (
+          <button
+            type="button"
+            onClick={handleClearFilters}
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "5px",
+              padding: "8px 12px",
+              borderRadius: "8px",
+              border: "1px solid rgba(248,113,113,0.4)",
+              backgroundColor: "rgba(239,68,68,0.12)",
+              color: "#f87171",
+              fontSize: "12px",
+              fontWeight: "600",
+              cursor: "pointer",
+              whiteSpace: "nowrap",
+            }}
+          >
+            <FaTimes size={11} /> Clear ({activeFilterCount})
+          </button>
+        )}
       </div>
 
       {/* Bills Table */}
@@ -1194,20 +1481,43 @@ const PurchaseBills = () => {
                   Loading purchase orders...
                 </td>
               </tr>
-            ) : bills.length === 0 ? (
+            ) : filteredBills.length === 0 ? (
               <tr>
                 <td colSpan="11" style={{ ...styles.td, textAlign: "center", padding: "40px", color: "#64748b" }}>
-                  No purchase orders recorded yet. Click &ldquo;+ Add Purchase Order&rdquo; to record a supplier entry.
+                  {activeFilterCount > 0
+                    ? "No purchase orders match the selected filters."
+                    : "No purchase orders recorded yet. Click \"+ Add Purchase Order\" to record a supplier entry."}
                 </td>
               </tr>
             ) : (
-              bills.map((bill) => {
+              filteredBills.map((bill) => {
                 const isClaimable = GST_CLAIMABLE.has(bill.taxCode);
+                const statusStyle = getPoStatusStyle(bill.poStatus);
                 return (
                   <tr key={bill.id}>
-                    <td style={styles.td}>{formatDate(bill.billDate)}</td>
+                    <td style={styles.td}>
+                      <div>{formatDate(bill.billDate)}</div>
+                      {bill.deliveryDate && (
+                        <div style={{ fontSize: "11px", color: "#94a3b8" }}>Del: {formatDate(bill.deliveryDate)}</div>
+                      )}
+                    </td>
                     <td style={{ ...styles.td, fontWeight: "700", color: "#38bdf8" }}>
-                      {bill.billNo || "—"}
+                      <div>{bill.billNo || "—"}</div>
+                      <span
+                        style={{
+                          display: "inline-block",
+                          marginTop: "3px",
+                          padding: "2px 7px",
+                          borderRadius: "10px",
+                          fontSize: "10px",
+                          fontWeight: "700",
+                          backgroundColor: statusStyle.bg,
+                          color: statusStyle.color,
+                          border: `1px solid ${statusStyle.border}`,
+                        }}
+                      >
+                        {formatPoStatusLabel(bill.poStatus)}
+                      </span>
                     </td>
                     <td style={styles.td}>
                       <div style={{ fontWeight: "600", color: "#ffffff" }}>{bill.supplier || "—"}</div>
@@ -1282,7 +1592,7 @@ const PurchaseBills = () => {
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px", paddingBottom: "12px", borderBottom: "1px solid #334155" }}>
               <div>
                 <h2 style={{ fontSize: "19px", fontWeight: "800", color: "#ffffff", margin: 0 }}>
-                  {editingBill ? "Edit Purchase Order — Material List & Price" : "New Purchase Order — Material List & Price"}
+                  {editingBill ? "Edit Purchase Order" : "New Purchase Order"}
                 </h2>
                 <div style={{ fontSize: "12px", color: "#94a3b8", marginTop: "3px" }}>
                   Organize items into Sections A, B, C... with live Subtotals, Summary &amp; GST Input Tax calculation
@@ -1297,35 +1607,122 @@ const PurchaseBills = () => {
             </div>
 
             <form onSubmit={handleSaveBill}>
-              {/* Document & Supplier Metadata */}
-              <div style={{ background: "#0f172a", border: "1px solid #334155", borderRadius: "10px", padding: "14px", marginBottom: "16px" }}>
+              {/* Supplier Information (matches Purchase Order template) */}
+              <div style={{ background: "#0f172a", border: "1px solid #334155", borderRadius: "10px", padding: "14px", marginBottom: "14px" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "13px", fontWeight: "700", color: "#38bdf8", marginBottom: "12px" }}>
+                  <FaBuilding /> Supplier Information
+                </div>
+
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "12px", marginBottom: "12px" }}>
+                  <div>
+                    <label style={{ display: "block", fontSize: "11px", color: "#94a3b8", marginBottom: "4px", fontWeight: "600" }}>
+                      Select Existing Supplier (Auto-fill)
+                    </label>
+                    <select
+                      value={formData.supplierId}
+                      onChange={(e) => handleSupplierSelect(e.target.value)}
+                      style={{ ...styles.input, width: "100%", cursor: "pointer" }}
+                    >
+                      <option value="">-- Type manually or select supplier --</option>
+                      {suppliers.map((s) => {
+                        const label = s.company || s.company_name || s.name || `Supplier #${s.id}`;
+                        const phoneTag = s.phone ? ` (${s.phone})` : "";
+                        return (
+                          <option key={s.id} value={s.id}>
+                            {label}{phoneTag}
+                          </option>
+                        );
+                      })}
+                    </select>
+                  </div>
+                  <div>
+                    <label style={{ display: "block", fontSize: "11px", color: "#94a3b8", marginBottom: "4px", fontWeight: "600" }}>
+                      Supplier / Company Name *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="e.g. ITE ELECTRIC SYSTEMS CO PTE.LTD"
+                      value={formData.supplier}
+                      onChange={(e) => setFormData((prev) => ({ ...prev, supplier: e.target.value }))}
+                      style={{ ...styles.input, width: "100%" }}
+                    />
+                  </div>
+                </div>
+
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))", gap: "12px", marginBottom: "12px" }}>
                   <div>
-                    <label style={{ display: "block", fontSize: "11px", color: "#94a3b8", marginBottom: "4px", fontWeight: "700", textTransform: "uppercase" }}>
-                      Document Title
+                    <label style={{ display: "block", fontSize: "11px", color: "#94a3b8", marginBottom: "4px", fontWeight: "600" }}>
+                      Attn (Contact Person)
                     </label>
                     <input
                       type="text"
-                      value={formData.title}
-                      onChange={(e) => setFormData((prev) => ({ ...prev, title: e.target.value }))}
+                      placeholder="e.g. Andy TAN"
+                      value={formData.attn}
+                      onChange={(e) => setFormData((prev) => ({ ...prev, attn: e.target.value }))}
                       style={{ ...styles.input, width: "100%" }}
                     />
                   </div>
                   <div>
-                    <label style={{ display: "block", fontSize: "11px", color: "#94a3b8", marginBottom: "4px", fontWeight: "700", textTransform: "uppercase" }}>
-                      Project / Material List Subtitle
+                    <label style={{ display: "block", fontSize: "11px", color: "#94a3b8", marginBottom: "4px", fontWeight: "600" }}>
+                      Tel (+65)
+                    </label>
+                    <SgPhoneInput
+                      value={formData.supplierPhone}
+                      onChange={(val) => setFormData((prev) => ({ ...prev, supplierPhone: val }))}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ display: "block", fontSize: "11px", color: "#94a3b8", marginBottom: "4px", fontWeight: "600" }}>
+                      Email
+                    </label>
+                    <input
+                      type="email"
+                      placeholder="supplier@company.com.sg"
+                      value={formData.supplierEmail}
+                      onChange={(e) => setFormData((prev) => ({ ...prev, supplierEmail: e.target.value }))}
+                      style={{ ...styles.input, width: "100%" }}
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label style={{ display: "block", fontSize: "11px", color: "#94a3b8", marginBottom: "4px", fontWeight: "600" }}>
+                    Supplier Address
+                  </label>
+                  <textarea
+                    rows={3}
+                    placeholder="Supplier full street & postal address"
+                    value={formData.supplierAddress}
+                    onChange={(e) => setFormData((prev) => ({ ...prev, supplierAddress: e.target.value }))}
+                    style={{ ...styles.input, width: "100%", resize: "vertical", fontFamily: "inherit" }}
+                  />
+                </div>
+              </div>
+
+              {/* Purchase Order Details */}
+              <div style={{ background: "#0f172a", border: "1px solid #334155", borderRadius: "10px", padding: "14px", marginBottom: "16px" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "13px", fontWeight: "700", color: "#38bdf8", marginBottom: "12px" }}>
+                  <FaFileInvoice /> Purchase Order Details
+                </div>
+
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 190px), 1fr))", gap: "12px", marginBottom: "12px" }}>
+                  <div>
+                    <label style={{ display: "block", fontSize: "11px", color: "#94a3b8", marginBottom: "4px", fontWeight: "600" }}>
+                      PO Number *
                     </label>
                     <input
                       type="text"
-                      placeholder="e.g. Fire Alarm Containment - all trunking, conduit and fittings in RED"
-                      value={formData.projectSubtitle}
-                      onChange={(e) => setFormData((prev) => ({ ...prev, projectSubtitle: e.target.value }))}
+                      required
+                      placeholder="e.g. PQM-PO-0001"
+                      value={formData.billNo}
+                      onChange={(e) => setFormData((prev) => ({ ...prev, billNo: e.target.value }))}
                       style={{ ...styles.input, width: "100%" }}
                     />
                   </div>
                   <div>
-                    <label style={{ display: "block", fontSize: "11px", color: "#94a3b8", marginBottom: "4px", fontWeight: "700", textTransform: "uppercase" }}>
-                      Date *
+                    <label style={{ display: "block", fontSize: "11px", color: "#94a3b8", marginBottom: "4px", fontWeight: "600" }}>
+                      PO Date *
                     </label>
                     <input
                       type="date"
@@ -1342,29 +1739,64 @@ const PurchaseBills = () => {
                       required
                     />
                   </div>
+                  <div>
+                    <label style={{ display: "block", fontSize: "11px", color: "#94a3b8", marginBottom: "4px", fontWeight: "600" }}>
+                      Delivery Date
+                    </label>
+                    <input
+                      type="date"
+                      value={formData.deliveryDate}
+                      onChange={(e) => setFormData((prev) => ({ ...prev, deliveryDate: e.target.value }))}
+                      style={{ ...styles.input, width: "100%" }}
+                    />
+                  </div>
                 </div>
 
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(175px, 1fr))", gap: "12px" }}>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "12px", marginBottom: "12px" }}>
                   <div>
-                    <label style={{ display: "block", fontSize: "11px", color: "#94a3b8", marginBottom: "4px", fontWeight: "700", textTransform: "uppercase" }}>
-                      Supplier Name
+                    <label style={{ display: "block", fontSize: "11px", color: "#94a3b8", marginBottom: "4px", fontWeight: "600" }}>
+                      Deliver To (Delivery Address)
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={formData.deliverTo}
+                      onChange={(e) => setFormData((prev) => ({ ...prev, deliverTo: e.target.value }))}
+                      style={{ ...styles.input, width: "100%", resize: "vertical", fontFamily: "inherit" }}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ display: "block", fontSize: "11px", color: "#94a3b8", marginBottom: "4px", fontWeight: "600" }}>
+                      PO Status
+                    </label>
+                    <select
+                      value={formData.poStatus}
+                      onChange={(e) => setFormData((prev) => ({ ...prev, poStatus: e.target.value }))}
+                      style={{ ...styles.input, width: "100%", cursor: "pointer" }}
+                    >
+                      {PO_STATUS_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 185px), 1fr))", gap: "12px" }}>
+                  <div>
+                    <label style={{ display: "block", fontSize: "11px", color: "#94a3b8", marginBottom: "4px", fontWeight: "600" }}>
+                      Project / Material List Subtitle
                     </label>
                     <input
                       type="text"
-                      list="pb-suppliers-list"
-                      placeholder="Type or select supplier"
-                      value={formData.supplier}
-                      onChange={(e) => handleSupplierChange(e.target.value)}
+                      placeholder="e.g. Fire Alarm Containment - trunking & fittings"
+                      value={formData.projectSubtitle}
+                      onChange={(e) => setFormData((prev) => ({ ...prev, projectSubtitle: e.target.value }))}
                       style={{ ...styles.input, width: "100%" }}
                     />
-                    <datalist id="pb-suppliers-list">
-                      {suppliers.map((s) => (
-                        <option key={s.id} value={s.name || s.company_name || ""} />
-                      ))}
-                    </datalist>
                   </div>
                   <div>
-                    <label style={{ display: "block", fontSize: "11px", color: "#94a3b8", marginBottom: "4px", fontWeight: "700", textTransform: "uppercase" }}>
+                    <label style={{ display: "block", fontSize: "11px", color: "#94a3b8", marginBottom: "4px", fontWeight: "600" }}>
                       Supplier GST Reg. No.
                     </label>
                     <input
@@ -1376,24 +1808,12 @@ const PurchaseBills = () => {
                     />
                   </div>
                   <div>
-                    <label style={{ display: "block", fontSize: "11px", color: "#94a3b8", marginBottom: "4px", fontWeight: "700", textTransform: "uppercase" }}>
-                      Supplier Bill / Inv No.
-                    </label>
-                    <input
-                      type="text"
-                      placeholder="e.g. SUP-INV-1042"
-                      value={formData.billNo}
-                      onChange={(e) => setFormData((prev) => ({ ...prev, billNo: e.target.value }))}
-                      style={{ ...styles.input, width: "100%" }}
-                    />
-                  </div>
-                  <div>
-                    <label style={{ display: "block", fontSize: "11px", color: "#94a3b8", marginBottom: "4px", fontWeight: "700", textTransform: "uppercase" }}>
+                    <label style={{ display: "block", fontSize: "11px", color: "#94a3b8", marginBottom: "4px", fontWeight: "600" }}>
                       GST Period Label
                     </label>
                     <input
                       type="text"
-                      placeholder="e.g. Nov 2026"
+                      placeholder="e.g. Dec 2026"
                       value={formData.periodLabel}
                       onChange={(e) => {
                         setManualPeriodOverride(true);
@@ -1403,7 +1823,7 @@ const PurchaseBills = () => {
                     />
                   </div>
                   <div>
-                    <label style={{ display: "block", fontSize: "11px", color: "#94a3b8", marginBottom: "4px", fontWeight: "700", textTransform: "uppercase" }}>
+                    <label style={{ display: "block", fontSize: "11px", color: "#94a3b8", marginBottom: "4px", fontWeight: "600" }}>
                       Tax Code
                     </label>
                     <select
@@ -1754,7 +2174,7 @@ const PurchaseBills = () => {
             <div style={{ ...styles.modalCard, maxWidth: "920px" }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "14px" }}>
                 <h2 style={{ fontSize: "17px", fontWeight: "700", color: "#ffffff", margin: 0 }}>
-                  {selectedBill.title || "MATERIAL LIST & PRICE"} — {selectedBill.billNo || `#${selectedBill.id}`}
+                  PURCHASE ORDER — {selectedBill.billNo || `#${selectedBill.id}`}
                 </h2>
                 <div style={{ display: "flex", gap: "8px" }}>
                   <button
@@ -1809,12 +2229,37 @@ const PurchaseBills = () => {
                   <img src={BCA_LOGO_BASE64} alt="BCA" style={{ height: "42px", objectFit: "contain" }} />
                 </div>
 
-                <div style={{ textAlign: "center", color: "#1f4e8c", fontSize: "14.5px", fontWeight: "800", marginBottom: "2px" }}>
-                  {selectedBill.title || "MATERIAL LIST & PRICE"}
-                </div>
-                <div style={{ textAlign: "center", color: "#475569", fontSize: "9.5px", marginBottom: "8px" }}>
-                  {[selectedBill.projectSubtitle || selectedBill.description, selectedBill.billDate ? `Date: ${formatDateDMY(selectedBill.billDate)}` : ""].filter(Boolean).join(" · ")}
-                </div>
+        <div style={{ textAlign: "center", color: "#1f4e8c", fontSize: "14.5px", fontWeight: "800", marginBottom: "8px" }}>
+          PURCHASE ORDER
+        </div>
+
+                {(() => {
+                  const supMeta = resolveSupplierMeta(selectedBill);
+                  return (
+                    <div style={{ display: "flex", justifyContent: "space-between", gap: "16px", flexWrap: "wrap", border: "1px solid #c5cdd9", borderRadius: "4px", padding: "6px 10px", marginBottom: "10px", background: "#f8fafd", fontSize: "9px" }}>
+                      <table style={{ borderCollapse: "collapse", flex: "1 1 260px" }}>
+                        <tbody>
+                          <tr><td style={{ color: "#1f3c73", fontWeight: "700", width: "76px", padding: "1.5px 4px" }}>Supplier:</td><td style={{ fontWeight: "700" }}>{supMeta.supplier}</td></tr>
+                          <tr><td style={{ color: "#1f3c73", fontWeight: "700", padding: "1.5px 4px" }}>Attn:</td><td>{supMeta.attn}</td></tr>
+                          <tr><td style={{ color: "#1f3c73", fontWeight: "700", padding: "1.5px 4px", verticalAlign: "top" }}>Address:</td><td>{supMeta.address}</td></tr>
+                          <tr><td style={{ color: "#1f3c73", fontWeight: "700", padding: "1.5px 4px" }}>Tel:</td><td>{supMeta.tel}</td></tr>
+                          <tr><td style={{ color: "#1f3c73", fontWeight: "700", padding: "1.5px 4px" }}>Email:</td><td>{supMeta.email}</td></tr>
+                        </tbody>
+                      </table>
+                      <table style={{ borderCollapse: "collapse", flex: "1 1 200px" }}>
+                        <tbody>
+                          <tr><td style={{ color: "#1f3c73", fontWeight: "700", width: "102px", padding: "1.5px 4px" }}>PO No.:</td><td style={{ fontWeight: "700" }}>{selectedBill.billNo || `PQM-PO-${String(selectedBill.id || 1).padStart(4, "0")}`}</td></tr>
+                          <tr><td style={{ color: "#1f3c73", fontWeight: "700", padding: "1.5px 4px" }}>PO Date:</td><td>{formatDateDMY(selectedBill.billDate) || "—"}</td></tr>
+                          <tr><td style={{ color: "#1f3c73", fontWeight: "700", padding: "1.5px 4px" }}>Delivery Date:</td><td>{selectedBill.deliveryDate ? formatDateDMY(selectedBill.deliveryDate) : "—"}</td></tr>
+                          <tr><td style={{ color: "#1f3c73", fontWeight: "700", padding: "1.5px 4px", verticalAlign: "top" }}>Delivery Address:</td><td style={{ whiteSpace: "pre-line" }}>{selectedBill.deliverTo || DEFAULT_DELIVER_TO}</td></tr>
+                          <tr><td style={{ color: "#1f3c73", fontWeight: "700", padding: "1.5px 4px" }}>Status:</td><td>{formatPoStatusLabel(selectedBill.poStatus)}</td></tr>
+                          <tr><td style={{ color: "#1f3c73", fontWeight: "700", padding: "1.5px 4px" }}>Period / Tax:</td><td>{selectedBill.periodLabel || "—"} · {selectedBill.taxCode || "TX"}</td></tr>
+                          <tr><td style={{ color: "#1f3c73", fontWeight: "700", padding: "1.5px 4px" }}>GST Reg / UEN:</td><td>{supMeta.gstNo}</td></tr>
+                        </tbody>
+                      </table>
+                    </div>
+                  );
+                })()}
 
                 <table style={{ width: "100%", borderCollapse: "collapse", marginBottom: "10px", fontSize: "9.2px" }}>
                   <thead>
@@ -1851,59 +2296,78 @@ const PurchaseBills = () => {
                     ))}
                   </tbody>
                   <tfoot>
-                    <tr>
-                      <td colSpan="4" style={{ padding: "4px 0", fontStyle: "italic", color: "#475569", fontSize: "9px" }}>
-                        Prices exclude GST and delivery.
-                      </td>
-                      <td style={{ background: "#1f3c73", color: "#fff", fontWeight: "800", textAlign: "center", padding: "4px 6px", border: "1px solid #1f3c73" }}>
-                        TOTAL
-                      </td>
-                      <td style={{ background: "#1f3c73", color: "#fff", fontWeight: "800", textAlign: "right", padding: "4px 6px", border: "1px solid #1f3c73" }}>
-                        ${fmt(viewExcl)}
-                      </td>
-                    </tr>
-                  </tfoot>
-                </table>
-
-                <div style={{ color: "#1f4e8c", fontSize: "10.5px", fontWeight: "800", marginBottom: "4px" }}>SUMMARY</div>
-                <table style={{ width: "100%", borderCollapse: "collapse", marginBottom: "8px", fontSize: "9.2px" }}>
-                  <thead>
-                    <tr style={{ background: "#1f3c73", color: "#fff" }}>
-                      <th style={{ border: "1px solid #1f3c73", padding: "4px 6px", textAlign: "left" }}>Section</th>
-                      <th style={{ border: "1px solid #1f3c73", padding: "4px 6px", width: "96px", textAlign: "center" }}>No. of items</th>
-                      <th style={{ border: "1px solid #1f3c73", padding: "4px 6px", width: "110px", textAlign: "right" }}>Amount (S$)</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {viewMeta.sections.map((sec, idx) => (
-                      <tr key={idx}>
-                        <td style={{ border: "1px solid #c5cdd9", padding: "3px 6px" }}>
-                          {sec.summaryLabel || sec.title || `Section ${sec.code}`}
-                        </td>
-                        <td style={{ border: "1px solid #c5cdd9", padding: "3px 6px", textAlign: "center" }}>{sec.itemCount}</td>
-                        <td style={{ border: "1px solid #c5cdd9", padding: "3px 6px", textAlign: "right" }}>{fmt(sec.subtotal)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                  <tfoot>
-                    <tr style={{ background: "#eef2f8", fontWeight: "800" }}>
-                      <td style={{ border: "1px solid #c5cdd9", padding: "4px 6px" }}>TOTAL (excluding GST)</td>
-                      <td style={{ border: "1px solid #c5cdd9", padding: "4px 6px", textAlign: "center" }}>{viewMeta.totalItems}</td>
-                      <td style={{ border: "1px solid #c5cdd9", padding: "4px 6px", textAlign: "right" }}>${fmt(viewExcl)}</td>
-                    </tr>
+                    {(() => {
+                      const viewGst = parseFloat(selectedBill.gstPaid) || 0;
+                      const viewTotalWithGst = parseFloat(selectedBill.total) || (viewExcl + viewGst);
+                      const viewGstLabel =
+                        viewGst > 0 && viewExcl > 0 && Math.abs(viewGst - (viewExcl * gstRate) / 100) < 0.05
+                          ? `GST (${gstRate}%)`
+                          : "GST";
+                      return (
+                        <>
+                          {viewGst > 0 && (
+                            <tr>
+                              <td colSpan="4" style={{ padding: "3px 0", fontStyle: "italic", color: "#475569", fontSize: "9px" }}>
+                                Prices exclude delivery.
+                              </td>
+                              <td style={{ background: "#eef2f8", color: "#1f3c73", fontWeight: "700", textAlign: "center", padding: "3.5px 6px", border: "1px solid #c5cdd9" }}>
+                                SUBTOTAL
+                              </td>
+                              <td style={{ background: "#eef2f8", color: "#111827", fontWeight: "700", textAlign: "right", padding: "3.5px 6px", border: "1px solid #c5cdd9" }}>
+                                ${fmt(viewExcl)}
+                              </td>
+                            </tr>
+                          )}
+                          <tr>
+                            <td colSpan="4" style={{ padding: "3px 0", fontStyle: "italic", color: "#475569", fontSize: "9px" }}>
+                              {viewGst > 0 ? "" : "Prices exclude GST and delivery."}
+                            </td>
+                            <td style={{ background: "#eef2f8", color: "#1f3c73", fontWeight: "700", textAlign: "center", padding: "3.5px 6px", border: "1px solid #c5cdd9" }}>
+                              {viewGstLabel}
+                            </td>
+                            <td style={{ background: "#eef2f8", color: "#111827", fontWeight: "700", textAlign: "right", padding: "3.5px 6px", border: "1px solid #c5cdd9" }}>
+                              ${fmt(viewGst)}
+                            </td>
+                          </tr>
+                          <tr>
+                            <td colSpan="4" style={{ padding: "4px 0" }} />
+                            <td style={{ background: "#1f3c73", color: "#fff", fontWeight: "800", textAlign: "center", padding: "4px 6px", border: "1px solid #1f3c73" }}>
+                              TOTAL
+                            </td>
+                            <td style={{ background: "#1f3c73", color: "#fff", fontWeight: "800", textAlign: "right", padding: "4px 6px", border: "1px solid #1f3c73" }}>
+                              ${fmt(viewTotalWithGst)}
+                            </td>
+                          </tr>
+                        </>
+                      );
+                    })()}
                   </tfoot>
                 </table>
 
                 {viewNotes.length > 0 && (
-                  <div>
+                  <div style={{ marginTop: "8px" }}>
                     <div style={{ color: "#1f4e8c", fontSize: "10.5px", fontWeight: "800", marginBottom: "3px" }}>TERMS &amp; CONDITIONS</div>
-                    <ol style={{ margin: "2px 0", paddingLeft: "16px", fontSize: "9px", color: "#334155" }}>
+                    <ol style={{ margin: "2px 0", paddingLeft: "18px", fontSize: "9px", color: "#334155", listStyleType: "decimal", listStylePosition: "outside" }}>
                       {viewNotes.map((ln, idx) => (
-                        <li key={idx} style={{ marginBottom: "1.5px" }}>{ln.replace(/^\d+\.\s*/, "")}</li>
+                        <li key={idx} style={{ marginBottom: "2px" }}>{ln.replace(/^\d+\.\s*/, "")}</li>
                       ))}
                     </ol>
                   </div>
                 )}
+
+                <div style={{ display: "flex", justifyContent: "flex-start", marginTop: "14px" }}>
+                  <div style={{ display: "inline-flex", flexDirection: "column", alignItems: "flex-start" }}>
+                    <div style={{ fontWeight: "700", fontSize: "9.5px", color: "#000000", marginBottom: "4px" }}>
+                      For PowerQ Max Engineering Pte Ltd
+                    </div>
+                    <div style={{ width: "180px", display: "flex", alignItems: "center", justifyContent: "center", margin: "2px 0 4px 0" }}>
+                      <img src={COMPANY_STAMP_BASE64} alt="PowerQ Max Company Stamp" style={{ width: "62px", height: "62px", objectFit: "contain", mixBlendMode: "multiply" }} />
+                    </div>
+                    <div style={{ fontSize: "8px", color: "#666666" }}>
+                      This is a computer-generated document. No signature is required.
+                    </div>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
