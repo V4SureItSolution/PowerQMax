@@ -9,6 +9,7 @@ import ClaimRegister from "./ClaimRegister";
 import { API, T, fmt, fmtDate, normalizeContractWorks, calcClaimRow, sumClaimRows, DEFAULT_INVOICE_PAYMENT, filterRegisterRowsForClaim } from "./boqUtils";
 import { generateProgressClaimPDF } from "./generateProgressClaimPDF";
 import { POWERQ_LOGO_BASE64, BCA_LOGO_BASE64, COMPANY_STAMP_BASE64 } from "../../assets/invoiceLogos";
+import { loadSessionDraft, saveSessionDraft, clearSessionDraft } from "../../utils/sessionDraft";
 
 const COMPANY_STAMP_CSS = `
   .pqm-stamp-block { display: inline-flex; flex-direction: column; align-items: flex-start; page-break-inside: avoid; break-inside: avoid; }
@@ -34,7 +35,6 @@ const renderCompanyStampBlock = (
 const DOC_PRINT_SCRIPT = `
   <script>
     function initPrintDoc() {
-      try { if (document.title && window.parent && window.parent !== window) window.parent.document.title = document.title; } catch (e) {}
       setTimeout(function() { try { window.focus(); } catch (err) {} window.print(); }, 350);
     }
     if (document.readyState === 'complete') initPrintDoc(); else window.onload = initPrintDoc;
@@ -50,23 +50,6 @@ const printDocumentHtml = (printContent, documentTitle) => {
   if (docTitle && printContent && /<title>[^<]*<\/title>/i.test(printContent)) {
     printContent = printContent.replace(/<title>[^<]*<\/title>/i, `<title>${docTitle}</title>`);
   }
-  const originalTitle = document.title || "PowerQMax";
-  let titleRestored = false;
-  const restoreTitle = () => {
-    if (titleRestored) return;
-    titleRestored = true;
-    document.title = originalTitle;
-    window.removeEventListener('afterprint', restoreTitle);
-    const existingFrame = document.getElementById('print-clean-iframe');
-    if (existingFrame && existingFrame.contentWindow) {
-      try { existingFrame.contentWindow.removeEventListener('afterprint', restoreTitle); } catch (e) {}
-    }
-  };
-  if (docTitle) {
-    document.title = docTitle;
-    window.addEventListener('afterprint', restoreTitle);
-    setTimeout(restoreTitle, 60000);
-  }
   try {
     let printFrame = document.getElementById('print-clean-iframe');
     if (printFrame) printFrame.parentNode.removeChild(printFrame);
@@ -74,9 +57,6 @@ const printDocumentHtml = (printContent, documentTitle) => {
     printFrame.id = 'print-clean-iframe';
     Object.assign(printFrame.style, { position: 'fixed', top: '0', left: '0', width: '800px', height: '1000px', border: '0', opacity: '0', pointerEvents: 'none', zIndex: '-9999' });
     document.body.appendChild(printFrame);
-    if (docTitle && printFrame.contentWindow) {
-      try { printFrame.contentWindow.addEventListener('afterprint', restoreTitle); } catch (e) {}
-    }
     const frameDoc = printFrame.contentWindow.document;
     frameDoc.open(); frameDoc.write(printContent); frameDoc.close();
     if (docTitle) { try { frameDoc.title = docTitle; } catch (e) {} }
@@ -112,7 +92,14 @@ const BOQModule = ({ defaultTab = "setup" }) => {
 
   useEffect(() => {
     const pidNum = parseInt(projectId, 10);
-    if (!pidNum) return;
+    if (!pidNum) {
+      const navDraft = loadSessionDraft("boq_nav");
+      if (navDraft?.projectId) {
+        const claimQs = navDraft.claimId ? `?claim=${navDraft.claimId}` : "";
+        navigate(`/progress-claim/${navDraft.projectId}/${tabSlug(navDraft.tab || defaultTab || "setup")}${claimQs}`, { replace: true });
+      }
+      return;
+    }
     if (project?.id === pidNum && activeClaim) return;
 
     const claimParam = parseInt(searchParams.get("claim"), 10);
@@ -130,8 +117,20 @@ const BOQModule = ({ defaultTab = "setup" }) => {
           setActiveClaim(null);
         }
       })
-      .catch(() => {});
+      .catch(() => {
+        clearSessionDraft("boq_nav");
+      });
   }, [projectId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (project?.id) {
+      saveSessionDraft("boq_nav", {
+        projectId: project.id,
+        tab,
+        claimId: activeClaim?.id || null,
+      });
+    }
+  }, [project?.id, tab, activeClaim?.id]);
 
   const tabSlug = (key) => (TABS.find((t) => t.key === key)?.slug || "setup");
 
@@ -161,6 +160,7 @@ const BOQModule = ({ defaultTab = "setup" }) => {
   };
 
   const backToProjects = () => {
+    clearSessionDraft("boq_nav");
     setProject(null);
     setActiveClaim(null);
     navigate("/progress-claim");
@@ -319,7 +319,7 @@ const BOQModule = ({ defaultTab = "setup" }) => {
       <div class="title-bar">${barTitle}</div>`;
 
     const setupSectionHtml = `
-      ${docHeaderHtml("PROGRESS CLAIM — PROJECT SETUP")}
+      ${docHeaderHtml("PROGRESS CLAIM")}
       <table class="setup-tbl"><thead><tr><th colspan="2">CLIENT / MAIN CONTRACTOR</th></tr></thead><tbody>
         <tr><td class="lbl">Company name</td><td>${project.clientName || "—"}</td></tr>
         <tr><td class="lbl">Address line 1</td><td>${project.clientAddress || "—"}</td></tr>
@@ -355,18 +355,26 @@ const BOQModule = ({ defaultTab = "setup" }) => {
         <tr><td class="lbl">Signatory name</td><td>${claimToUse.signatoryName || "—"}</td></tr>
         <tr><td class="lbl">Signatory designation</td><td>${claimToUse.signatoryDesignation || "—"}</td></tr>
       </tbody></table>
-      <div class="doc-foot"><span>POWERQ MAX ENGINEERING PTE LTD</span><span>Progress Claim Setup</span></div>`;
+      <div class="doc-foot"><span>POWERQ MAX ENGINEERING PTE LTD</span><span>Progress Claim</span></div>`;
 
     const monthlySectionHtml = `
       ${includeSetup ? '<div class="page-brk"></div>' : ""}
       ${docHeaderHtml("PROGRESS CLAIM")}
-      <table><tbody>
-        <tr><td class="lbl" style="width:13%;">Client</td><td style="width:45%;font-weight:700;">${project.clientName || "—"}</td><td class="lbl" style="width:15%;">Claim Ref</td><td style="font-weight:700;color:#0b2f6b;">${claimToUse.claimReference || claimToUse.claimNumber || "—"}</td></tr>
-        <tr><td class="lbl">Address</td><td>${addrLine}</td><td class="lbl">Claim Date</td><td>${fmtDate(claimToUse.claimDate)}</td></tr>
-        <tr><td class="lbl">Tel / Email</td><td>${telEmail}</td><td class="lbl">Period</td><td>${periodLabel}</td></tr>
-        <tr><td class="lbl">Attention</td><td>${attnLine}</td><td class="lbl">Quotation / PO</td><td>${quotPo}</td></tr>
-        <tr><td class="lbl">Project</td><td style="font-weight:700;color:#0b2f6b;">${project.projectName || "—"}</td><td class="lbl">Claim No.</td><td>Claim #${claimToUse.claimNo || 1}</td></tr>
-      </tbody></table>
+      <table class="info-tbl">
+        <colgroup>
+          <col style="width:11%;" />
+          <col style="width:47%;" />
+          <col style="width:14%;" />
+          <col style="width:28%;" />
+        </colgroup>
+        <tbody>
+          <tr><td class="lbl">Client</td><td style="font-weight:700;">${project.clientName || "—"}</td><td class="lbl">Claim Ref</td><td style="font-weight:700;color:#0b2f6b;">${claimToUse.claimReference || claimToUse.claimNumber || "—"}</td></tr>
+          <tr><td class="lbl">Address</td><td>${addrLine}</td><td class="lbl">Claim Date</td><td>${fmtDate(claimToUse.claimDate)}</td></tr>
+          <tr><td class="lbl">Tel / Email</td><td>${telEmail}</td><td class="lbl">Period</td><td>${periodLabel}</td></tr>
+          <tr><td class="lbl">Attention</td><td>${attnLine}</td><td class="lbl">Quotation / PO</td><td>${quotPo}</td></tr>
+          <tr><td class="lbl">Project</td><td style="font-weight:700;color:#0b2f6b;">${project.projectName || "—"}</td><td class="lbl">Claim No.</td><td>Claim #${claimToUse.claimNo || 1}</td></tr>
+        </tbody>
+      </table>
 
       <table class="zebra">
         <thead>
@@ -437,10 +445,18 @@ const BOQModule = ({ defaultTab = "setup" }) => {
     const registerSectionHtml = `
       ${(includeSetup || includeMonthly) ? '<div class="page-brk"></div>' : ""}
       ${docHeaderHtml("MONTHLY CLAIM REGISTER — CLAIMED, CERTIFIED & PAID")}
-      <table><tbody>
-        <tr><td class="lbl" style="width:14%;">Project</td><td colspan="3" style="font-weight:700;color:#0b2f6b;">${project.projectName || "—"}</td></tr>
-        <tr><td class="lbl">Client</td><td style="width:46%;font-weight:600;">${project.clientName || "—"}</td><td class="lbl" style="width:18%;">Contract Sum (S$)</td><td style="text-align:right;font-weight:800;color:#0b2f6b;">${fmtPrint(t.grossContract || project.originalContractSum || claimToUse.originalContractSum || 0)}</td></tr>
-      </tbody></table>
+      <table class="info-tbl">
+        <colgroup>
+          <col style="width:12%;" />
+          <col style="width:48%;" />
+          <col style="width:18%;" />
+          <col style="width:22%;" />
+        </colgroup>
+        <tbody>
+          <tr><td class="lbl">Project</td><td colspan="3" style="font-weight:700;color:#0b2f6b;">${project.projectName || "—"}</td></tr>
+          <tr><td class="lbl">Client</td><td style="font-weight:600;">${project.clientName || "—"}</td><td class="lbl">Contract Sum (S$)</td><td style="text-align:right;font-weight:800;color:#0b2f6b;">${fmtPrint(t.grossContract || project.originalContractSum || claimToUse.originalContractSum || 0)}</td></tr>
+        </tbody>
+      </table>
       <table class="zebra">
         <thead><tr>
           <th style="text-align:center;">No.</th><th>Month</th><th>Claim Ref</th><th style="text-align:right;">Amount Claimed excl. GST (S$)</th><th style="text-align:right;">GST (S$)</th><th style="text-align:right;">Total Claimed (S$)</th>
@@ -480,11 +496,14 @@ const BOQModule = ({ defaultTab = "setup" }) => {
         .title-bar { background: #0b2f6b !important; color: #ffffff !important; text-align: center; padding: 6px 10px; font-weight: 800; font-size: 12px; letter-spacing: 0.5px; margin-bottom: 10px; border-radius: 2px; }
         table { width: 100%; border-collapse: collapse; font-size: 9.5px; margin-bottom: 10px; }
         .setup-tbl td, .setup-tbl th { padding: 5.5px 8px; }
+        .info-tbl { table-layout: fixed; width: 100%; }
+        .info-tbl td { word-break: break-word; overflow-wrap: anywhere; }
         th, td { border: 1px solid #9db4d4; padding: 4.5px 6px; text-align: left; }
         th { background: #0b2f6b !important; color: #ffffff !important; font-weight: 700; border-color: #1e3a6e; }
         .sub-hd th { background: #1e3a8a !important; color: #ffffff !important; font-weight: 700; }
         .sec-bar td { background: #1e3a8a !important; color: #ffffff !important; font-weight: 700; font-size: 10px; padding: 5px 8px; }
-        .lbl { background: #e8f0fc !important; font-weight: 700; color: #0b2f6b !important; width: 34%; }
+        .lbl { background: #e8f0fc !important; font-weight: 700; color: #0b2f6b !important; }
+        .setup-tbl .lbl { width: 34%; }
         .zebra tbody tr:nth-child(even) td { background: #f8fafd !important; }
         .col-this { background: #ecfdf5 !important; color: #065f46 !important; }
         .col-todate { background: #eff6ff !important; color: #1e40af !important; }

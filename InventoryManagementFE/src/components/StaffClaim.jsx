@@ -6,6 +6,7 @@ import {
   PieChart, Calculator, FileCheck, Info
 } from "lucide-react";
 import { ActionGroup, ActionBtn } from "./ActionMenu";
+import { loadSessionDraft, saveSessionDraft, clearSessionDraft } from "../utils/sessionDraft";
 import { generateStaffClaimPDF } from "./generateStaffClaimPDF";
 import { POWERQ_LOGO_BASE64, BCA_LOGO_BASE64, COMPANY_STAMP_BASE64 } from "../assets/invoiceLogos";
 
@@ -16,9 +17,10 @@ const COMPANY_STAMP_CSS = `
   .company-stamp { width: 66px; height: 66px; object-fit: contain; mix-blend-mode: multiply; display: block; margin: 0 auto; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
   .pqm-stamp-legend { font-size: 7.8pt; color: #666666 !important; text-align: left; white-space: nowrap; }
   @page { size: A4 portrait; margin: 0; }
-  body { position: relative; margin: 0; padding: 8mm 12mm 14mm 12mm !important; box-sizing: border-box; }
-  .doc-footer { position: fixed; bottom: 4mm; left: 0; right: 0; width: 100%; max-width: 780px; margin: 0 auto; text-align: center; background: transparent; padding: 4px 0; z-index: 9999; page-break-inside: avoid; }
-  .doc-footer-pages { font-family: Arial, Helvetica, sans-serif; font-size: 10.5px; color: #565656 !important; line-height: 1.2; text-align: center; }
+  body { position: relative; margin: 0; padding: 8mm 12mm 17mm 12mm !important; box-sizing: border-box; }
+  .doc-footer { position: fixed; bottom: 5mm; left: 12mm; right: 12mm; border-top: 1px solid #cbd5e1; background: #ffffff; padding: 5px 0 0 0; z-index: 9999; page-break-inside: avoid; display: flex; justify-content: space-between; align-items: center; }
+  .doc-footer-company { font-family: Arial, Helvetica, sans-serif; font-size: 9.5px; font-weight: 700; color: #0b2f6b !important; letter-spacing: 0.2px; }
+  .doc-footer-pages { font-family: Arial, Helvetica, sans-serif; font-size: 10px; color: #475569 !important; line-height: 1.2; text-align: right; }
 `;
 
 const renderCompanyStampBlock = (
@@ -36,6 +38,7 @@ const renderCompanyStampBlock = (
 
 const renderDocumentFooterHtml = (currentPage = 1, totalPages = 1) => `
   <div class="doc-footer">
+    <div class="doc-footer-company">POWERQ MAX ENGINEERING PTE LTD &nbsp;&bull;&nbsp; UEN: 202649167W &nbsp;&bull;&nbsp; Tel: +65 9860 4001</div>
     <div class="doc-footer-pages">Page <span class="page-current">${currentPage}</span> of <span class="page-total">${totalPages}</span></div>
   </div>
 `;
@@ -49,7 +52,6 @@ const DOC_PRINT_SCRIPT = `
         var totalEls = document.querySelectorAll('.page-total');
         for (var i = 0; i < totalEls.length; i++) totalEls[i].textContent = totalPages;
       } catch (e) {}
-      try { if (document.title && window.parent && window.parent !== window) window.parent.document.title = document.title; } catch (e) {}
       setTimeout(function() { try { window.focus(); } catch (err) {} window.print(); }, 350);
     }
     if (document.readyState === 'complete') initPrintDoc(); else window.onload = initPrintDoc;
@@ -65,23 +67,6 @@ const printDocumentHtml = (printContent, documentTitle) => {
   if (docTitle && printContent && /<title>[^<]*<\/title>/i.test(printContent)) {
     printContent = printContent.replace(/<title>[^<]*<\/title>/i, `<title>${docTitle}</title>`);
   }
-  const originalTitle = document.title || "PowerQMax";
-  let titleRestored = false;
-  const restoreTitle = () => {
-    if (titleRestored) return;
-    titleRestored = true;
-    document.title = originalTitle;
-    window.removeEventListener('afterprint', restoreTitle);
-    const existingFrame = document.getElementById('print-clean-iframe');
-    if (existingFrame && existingFrame.contentWindow) {
-      try { existingFrame.contentWindow.removeEventListener('afterprint', restoreTitle); } catch (e) {}
-    }
-  };
-  if (docTitle) {
-    document.title = docTitle;
-    window.addEventListener('afterprint', restoreTitle);
-    setTimeout(restoreTitle, 60000);
-  }
   try {
     let printFrame = document.getElementById('print-clean-iframe');
     if (printFrame) printFrame.parentNode.removeChild(printFrame);
@@ -89,9 +74,6 @@ const printDocumentHtml = (printContent, documentTitle) => {
     printFrame.id = 'print-clean-iframe';
     Object.assign(printFrame.style, { position: 'fixed', top: '0', left: '0', width: '800px', height: '1000px', border: '0', opacity: '0', pointerEvents: 'none', zIndex: '-9999' });
     document.body.appendChild(printFrame);
-    if (docTitle && printFrame.contentWindow) {
-      try { printFrame.contentWindow.addEventListener('afterprint', restoreTitle); } catch (e) {}
-    }
     const frameDoc = printFrame.contentWindow.document;
     frameDoc.open(); frameDoc.write(printContent); frameDoc.close();
     if (docTitle) { try { frameDoc.title = docTitle; } catch (e) {} }
@@ -105,7 +87,37 @@ const printDocumentHtml = (printContent, documentTitle) => {
 };
 
 const API = process.env.REACT_APP_API_URL || "http://127.0.0.1:5000";
-const CATEGORIES = ['Transport/Taxi','Fuel/Petrol','Parking','ERP/Toll','Meals','Materials/Tools','Phone','Others'];
+const CATEGORIES = [
+  'Dormitory Rental',
+  'Office Rental',
+  'Building Materials',
+  'Electrical Materials',
+  'Air-Conditioning (AC) Materials',
+  'Timber & Wooden Materials',
+  'Hardware Supplies',
+  'Crane Lorry Rental',
+  'Tipper Lorry Rental',
+  'Scaffolding Rental',
+  'Scissor Lift Rental',
+  'Boom Lift Rental',
+  'Excavator Rental',
+  'Excavator Repairs',
+  'Repairs & Maintenance',
+  'Diesel Fuel',
+  'MOM Worker Levy',
+  'CPF Contributions',
+  'Insurance',
+  'Medical Expenses',
+  'Loan Repayment',
+  'Transport/Taxi',
+  'Fuel/Petrol',
+  'Parking',
+  'ERP/Toll',
+  'Meals',
+  'Materials/Tools',
+  'Phone',
+  'Others',
+];
 const STATUSES   = ['draft','submitted','verified','approved','paid'];
 const STATUS_COLOR = { draft:'#94a3b8', submitted:'#f59e0b', verified:'#38bdf8', approved:'#10b981', paid:'#a78bfa' };
 
@@ -128,10 +140,11 @@ const T = {
 const Field = ({label,children}) => <div><label style={T.label}>{label}</label>{children}</div>;
 
 const ExpenseClaim = () => {
+  const [initialDraft] = useState(() => loadSessionDraft("staff_claim"));
   const [claims,setClaims]     = useState([]);
   const [loading,setLoading]   = useState(true);
-  const [editClaim,setEditClaim] = useState(null);
-  const [viewOnly,setViewOnly] = useState(false);
+  const [editClaim,setEditClaim] = useState(() => initialDraft?.editClaim || null);
+  const [viewOnly,setViewOnly] = useState(() => Boolean(initialDraft?.viewOnly));
   const [employees,setEmployees] = useState([]);
   const [saving,setSaving]     = useState(false);
   const [err,setErr]           = useState('');
@@ -163,6 +176,14 @@ const ExpenseClaim = () => {
 
   useEffect(()=>{load();},[load]);
 
+  useEffect(() => {
+    if (editClaim && !viewOnly) {
+      saveSessionDraft("staff_claim", { editClaim, viewOnly: false });
+    } else if (!editClaim) {
+      clearSessionDraft("staff_claim");
+    }
+  }, [editClaim, viewOnly]);
+
   const openEdit = async (id, isViewOnly = false) => {
     try{
       const r = await axios.get(`${API}/api/expense-claims/${id}`);
@@ -176,7 +197,7 @@ const ExpenseClaim = () => {
     try {
       await axios.delete(`${API}/api/expense-claims/${c.id}`);
       notify(`Deleted ${c.claimRef}`);
-      if (editClaim?.id === c.id) { setEditClaim(null); setViewOnly(false); }
+      if (editClaim?.id === c.id) { clearSessionDraft("staff_claim"); setEditClaim(null); setViewOnly(false); }
       load();
     } catch (ex) {
       notify(ex.response?.data?.error || 'Delete failed', true);
@@ -230,6 +251,7 @@ const ExpenseClaim = () => {
     setSaving(true);
     try{
       const r = await axios.put(`${API}/api/expense-claims/${editClaim.id}`,editClaim);
+      clearSessionDraft("staff_claim");
       setEditClaim(r.data.claim);
       notify('Saved'); load();
     }catch(ex){notify(ex.response?.data?.error||'Save failed',true);}
@@ -646,17 +668,32 @@ const ExpenseClaim = () => {
             </div>
             <table style={{width:'100%',borderCollapse:'collapse'}}>
               <tbody>
-                {[
-                  ['Transport/Taxi',editClaim.catTransport],['Fuel/Petrol',editClaim.catFuel],
-                  ['Parking',editClaim.catParking],['ERP/Toll',editClaim.catErp],
-                  ['Meals',editClaim.catMeals],['Materials/Tools',editClaim.catMaterials],
-                  ['Phone',editClaim.catPhone],['Others',editClaim.catOthers],
-                ].map(([cat,val])=>(
-                  <tr key={cat}>
-                    <td style={{...T.cellTd,paddingLeft:16,color:'#cbd5e1'}}>{cat}</td>
-                    <td style={{...T.cellTd,paddingRight:16,textAlign:'right',fontWeight:val>0?700:400,color:val>0?'#38bdf8':'#475569'}}>${fmt(val)}</td>
-                  </tr>
-                ))}
+                {(() => {
+                  const summaryRows = [];
+                  const seen = new Set();
+                  const lineMap = {};
+                  (editClaim.lines || []).forEach((l) => {
+                    const cat = (l.category || '').trim();
+                    if (!cat) return;
+                    lineMap[cat] = (lineMap[cat] || 0) + (parseFloat(l.amount) || 0);
+                  });
+                  CATEGORIES.forEach((cat) => {
+                    const val = lineMap[cat] || 0;
+                    if (val > 0 || ['Transport/Taxi','Fuel/Petrol','Parking','ERP/Toll','Meals','Materials/Tools','Phone','Others'].includes(cat)) {
+                      seen.add(cat);
+                      summaryRows.push([cat, val]);
+                    }
+                  });
+                  Object.keys(lineMap).forEach((cat) => {
+                    if (!seen.has(cat) && lineMap[cat] > 0) summaryRows.push([cat, lineMap[cat]]);
+                  });
+                  return summaryRows.map(([cat, val]) => (
+                    <tr key={cat}>
+                      <td style={{...T.cellTd,paddingLeft:16,color:'#cbd5e1'}}>{cat}</td>
+                      <td style={{...T.cellTd,paddingRight:16,textAlign:'right',fontWeight:val>0?700:400,color:val>0?'#38bdf8':'#475569'}}>${fmt(val)}</td>
+                    </tr>
+                  ));
+                })()}
                 <tr style={{background:'#111827'}}>
                   <td style={{padding:'10px 16px',fontWeight:700,color:'#f8fafc'}}>Total Expenses</td>
                   <td style={{padding:'10px 16px',textAlign:'right',fontWeight:800,color:'#10b981'}}>${fmt(editClaim.totalExpenses)}</td>

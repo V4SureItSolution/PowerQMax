@@ -317,7 +317,8 @@ const ItemsListPage = () => {
             color: #2563eb;
           }
           @media print {
-            body { margin: 0; }
+            @page { size: A4 portrait; margin: 0; }
+            body { margin: 0; padding: 12mm; }
             .no-print { display: none; }
           }
         </style>

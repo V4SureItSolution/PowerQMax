@@ -155,13 +155,14 @@ def create_company_bill():
         import json
         _ensure_ready()
         d = request.get_json() or {}
-        bill_date = _parse_date(d.get('billDate')) or datetime.now().date()
-        due_date = _parse_date(d.get('dueDate'))
-        vendor_name = (d.get('vendorName') or d.get('supplier') or '').strip()
         bill_no = (d.get('billNo') or '').strip()
+        vendor_name = (d.get('vendorName') or d.get('supplier') or '').strip()
         default_cat = (d.get('category') or 'General').strip()
 
         items = _normalize_bill_items(d.get('items'), vendor_name, default_cat)
+        first_item_date = _parse_date(items[0].get('billDate')) if items else None
+        bill_date = _parse_date(d.get('billDate')) or first_item_date or datetime.now().date()
+        due_date = _parse_date(d.get('dueDate'))
         if not vendor_name and items:
             vendor_name = items[0].get('vendorName') or ''
         if not vendor_name:
@@ -192,6 +193,7 @@ def create_company_bill():
             attachment_path=(d.get('attachmentPath') or '').strip(),
             attachment_name=(d.get('attachmentName') or '').strip(),
             notes=(d.get('notes') or '').strip(),
+            project_no=(d.get('projectNo') or '').strip(),
             items_json=json.dumps(items),
         )
         bill.calc()
@@ -235,6 +237,7 @@ def update_company_bill(bill_id):
         if 'attachmentPath' in d: bill.attachment_path = (d['attachmentPath'] or '').strip()
         if 'attachmentName' in d: bill.attachment_name = (d['attachmentName'] or '').strip()
         if 'notes' in d: bill.notes = (d['notes'] or '').strip()
+        if 'projectNo' in d: bill.project_no = (d['projectNo'] or '').strip()
         if 'items' in d:
             items = _normalize_bill_items(d.get('items'), bill.vendor_name, bill.category)
             bill.items_json = json.dumps(items)

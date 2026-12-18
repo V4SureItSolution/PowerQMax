@@ -21,6 +21,7 @@ import { POWERQ_LOGO_BASE64, BCA_LOGO_BASE64, COMPANY_STAMP_BASE64 } from "../as
 import { ActionGroup, ActionBtn } from "./ActionMenu";
 import TermsConditionsEditor, { formatTermLineHtml } from "./TermsConditionsEditor";
 import { SgPhoneInput } from "../utils/sgPhone";
+import { loadSessionDraft, saveSessionDraft, clearSessionDraft } from "../utils/sessionDraft";
 
 const COMPANY_STAMP_CSS = `
   .pqm-stamp-block { display: inline-flex; flex-direction: column; align-items: flex-start; page-break-inside: avoid; break-inside: avoid; }
@@ -46,7 +47,6 @@ const renderCompanyStampBlock = (
 const DOC_PRINT_SCRIPT = `
   <script>
     function initPrintDoc() {
-      try { if (document.title && window.parent && window.parent !== window) window.parent.document.title = document.title; } catch (e) {}
       setTimeout(function() { try { window.focus(); } catch (err) {} window.print(); }, 350);
     }
     if (document.readyState === 'complete') initPrintDoc(); else window.onload = initPrintDoc;
@@ -62,23 +62,6 @@ const printDocumentHtml = (printContent, documentTitle) => {
   if (docTitle && printContent && /<title>[^<]*<\/title>/i.test(printContent)) {
     printContent = printContent.replace(/<title>[^<]*<\/title>/i, `<title>${docTitle}</title>`);
   }
-  const originalTitle = document.title || "PowerQMax";
-  let titleRestored = false;
-  const restoreTitle = () => {
-    if (titleRestored) return;
-    titleRestored = true;
-    document.title = originalTitle;
-    window.removeEventListener('afterprint', restoreTitle);
-    const existingFrame = document.getElementById('print-clean-iframe');
-    if (existingFrame && existingFrame.contentWindow) {
-      try { existingFrame.contentWindow.removeEventListener('afterprint', restoreTitle); } catch (e) {}
-    }
-  };
-  if (docTitle) {
-    document.title = docTitle;
-    window.addEventListener('afterprint', restoreTitle);
-    setTimeout(restoreTitle, 60000);
-  }
   try {
     let printFrame = document.getElementById('print-clean-iframe');
     if (printFrame) printFrame.parentNode.removeChild(printFrame);
@@ -86,9 +69,6 @@ const printDocumentHtml = (printContent, documentTitle) => {
     printFrame.id = 'print-clean-iframe';
     Object.assign(printFrame.style, { position: 'fixed', top: '0', left: '0', width: '800px', height: '1000px', border: '0', opacity: '0', pointerEvents: 'none', zIndex: '-9999' });
     document.body.appendChild(printFrame);
-    if (docTitle && printFrame.contentWindow) {
-      try { printFrame.contentWindow.addEventListener('afterprint', restoreTitle); } catch (e) {}
-    }
     const frameDoc = printFrame.contentWindow.document;
     frameDoc.open(); frameDoc.write(printContent); frameDoc.close();
     if (docTitle) { try { frameDoc.title = docTitle; } catch (e) {} }
@@ -304,9 +284,10 @@ const PurchaseBills = () => {
   const [err, setErr] = useState("");
   const [ok, setOk] = useState("");
 
-  // Modals
-  const [showFormModal, setShowFormModal] = useState(false);
-  const [editingBill, setEditingBill] = useState(null);
+  // Modals (with sessionStorage draft restore)
+  const [initialDraft] = useState(() => loadSessionDraft("purchase_order"));
+  const [showFormModal, setShowFormModal] = useState(() => Boolean(initialDraft?.showFormModal));
+  const [editingBill, setEditingBill] = useState(() => initialDraft?.editingBill || null);
   const [showViewModal, setShowViewModal] = useState(false);
   const [selectedBill, setSelectedBill] = useState(null);
 
@@ -339,9 +320,24 @@ const PurchaseBills = () => {
     [todayIso]
   );
 
-  const [formData, setFormData] = useState(initialForm);
-  const [manualPeriodOverride, setManualPeriodOverride] = useState(false);
-  const [manualGstOverride, setManualGstOverride] = useState(false);
+  const [formData, setFormData] = useState(() => initialDraft?.formData || initialForm);
+  const [manualPeriodOverride, setManualPeriodOverride] = useState(() => Boolean(initialDraft?.manualPeriodOverride));
+  const [manualGstOverride, setManualGstOverride] = useState(() => Boolean(initialDraft?.manualGstOverride));
+
+  // Persist unsaved Purchase Order draft across module switches
+  useEffect(() => {
+    if (showFormModal) {
+      saveSessionDraft("purchase_order", {
+        showFormModal: true,
+        editingBill: editingBill ? { id: editingBill.id, billNo: editingBill.billNo } : null,
+        formData,
+        manualPeriodOverride,
+        manualGstOverride,
+      });
+    } else {
+      clearSessionDraft("purchase_order");
+    }
+  }, [showFormModal, editingBill, formData, manualPeriodOverride, manualGstOverride]);
 
   const notify = (msg, isErr = false) => {
     if (isErr) {
@@ -853,7 +849,8 @@ const PurchaseBills = () => {
     const periodTitle = filterPeriod === "All" ? "All Periods" : filterPeriod;
     const html = `<!DOCTYPE html><html><head><title>Purchase Order Register - ${periodTitle}</title>
       <style>
-        body { font-family: Arial, sans-serif; padding: 24px; color: #1e293b; }
+        @page { size: A4 portrait; margin: 0; }
+        body { font-family: Arial, sans-serif; margin: 0; padding: 10mm 12mm 14mm 12mm !important; color: #1e293b; }
         .hdr { display: flex; justify-content: space-between; align-items: center; border-bottom: 3px solid #0b2f6b; padding-bottom: 12px; margin-bottom: 14px; }
         .hdr img { height: 54px; object-fit: contain; }
         .hdr-mid { text-align: center; flex: 1; padding: 0 12px; }
@@ -945,9 +942,9 @@ const PurchaseBills = () => {
 
     const html = `<!DOCTYPE html><html><head><title>${docTitle} - ${escapeHtml(row.billNo || row.id)}</title>
       <style>
-        @page { size: A4 portrait; margin: 7mm 10mm; }
+        @page { size: A4 portrait; margin: 0; }
         * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
-        body { font-family: Arial, Helvetica, sans-serif; margin: 0; padding: 2px 6px; color: #111827; font-size: 9px; line-height: 1.22; background: #fff; }
+        body { font-family: Arial, Helvetica, sans-serif; margin: 0; padding: 8mm 11mm 10mm 11mm !important; color: #111827; font-size: 9px; line-height: 1.22; background: #fff; }
         .hdr { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #2b5b9e; padding-bottom: 5px; margin-bottom: 6px; }
         .hdr img { height: 40px; object-fit: contain; }
         .hdr-mid { text-align: center; flex: 1; padding: 0 10px; }
@@ -974,8 +971,13 @@ const PurchaseBills = () => {
         .terms-block { margin-top: 6px; page-break-inside: avoid; }
         .notes-list { margin: 3px 0 0; padding-left: 18px; list-style-type: decimal; list-style-position: outside; font-size: 8.2px; color: #334155; line-height: 1.32; }
         .notes-list li { margin-bottom: 2px; padding-left: 2px; }
-        .stamp-footer { display: flex; justify-content: flex-start; margin-top: 12px; page-break-inside: avoid; break-inside: avoid; }
+        .stamp-footer { display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; margin-top: 14px; page-break-inside: avoid; break-inside: avoid; }
         .stamp-wrap { flex-shrink: 0; transform: scale(0.84); transform-origin: bottom left; }
+        .ack-wrap { width: 215px; display: flex; flex-direction: column; align-items: flex-start; flex-shrink: 0; page-break-inside: avoid; break-inside: avoid; }
+        .ack-heading { font-weight: 700; font-size: 8.5pt; color: #000000; margin-bottom: 4px; text-align: left; }
+        .ack-space { width: 100%; height: 54px; }
+        .ack-line { width: 100%; border-bottom: 1px solid #334155; margin-bottom: 4px; }
+        .ack-legend { font-size: 7.4pt; color: #666666; text-align: left; }
         ${COMPANY_STAMP_CSS}
       </style></head><body>
       <div class="hdr">
@@ -1050,6 +1052,12 @@ const PurchaseBills = () => {
       ` : ""}
       <div class="stamp-footer">
         <div class="stamp-wrap">${renderCompanyStampBlock()}</div>
+        <div class="ack-wrap">
+          <div class="ack-heading">Acknowledged by Supplier</div>
+          <div class="ack-space"></div>
+          <div class="ack-line"></div>
+          <div class="ack-legend">Name / Signature / Company Stamp / Date</div>
+        </div>
       </div>
       ${DOC_PRINT_SCRIPT}
       </body></html>`;
@@ -2355,7 +2363,7 @@ const PurchaseBills = () => {
                   </div>
                 )}
 
-                <div style={{ display: "flex", justifyContent: "flex-start", marginTop: "14px" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", gap: "24px", flexWrap: "wrap", marginTop: "14px" }}>
                   <div style={{ display: "inline-flex", flexDirection: "column", alignItems: "flex-start" }}>
                     <div style={{ fontWeight: "700", fontSize: "9.5px", color: "#000000", marginBottom: "4px" }}>
                       For PowerQ Max Engineering Pte Ltd
@@ -2365,6 +2373,16 @@ const PurchaseBills = () => {
                     </div>
                     <div style={{ fontSize: "8px", color: "#666666" }}>
                       This is a computer-generated document. No signature is required.
+                    </div>
+                  </div>
+                  <div style={{ width: "215px", display: "flex", flexDirection: "column", alignItems: "flex-start" }}>
+                    <div style={{ fontWeight: "700", fontSize: "9.5px", color: "#000000", marginBottom: "4px" }}>
+                      Acknowledged by Supplier
+                    </div>
+                    <div style={{ width: "100%", height: "52px" }} />
+                    <div style={{ width: "100%", borderBottom: "1px solid #334155", marginBottom: "4px" }} />
+                    <div style={{ fontSize: "8px", color: "#666666" }}>
+                      Name / Signature / Company Stamp / Date
                     </div>
                   </div>
                 </div>

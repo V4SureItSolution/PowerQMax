@@ -17,7 +17,6 @@ import Quotation from "./components/Quotation";
 import QuotationApproval from "./components/QuotationApproval";
 import Invoice from "./components/Invoice";
 import WorkCompletion from "./components/WorkCompletion";
-import PurchaseOrderSummary from "./components/PurchaseOrderSummary";
 import Service from "./components/ServiceBill";
 import ServiceBillSummary from "./components/ServiceBillSummary";
 import UserType from "./components/UserType";
@@ -32,6 +31,7 @@ import PaymentTracking from "./components/PaymentTracking";
 import ProgressClaim from "./components/ProgressClaim";
 import PurchaseOrder from "./components/PurchaseOrder";
 import PurchaseBills from "./components/PurchaseBills";
+import ProjectExpenses from "./components/ProjectExpenses";
 import GSTSubmission from "./components/GSTSubmission";
 import StaffClaim from "./components/StaffClaim";
 import StaffAppraisal from "./components/StaffAppraisal";
@@ -109,9 +109,9 @@ function Layout() {
           <Route path="/delivery-order" element={<WorkCompletion />} />
           <Route path="/deliveryorder" element={<WorkCompletion />} />
           <Route path="/work-completion" element={<WorkCompletion />} />
-          <Route path="/purchase-order" element={<PurchaseOrderSummary />} />
-          <Route path="/purchaseorder" element={<PurchaseOrderSummary />} />
-          <Route path="/purchase-order-summary" element={<PurchaseOrderSummary />} />
+          <Route path="/purchase-order" element={<Navigate to="/purchase-orders" replace />} />
+          <Route path="/purchaseorder" element={<Navigate to="/purchase-orders" replace />} />
+          <Route path="/purchase-order-summary" element={<Navigate to="/purchase-orders" replace />} />
           <Route path="/service" element={<Service/>}/>
           <Route path="/attendance" element={<Attendance />} />
           <Route path="/salary" element={<Salary />} />
@@ -139,6 +139,8 @@ function Layout() {
           <Route path="/purchase-bills" element={<Navigate to="/purchase-orders" replace />} />
           <Route path="/company-purchase-bills" element={<PurchaseBills />} />
           <Route path="/purchase-bills-company" element={<PurchaseBills />} />
+          <Route path="/project-expenses" element={<ProjectExpenses />} />
+          <Route path="/projectexpenses" element={<ProjectExpenses />} />
           <Route path="/gst-return" element={<GSTSubmission />} />
           <Route path="/expense-claim" element={<StaffClaim />} />
           <Route path="/staff-appraisal" element={<StaffAppraisal />} />

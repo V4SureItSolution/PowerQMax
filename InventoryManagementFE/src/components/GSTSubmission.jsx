@@ -43,7 +43,6 @@ const renderCompanyStampBlock = (
 const DOC_PRINT_SCRIPT = `
   <script>
     function initPrintDoc() {
-      try { if (document.title && window.parent && window.parent !== window) window.parent.document.title = document.title; } catch (e) {}
       setTimeout(function() { try { window.focus(); } catch (err) {} window.print(); }, 350);
     }
     if (document.readyState === 'complete') initPrintDoc(); else window.onload = initPrintDoc;
@@ -59,23 +58,6 @@ const printDocumentHtml = (printContent, documentTitle) => {
   if (docTitle && printContent && /<title>[^<]*<\/title>/i.test(printContent)) {
     printContent = printContent.replace(/<title>[^<]*<\/title>/i, `<title>${docTitle}</title>`);
   }
-  const originalTitle = document.title || "PowerQMax";
-  let titleRestored = false;
-  const restoreTitle = () => {
-    if (titleRestored) return;
-    titleRestored = true;
-    document.title = originalTitle;
-    window.removeEventListener('afterprint', restoreTitle);
-    const existingFrame = document.getElementById('print-clean-iframe');
-    if (existingFrame && existingFrame.contentWindow) {
-      try { existingFrame.contentWindow.removeEventListener('afterprint', restoreTitle); } catch (e) {}
-    }
-  };
-  if (docTitle) {
-    document.title = docTitle;
-    window.addEventListener('afterprint', restoreTitle);
-    setTimeout(restoreTitle, 60000);
-  }
   try {
     let printFrame = document.getElementById('print-clean-iframe');
     if (printFrame) printFrame.parentNode.removeChild(printFrame);
@@ -83,9 +65,6 @@ const printDocumentHtml = (printContent, documentTitle) => {
     printFrame.id = 'print-clean-iframe';
     Object.assign(printFrame.style, { position: 'fixed', top: '0', left: '0', width: '800px', height: '1000px', border: '0', opacity: '0', pointerEvents: 'none', zIndex: '-9999' });
     document.body.appendChild(printFrame);
-    if (docTitle && printFrame.contentWindow) {
-      try { printFrame.contentWindow.addEventListener('afterprint', restoreTitle); } catch (e) {}
-    }
     const frameDoc = printFrame.contentWindow.document;
     frameDoc.open(); frameDoc.write(printContent); frameDoc.close();
     if (docTitle) { try { frameDoc.title = docTitle; } catch (e) {} }
@@ -391,14 +370,21 @@ const GSTReturn = () => {
       )
     : salesRows;
 
-  const filteredPurch = q
-    ? purchRows.filter(
-        (r) =>
-          (r.billNo || "").toLowerCase().includes(q) ||
-          (r.supplier || "").toLowerCase().includes(q) ||
-          (r.description || "").toLowerCase().includes(q)
-      )
-    : purchRows;
+  const purchaseOrderRows = purchRows.filter((r) => (r.source || "purchase_order") !== "company_bill");
+  const purchaseBillRows = purchRows.filter((r) => r.source === "company_bill");
+
+  const filterPurchaseList = (rows) =>
+    q
+      ? rows.filter(
+          (r) =>
+            (r.billNo || "").toLowerCase().includes(q) ||
+            (r.supplier || "").toLowerCase().includes(q) ||
+            (r.description || "").toLowerCase().includes(q)
+        )
+      : rows;
+
+  const filteredPOs = filterPurchaseList(purchaseOrderRows);
+  const filteredCompanyBills = filterPurchaseList(purchaseBillRows);
 
   const filteredUnpaid = q
     ? unpaidRows.filter(
@@ -417,15 +403,19 @@ const GSTReturn = () => {
     { excl: 0, gst: 0, total: 0 }
   );
 
-  const purchTotals = filteredPurch.reduce(
-    (a, r) => ({
-      excl: a.excl + (parseFloat(r.amountExclGst) || 0),
-      gstPaid: a.gstPaid + (parseFloat(r.gstPaid) || 0),
-      claimable: a.claimable + (parseFloat(r.gstClaimable) || 0),
-      total: a.total + (parseFloat(r.total) || 0),
-    }),
-    { excl: 0, gstPaid: 0, claimable: 0, total: 0 }
-  );
+  const sumPurchaseRows = (rows) =>
+    rows.reduce(
+      (a, r) => ({
+        excl: a.excl + (parseFloat(r.amountExclGst) || 0),
+        gstPaid: a.gstPaid + (parseFloat(r.gstPaid) || 0),
+        claimable: a.claimable + (parseFloat(r.gstClaimable) || 0),
+        total: a.total + (parseFloat(r.total) || 0),
+      }),
+      { excl: 0, gstPaid: 0, claimable: 0, total: 0 }
+    );
+
+  const poTotals = sumPurchaseRows(filteredPOs);
+  const companyBillTotals = sumPurchaseRows(filteredCompanyBills);
 
   const handlePrintGSTReturn = (scope = "all") => {
     const periodLabel = period === "All" ? "All Periods" : period;
@@ -439,7 +429,8 @@ const GSTReturn = () => {
         .replace(/"/g, "&quot;");
 
     const useSalesRows = scope === "sales" && tab === 1 && q ? filteredSales : salesRows;
-    const usePurchRows = scope === "purchases" && tab === 2 && q ? filteredPurch : purchRows;
+    const usePORows = scope === "purchase_orders" && tab === 2 && q ? filteredPOs : purchaseOrderRows;
+    const useBillRows = scope === "purchase_bills" && tab === 3 && q ? filteredCompanyBills : purchaseBillRows;
 
     const repSalesTotals = useSalesRows.reduce(
       (a, r) => ({
@@ -450,15 +441,8 @@ const GSTReturn = () => {
       { excl: 0, gst: 0, total: 0 }
     );
 
-    const repPurchTotals = usePurchRows.reduce(
-      (a, r) => ({
-        excl: a.excl + (parseFloat(r.amountExclGst) || 0),
-        gstPaid: a.gstPaid + (parseFloat(r.gstPaid) || 0),
-        claimable: a.claimable + (parseFloat(r.gstClaimable) || 0),
-        total: a.total + (parseFloat(r.total) || 0),
-      }),
-      { excl: 0, gstPaid: 0, claimable: 0, total: 0 }
-    );
+    const repPOTotals = sumPurchaseRows(usePORows);
+    const repBillTotals = sumPurchaseRows(useBillRows);
 
     const salesHtml =
       useSalesRows
@@ -481,8 +465,8 @@ const GSTReturn = () => {
         )
         .join("") || `<tr><td colspan="10" style="text-align:center;">No paid invoices for this period</td></tr>`;
 
-    const purchHtml =
-      usePurchRows
+    const buildPurchRowsHtml = (rows, emptyLabel) =>
+      rows
         .map((r, i) => {
           const isClaimable = ["TX", "IM"].includes(r.taxCode);
           return `
@@ -501,7 +485,10 @@ const GSTReturn = () => {
         <td style="text-align:right;white-space:nowrap;font-weight:700;">$${fmt(r.total)}</td>
       </tr>`;
         })
-        .join("") || `<tr><td colspan="10" style="text-align:center;">No purchase orders for this period</td></tr>`;
+        .join("") || `<tr><td colspan="10" style="text-align:center;">${emptyLabel}</td></tr>`;
+
+    const poHtml = buildPurchRowsHtml(usePORows, "No purchase orders for this period");
+    const billHtml = buildPurchRowsHtml(useBillRows, "No purchase bills for this period");
 
     const generatedOn = new Date().toLocaleDateString("en-GB", {
       day: "2-digit",
@@ -539,6 +526,11 @@ const GSTReturn = () => {
       <div class="doc-sub">Accounting Period: <strong>${escHtml(periodLabel)}</strong> &nbsp;&bull;&nbsp; Standard GST Rate: <strong>${gstRate}%</strong> &nbsp;&bull;&nbsp; Report Date: <strong>${generatedOn}</strong></div>
       ${subMetaHtml}`;
 
+    const plainRegisterHeaderHtml = (reportTitle, subMetaHtml) => `
+      <div class="doc-title" style="margin-top:0;">${reportTitle}</div>
+      <div class="doc-sub">Accounting Period: <strong>${escHtml(periodLabel)}</strong> &nbsp;&bull;&nbsp; Standard GST Rate: <strong>${gstRate}%</strong> &nbsp;&bull;&nbsp; Report Date: <strong>${generatedOn}</strong></div>
+      ${subMetaHtml}`;
+
     const footerSignHtml = (declText) => `
       <div class="bottom-sign">
         <div class="sign-note">
@@ -551,7 +543,8 @@ const GSTReturn = () => {
     const f5MetaStrip = `
       <div class="meta-strip">
         <span><strong>Paid Sales Invoices:</strong> ${useSalesRows.length} ($${fmt(repSalesTotals.total)})</span>
-        <span><strong>Purchase Orders:</strong> ${usePurchRows.length} ($${fmt(repPurchTotals.total)})</span>
+        <span><strong>Purchase Orders:</strong> ${usePORows.length} ($${fmt(repPOTotals.total)})</span>
+        <span><strong>Purchase Bills:</strong> ${useBillRows.length} ($${fmt(repBillTotals.total)})</span>
         <span><strong>${netGst >= 0 ? "Net Payable to IRAS" : "Net Refundable"}:</strong> $${fmt(Math.abs(netGst))}</span>
       </div>`;
 
@@ -563,14 +556,17 @@ const GSTReturn = () => {
         <span><strong>Total Incl. GST:</strong> $${fmt(repSalesTotals.total)}</span>
       </div>`;
 
-    const purchMetaStrip = `
+    const buildPurchMetaStrip = (label, rows, totals, activeTabIdx) => `
       <div class="meta-strip">
-        <span><strong>Total Purchase Orders:</strong> ${usePurchRows.length}${scope === "purchases" && tab === 2 && q ? ` (Filter: "${escHtml(search)}")` : ""}</span>
-        <span><strong>Excl. GST:</strong> $${fmt(repPurchTotals.excl)}</span>
-        <span><strong>GST Paid:</strong> $${fmt(repPurchTotals.gstPaid)}</span>
-        <span><strong>Claimable Input Tax:</strong> $${fmt(repPurchTotals.claimable)}</span>
-        <span><strong>Total:</strong> $${fmt(repPurchTotals.total)}</span>
+        <span><strong>Total ${label}:</strong> ${rows.length}${tab === activeTabIdx && q ? ` (Filter: "${escHtml(search)}")` : ""}</span>
+        <span><strong>Excl. GST:</strong> $${fmt(totals.excl)}</span>
+        <span><strong>GST Paid:</strong> $${fmt(totals.gstPaid)}</span>
+        <span><strong>Claimable Input Tax:</strong> $${fmt(totals.claimable)}</span>
+        <span><strong>Total:</strong> $${fmt(totals.total)}</span>
       </div>`;
+
+    const poMetaStrip = buildPurchMetaStrip("Purchase Orders", usePORows, repPOTotals, 2);
+    const billMetaStrip = buildPurchMetaStrip("Purchase Bills", useBillRows, repBillTotals, 3);
 
     const f5TableHtml = `
       <h3 style="margin-top:4px;">GST Summary</h3>
@@ -583,7 +579,7 @@ const GSTReturn = () => {
           <tr class="sub-row"><td><strong>Box 4</strong></td><td><strong>Total Supplies (Box 1 + Box 2 + Box 3)</strong></td><td style="text-align:right;"><strong>$${fmt(f5?.box4_totalSupplies)}</strong></td></tr>
           <tr><td><strong>Box 5</strong></td><td>Total Value of Taxable Purchases</td><td style="text-align:right;">$${fmt(f5?.box5_taxablePurchases)}</td></tr>
           <tr><td><strong>Box 6</strong></td><td>Output Tax Due (from Paid Invoices)</td><td style="text-align:right;">$${fmt(f5?.box6_outputTax)}</td></tr>
-          <tr><td><strong>Box 7</strong></td><td>Input Tax &amp; Refunds Claimed (Purchase Orders TX / IM)</td><td style="text-align:right;">$${fmt(f5?.box7_inputTax)}</td></tr>
+          <tr><td><strong>Box 7</strong></td><td>Input Tax &amp; Refunds Claimed (Purchase Orders &amp; Bills TX / IM)</td><td style="text-align:right;">$${fmt(f5?.box7_inputTax)}</td></tr>
         </tbody>
         <tfoot><tr>
           <td>Box 8</td>
@@ -616,14 +612,14 @@ const GSTReturn = () => {
         </tr></tfoot>
       </table>`;
 
-    const purchTableHtml = `
-      <h3>Purchase Orders &amp; Purchase Bills — Input Tax Register (${usePurchRows.length})</h3>
+    const buildPurchTableHtml = (titleLabel, totalLabel, rows, rowsHtml, totals) => `
+      <h3>${titleLabel} (${rows.length})</h3>
       <table class="rep">
         <thead><tr>
           <th style="width:28px;text-align:center;">No.</th>
           <th style="width:66px;">Bill Date</th>
           <th style="width:78px;">Bill #</th>
-          <th>Supplier</th>
+          <th>Supplier / Vendor</th>
           <th>Description</th>
           <th style="width:36px;text-align:center;">Code</th>
           <th style="width:68px;text-align:right;">Excl. GST</th>
@@ -631,15 +627,18 @@ const GSTReturn = () => {
           <th style="width:66px;text-align:right;">Claimable</th>
           <th style="width:72px;text-align:right;">Total</th>
         </tr></thead>
-        <tbody>${purchHtml}</tbody>
+        <tbody>${rowsHtml}</tbody>
         <tfoot><tr>
-          <td colspan="6">TOTAL PURCHASE ORDERS &amp; PURCHASE BILLS (${usePurchRows.length})</td>
-          <td style="text-align:right;white-space:nowrap;">$${fmt(repPurchTotals.excl)}</td>
-          <td style="text-align:right;white-space:nowrap;">$${fmt(repPurchTotals.gstPaid)}</td>
-          <td style="text-align:right;white-space:nowrap;">$${fmt(repPurchTotals.claimable)}</td>
-          <td class="hi" style="text-align:right;white-space:nowrap;">$${fmt(repPurchTotals.total)}</td>
+          <td colspan="6">${totalLabel} (${rows.length})</td>
+          <td style="text-align:right;white-space:nowrap;">$${fmt(totals.excl)}</td>
+          <td style="text-align:right;white-space:nowrap;">$${fmt(totals.gstPaid)}</td>
+          <td style="text-align:right;white-space:nowrap;">$${fmt(totals.claimable)}</td>
+          <td class="hi" style="text-align:right;white-space:nowrap;">$${fmt(totals.total)}</td>
         </tr></tfoot>
       </table>`;
+
+    const poTableHtml = buildPurchTableHtml("Purchase Orders — Input Tax Register", "TOTAL PURCHASE ORDERS", usePORows, poHtml, repPOTotals);
+    const billTableHtml = buildPurchTableHtml("Purchase Bills — Input Tax Register", "TOTAL PURCHASE BILLS", useBillRows, billHtml, repBillTotals);
 
     let bodySectionsHtml = "";
     let docTitle = `PowerQmax_GST_F5_${periodLabel}`;
@@ -650,23 +649,28 @@ const GSTReturn = () => {
         <div class="report-wrap">
           ${headerHtml("GST SUMMARY", f5MetaStrip)}
           ${f5TableHtml}
-          ${footerSignHtml("Prepared from paid sales invoices and recorded supplier purchase orders in accordance with IRAS GST F5 reporting.")}
+          ${footerSignHtml("Prepared from paid sales invoices and recorded supplier purchase orders & purchase bills in accordance with IRAS GST F5 reporting.")}
         </div>`;
     } else if (scope === "sales") {
-      docTitle = `PowerQmax_GST_Paid_Invoices_${periodLabel}`;
+      docTitle = `GST_Paid_Invoices_${periodLabel}`;
       bodySectionsHtml = `
         <div class="report-wrap">
-          ${headerHtml("PAID INVOICES — OUTPUT TAX REGISTER", salesMetaStrip)}
+          ${plainRegisterHeaderHtml("PAID INVOICES — OUTPUT TAX REGISTER", salesMetaStrip)}
           ${salesTableHtml}
-          ${footerSignHtml("Output tax schedule listing all paid customer sales invoices included in the IRAS GST F5 return.")}
         </div>`;
-    } else if (scope === "purchases") {
-      docTitle = `PowerQmax_GST_Purchase_Orders_Bills_${periodLabel}`;
+    } else if (scope === "purchase_orders") {
+      docTitle = `GST_Purchase_Orders_${periodLabel}`;
       bodySectionsHtml = `
         <div class="report-wrap">
-          ${headerHtml("PURCHASE ORDERS &amp; PURCHASE BILLS — INPUT TAX REGISTER", purchMetaStrip)}
-          ${purchTableHtml}
-          ${footerSignHtml("Input tax schedule listing all supplier purchase orders &amp; company purchase bills and claimable TX/IM GST for the IRAS GST F5 return.")}
+          ${plainRegisterHeaderHtml("PURCHASE ORDERS — INPUT TAX REGISTER", poMetaStrip)}
+          ${poTableHtml}
+        </div>`;
+    } else if (scope === "purchase_bills") {
+      docTitle = `GST_Purchase_Bills_${periodLabel}`;
+      bodySectionsHtml = `
+        <div class="report-wrap">
+          ${plainRegisterHeaderHtml("PURCHASE BILLS — INPUT TAX REGISTER", billMetaStrip)}
+          ${billTableHtml}
         </div>`;
     } else {
       docTitle = `PowerQmax_GST_Full_Return_${periodLabel}`;
@@ -674,13 +678,16 @@ const GSTReturn = () => {
         <div class="report-wrap">
           ${headerHtml("IRAS GST F5 SUBMISSION REPORT", f5MetaStrip)}
           ${f5TableHtml}
+          ${footerSignHtml("Prepared from paid sales invoices and recorded purchase orders & purchase bills in accordance with IRAS GST F5 reporting.")}
           <div class="page-brk"></div>
-          ${headerHtml("PAID INVOICES — OUTPUT TAX REGISTER", salesMetaStrip)}
+          ${plainRegisterHeaderHtml("PAID INVOICES — OUTPUT TAX REGISTER", salesMetaStrip)}
           ${salesTableHtml}
           <div class="page-brk"></div>
-          ${headerHtml("PURCHASE ORDERS &amp; PURCHASE BILLS — INPUT TAX REGISTER", purchMetaStrip)}
-          ${purchTableHtml}
-          ${footerSignHtml("Prepared from paid sales invoices and recorded purchase orders &amp; purchase bills in accordance with IRAS GST F5 reporting.")}
+          ${plainRegisterHeaderHtml("PURCHASE ORDERS — INPUT TAX REGISTER", poMetaStrip)}
+          ${poTableHtml}
+          <div class="page-brk"></div>
+          ${plainRegisterHeaderHtml("PURCHASE BILLS — INPUT TAX REGISTER", billMetaStrip)}
+          ${billTableHtml}
         </div>`;
     }
 
@@ -693,11 +700,11 @@ const GSTReturn = () => {
           print-color-adjust: exact !important;
           color-adjust: exact !important;
         }
-        @page { size: A4 portrait; margin: 10mm 11mm; }
+        @page { size: A4 portrait; margin: 0; }
         body {
           font-family: Arial, Helvetica, sans-serif;
           margin: 0;
-          padding: 0 !important;
+          padding: 10mm 11mm 12mm 11mm !important;
           color: #0f172a;
           background: #ffffff;
           font-size: 9.5px;
@@ -947,8 +954,9 @@ const GSTReturn = () => {
   const tabsList = [
     { id: 0, label: "GST Summary" },
     { id: 1, label: `Paid Invoices (${salesRows.length})` },
-    { id: 2, label: `Purchase Orders & Purchase Bills (${purchRows.length})` },
-    { id: 3, label: `Pending Invoices (${unpaidRows.length})` },
+    { id: 2, label: `Purchase Orders (${purchaseOrderRows.length})` },
+    { id: 3, label: `Purchase Bills (${purchaseBillRows.length})` },
+    { id: 4, label: `Pending Invoices (${unpaidRows.length})` },
   ];
 
   const netGstVal = f5?.box8_netGst || 0;
@@ -1076,15 +1084,22 @@ const GSTReturn = () => {
           </button>
           <button
             style={{ ...styles.btnPrimary, backgroundColor: "#059669" }}
-            onClick={() => handlePrintGSTReturn("purchases")}
+            onClick={() => handlePrintGSTReturn("purchase_orders")}
             title="Print Purchase Orders Register Only"
           >
             <FaPrint /> Print Purchase Orders
           </button>
           <button
+            style={{ ...styles.btnPrimary, backgroundColor: "#0f766e" }}
+            onClick={() => handlePrintGSTReturn("purchase_bills")}
+            title="Print Purchase Bills Register Only"
+          >
+            <FaPrint /> Print Purchase Bills
+          </button>
+          <button
             style={{ ...styles.btnPrimary, backgroundColor: "#7c3aed" }}
             onClick={() => handlePrintGSTReturn("all")}
-            title="Print Complete GST Return (F5 + Paid Invoices + Purchase Orders)"
+            title="Print Complete GST Return (F5 + Paid Invoices + Purchase Orders + Purchase Bills)"
           >
             <FaPrint /> Print All
           </button>
@@ -1436,7 +1451,7 @@ const GSTReturn = () => {
                   )}
                 </div>
 
-                {/* RIGHT PANEL: PURCHASE BILLS & ORDERS (INPUT TAX) */}
+                {/* MIDDLE PANEL: PURCHASE ORDERS (INPUT TAX) */}
                 <div
                   style={{
                     backgroundColor: "#1e293b",
@@ -1468,18 +1483,18 @@ const GSTReturn = () => {
                       </div>
                       <div>
                         <div style={{ fontSize: "16px", fontWeight: "700", color: "#f8fafc" }}>
-                          Purchase Orders &amp; Purchase Bills (Input Tax)
+                          Purchase Orders (Input Tax)
                         </div>
                         <div style={{ fontSize: "12px", color: "#94a3b8" }}>
-                          {filteredPurch.length} record(s) • {period === "All" ? "All Periods" : period}
+                          {filteredPOs.length} order(s) • {period === "All" ? "All Periods" : period}
                         </div>
                       </div>
                     </div>
 
                     <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
                       <button
-                        onClick={() => navigate("/company-purchase-bills")}
-                        title="Manage / Add Purchase Bills"
+                        onClick={() => navigate("/purchase-orders")}
+                        title="Open Purchase Orders"
                         style={{
                           backgroundColor: "rgba(16, 185, 129, 0.16)",
                           color: "#34d399",
@@ -1494,11 +1509,11 @@ const GSTReturn = () => {
                           gap: "5px",
                         }}
                       >
-                        <FaPlus size={10} /> Add Bill
+                        <FaPlus size={10} /> Add PO
                       </button>
                       <button
-                        onClick={() => handlePrintGSTReturn("purchases")}
-                        title="Print Purchase Orders & Purchase Bills"
+                        onClick={() => handlePrintGSTReturn("purchase_orders")}
+                        title="Print Purchase Orders"
                         style={{
                           backgroundColor: "rgba(5, 150, 105, 0.16)",
                           color: "#34d399",
@@ -1531,7 +1546,7 @@ const GSTReturn = () => {
                           gap: "6px",
                         }}
                       >
-                        View All ({purchRows.length}) <FaArrowRight size={10} />
+                        View All ({purchaseOrderRows.length}) <FaArrowRight size={10} />
                       </button>
                     </div>
                   </div>
@@ -1541,29 +1556,29 @@ const GSTReturn = () => {
                     <div style={{ backgroundColor: "#0f172a", border: "1px solid #334155", borderRadius: "10px", padding: "10px 12px" }}>
                       <div style={{ fontSize: "11px", color: "#94a3b8", fontWeight: "600" }}>Excl. GST</div>
                       <div style={{ fontSize: "15px", fontWeight: "700", color: "#e2e8f0", marginTop: "2px" }}>
-                        ${fmt(purchTotals.excl)}
+                        ${fmt(poTotals.excl)}
                       </div>
                     </div>
                     <div style={{ backgroundColor: "#0f172a", border: "1px solid #334155", borderRadius: "10px", padding: "10px 12px" }}>
                       <div style={{ fontSize: "11px", color: "#94a3b8", fontWeight: "600" }}>GST Paid</div>
                       <div style={{ fontSize: "15px", fontWeight: "700", color: "#fbbf24", marginTop: "2px" }}>
-                        ${fmt(purchTotals.gstPaid)}
+                        ${fmt(poTotals.gstPaid)}
                       </div>
                     </div>
                     <div style={{ backgroundColor: "#0f172a", border: "1px solid #334155", borderRadius: "10px", padding: "10px 12px" }}>
                       <div style={{ fontSize: "11px", color: "#94a3b8", fontWeight: "600" }}>Claimable GST</div>
                       <div style={{ fontSize: "15px", fontWeight: "700", color: "#34d399", marginTop: "2px" }}>
-                        ${fmt(purchTotals.claimable)}
+                        ${fmt(poTotals.claimable)}
                       </div>
                     </div>
                   </div>
 
-                  {/* Recent Purchase Bills & Orders Table */}
+                  {/* Recent Purchase Orders Table */}
                   <div style={{ overflowX: "auto", borderRadius: "10px", border: "1px solid #334155", backgroundColor: "#0f172a" }}>
                     <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "12.5px" }}>
                       <thead>
                         <tr style={{ backgroundColor: "#172033" }}>
-                          <th style={{ ...styles.th, padding: "10px 12px", fontSize: "11px" }}>Bill #</th>
+                          <th style={{ ...styles.th, padding: "10px 12px", fontSize: "11px" }}>PO #</th>
                           <th style={{ ...styles.th, padding: "10px 12px", fontSize: "11px" }}>Date</th>
                           <th style={{ ...styles.th, padding: "10px 12px", fontSize: "11px" }}>Supplier</th>
                           <th style={{ ...styles.th, padding: "10px 10px", fontSize: "11px", textAlign: "center" }}>Code</th>
@@ -1573,22 +1588,19 @@ const GSTReturn = () => {
                         </tr>
                       </thead>
                       <tbody>
-                        {filteredPurch.length === 0 ? (
+                        {filteredPOs.length === 0 ? (
                           <tr>
                             <td colSpan="7" style={{ padding: "28px 16px", textAlign: "center", color: "#64748b" }}>
-                              No purchase orders or bills found for {period === "All" ? "any period" : period}.
+                              No purchase orders found for {period === "All" ? "any period" : period}.
                             </td>
                           </tr>
                         ) : (
-                          filteredPurch.slice(0, 6).map((r, idx) => {
+                          filteredPOs.slice(0, 6).map((r, idx) => {
                             const claimable = ["TX", "IM"].includes(r.taxCode);
                             return (
-                              <tr key={`${r.source || "purchase_order"}-${r.id || idx}`} style={{ borderBottom: "1px solid #1e293b" }}>
+                              <tr key={`po-${r.id || idx}`} style={{ borderBottom: "1px solid #1e293b" }}>
                                 <td style={{ padding: "9px 12px", fontWeight: "700", color: "#38bdf8", whiteSpace: "nowrap" }}>
-                                  <div>{r.billNo || "—"}</div>
-                                  <div style={{ fontSize: "10px", fontWeight: "600", color: r.source === "company_bill" ? "#34d399" : "#94a3b8" }}>
-                                    {r.source === "company_bill" ? "Purchase Bill" : "Purchase Order"}
-                                  </div>
+                                  {r.billNo || "—"}
                                 </td>
                                 <td style={{ padding: "9px 12px", color: "#cbd5e1", whiteSpace: "nowrap" }}>
                                   {fmtD(r.billDate)}
@@ -1597,16 +1609,7 @@ const GSTReturn = () => {
                                   {r.supplier || "—"}
                                 </td>
                                 <td style={{ padding: "9px 10px", textAlign: "center" }}>
-                                  <span
-                                    style={{
-                                      padding: "2px 8px",
-                                      borderRadius: "10px",
-                                      fontSize: "10.5px",
-                                      fontWeight: "700",
-                                      backgroundColor: claimable ? "rgba(16,185,129,0.16)" : "rgba(148,163,184,0.16)",
-                                      color: claimable ? "#34d399" : "#94a3b8",
-                                    }}
-                                  >
+                                  <span style={{ padding: "2px 8px", borderRadius: "10px", fontSize: "10.5px", fontWeight: "700", backgroundColor: claimable ? "rgba(16,185,129,0.16)" : "rgba(148,163,184,0.16)", color: claimable ? "#34d399" : "#94a3b8" }}>
                                     {r.taxCode || "—"}
                                   </span>
                                 </td>
@@ -1618,11 +1621,7 @@ const GSTReturn = () => {
                                 </td>
                                 <td style={{ padding: "9px 8px", textAlign: "center" }}>
                                   <ActionGroup align="center">
-                                    <ActionBtn
-                                      variant="edit"
-                                      onClick={() => openEditPurchGst(r)}
-                                      title="Edit Purchase Tax Code / GST Paid"
-                                    >
+                                    <ActionBtn variant="edit" onClick={() => openEditPurchGst(r)} title="Edit PO Tax Code / GST Paid">
                                       <Pencil size={13} />
                                     </ActionBtn>
                                   </ActionGroup>
@@ -1635,14 +1634,204 @@ const GSTReturn = () => {
                     </table>
                   </div>
 
-                  {filteredPurch.length > 6 && (
+                  {filteredPOs.length > 6 && (
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "12px", color: "#94a3b8" }}>
-                      <span>Showing 6 of {filteredPurch.length} purchase record(s)</span>
-                      <button
-                        onClick={() => setTab(2)}
-                        style={{ background: "none", border: "none", color: "#34d399", fontWeight: "600", cursor: "pointer", padding: 0 }}
+                      <span>Showing 6 of {filteredPOs.length} purchase order(s)</span>
+                      <button onClick={() => setTab(2)} style={{ background: "none", border: "none", color: "#34d399", fontWeight: "600", cursor: "pointer", padding: 0 }}>
+                        Open Purchase Orders Table →
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {/* RIGHT PANEL: PURCHASE BILLS (INPUT TAX) */}
+                <div
+                  style={{
+                    backgroundColor: "#1e293b",
+                    border: "1px solid #334155",
+                    borderRadius: "14px",
+                    padding: "20px",
+                    boxShadow: "0 4px 16px rgba(0, 0, 0, 0.25)",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "14px",
+                  }}
+                >
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                      <div
+                        style={{
+                          width: "36px",
+                          height: "36px",
+                          borderRadius: "10px",
+                          backgroundColor: "rgba(251, 191, 36, 0.14)",
+                          color: "#fbbf24",
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          fontSize: "16px",
+                        }}
                       >
-                        Open Purchase Orders &amp; Purchase Bills Table →
+                        <FaReceipt />
+                      </div>
+                      <div>
+                        <div style={{ fontSize: "16px", fontWeight: "700", color: "#f8fafc" }}>
+                          Purchase Bills (Input Tax)
+                        </div>
+                        <div style={{ fontSize: "12px", color: "#94a3b8" }}>
+                          {filteredCompanyBills.length} bill(s) • {period === "All" ? "All Periods" : period}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                      <button
+                        onClick={() => navigate("/company-purchase-bills")}
+                        title="Manage / Add Purchase Bills"
+                        style={{
+                          backgroundColor: "rgba(16, 185, 129, 0.16)",
+                          color: "#34d399",
+                          border: "1px solid rgba(52, 211, 153, 0.3)",
+                          borderRadius: "8px",
+                          padding: "6px 10px",
+                          fontSize: "12px",
+                          fontWeight: "600",
+                          cursor: "pointer",
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "5px",
+                        }}
+                      >
+                        <FaPlus size={10} /> Add Bill
+                      </button>
+                      <button
+                        onClick={() => handlePrintGSTReturn("purchase_bills")}
+                        title="Print Purchase Bills"
+                        style={{
+                          backgroundColor: "rgba(5, 150, 105, 0.16)",
+                          color: "#34d399",
+                          border: "1px solid rgba(52, 211, 153, 0.3)",
+                          borderRadius: "8px",
+                          padding: "6px 10px",
+                          fontSize: "12px",
+                          fontWeight: "600",
+                          cursor: "pointer",
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "5px",
+                        }}
+                      >
+                        <FaPrint size={11} /> Print
+                      </button>
+                      <button
+                        onClick={() => setTab(3)}
+                        style={{
+                          color: "#3b82f6",
+                          backgroundColor: "rgba(59, 130, 246, 0.12)",
+                          border: "none",
+                          borderRadius: "20px",
+                          padding: "6px 14px",
+                          fontSize: "12px",
+                          fontWeight: "600",
+                          cursor: "pointer",
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "6px",
+                        }}
+                      >
+                        View All ({purchaseBillRows.length}) <FaArrowRight size={10} />
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Mini Input Summary Strip */}
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(110px, 1fr))", gap: "10px" }}>
+                    <div style={{ backgroundColor: "#0f172a", border: "1px solid #334155", borderRadius: "10px", padding: "10px 12px" }}>
+                      <div style={{ fontSize: "11px", color: "#94a3b8", fontWeight: "600" }}>Excl. GST</div>
+                      <div style={{ fontSize: "15px", fontWeight: "700", color: "#e2e8f0", marginTop: "2px" }}>
+                        ${fmt(companyBillTotals.excl)}
+                      </div>
+                    </div>
+                    <div style={{ backgroundColor: "#0f172a", border: "1px solid #334155", borderRadius: "10px", padding: "10px 12px" }}>
+                      <div style={{ fontSize: "11px", color: "#94a3b8", fontWeight: "600" }}>GST Paid</div>
+                      <div style={{ fontSize: "15px", fontWeight: "700", color: "#fbbf24", marginTop: "2px" }}>
+                        ${fmt(companyBillTotals.gstPaid)}
+                      </div>
+                    </div>
+                    <div style={{ backgroundColor: "#0f172a", border: "1px solid #334155", borderRadius: "10px", padding: "10px 12px" }}>
+                      <div style={{ fontSize: "11px", color: "#94a3b8", fontWeight: "600" }}>Claimable GST</div>
+                      <div style={{ fontSize: "15px", fontWeight: "700", color: "#34d399", marginTop: "2px" }}>
+                        ${fmt(companyBillTotals.claimable)}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Recent Purchase Bills Table */}
+                  <div style={{ overflowX: "auto", borderRadius: "10px", border: "1px solid #334155", backgroundColor: "#0f172a" }}>
+                    <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "12.5px" }}>
+                      <thead>
+                        <tr style={{ backgroundColor: "#172033" }}>
+                          <th style={{ ...styles.th, padding: "10px 12px", fontSize: "11px" }}>Bill #</th>
+                          <th style={{ ...styles.th, padding: "10px 12px", fontSize: "11px" }}>Date</th>
+                          <th style={{ ...styles.th, padding: "10px 12px", fontSize: "11px" }}>Vendor</th>
+                          <th style={{ ...styles.th, padding: "10px 10px", fontSize: "11px", textAlign: "center" }}>Code</th>
+                          <th style={{ ...styles.th, padding: "10px 12px", fontSize: "11px", textAlign: "right" }}>Claimable</th>
+                          <th style={{ ...styles.th, padding: "10px 12px", fontSize: "11px", textAlign: "right" }}>Total</th>
+                          <th style={{ ...styles.th, padding: "10px 8px", fontSize: "11px", textAlign: "center" }}>Edit</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {filteredCompanyBills.length === 0 ? (
+                          <tr>
+                            <td colSpan="7" style={{ padding: "28px 16px", textAlign: "center", color: "#64748b" }}>
+                              No purchase bills found for {period === "All" ? "any period" : period}.
+                            </td>
+                          </tr>
+                        ) : (
+                          filteredCompanyBills.slice(0, 6).map((r, idx) => {
+                            const claimable = ["TX", "IM"].includes(r.taxCode);
+                            return (
+                              <tr key={`cb-${r.id || idx}`} style={{ borderBottom: "1px solid #1e293b" }}>
+                                <td style={{ padding: "9px 12px", fontWeight: "700", color: "#38bdf8", whiteSpace: "nowrap" }}>
+                                  {r.billNo || "—"}
+                                </td>
+                                <td style={{ padding: "9px 12px", color: "#cbd5e1", whiteSpace: "nowrap" }}>
+                                  {fmtD(r.billDate)}
+                                </td>
+                                <td style={{ padding: "9px 12px", color: "#e2e8f0", maxWidth: "150px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={r.supplier}>
+                                  {r.supplier || "—"}
+                                </td>
+                                <td style={{ padding: "9px 10px", textAlign: "center" }}>
+                                  <span style={{ padding: "2px 8px", borderRadius: "10px", fontSize: "10.5px", fontWeight: "700", backgroundColor: claimable ? "rgba(16,185,129,0.16)" : "rgba(148,163,184,0.16)", color: claimable ? "#34d399" : "#94a3b8" }}>
+                                    {r.taxCode || "—"}
+                                  </span>
+                                </td>
+                                <td style={{ padding: "9px 12px", textAlign: "right", color: claimable ? "#34d399" : "#64748b", fontWeight: "700", whiteSpace: "nowrap" }}>
+                                  ${fmt(r.gstClaimable)}
+                                </td>
+                                <td style={{ padding: "9px 12px", textAlign: "right", fontWeight: "700", color: "#60a5fa", whiteSpace: "nowrap" }}>
+                                  ${fmt(r.total)}
+                                </td>
+                                <td style={{ padding: "9px 8px", textAlign: "center" }}>
+                                  <ActionGroup align="center">
+                                    <ActionBtn variant="edit" onClick={() => openEditPurchGst(r)} title="Edit Bill Tax Code / GST Paid">
+                                      <Pencil size={13} />
+                                    </ActionBtn>
+                                  </ActionGroup>
+                                </td>
+                              </tr>
+                            );
+                          })
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {filteredCompanyBills.length > 6 && (
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "12px", color: "#94a3b8" }}>
+                      <span>Showing 6 of {filteredCompanyBills.length} purchase bill(s)</span>
+                      <button onClick={() => setTab(3)} style={{ background: "none", border: "none", color: "#34d399", fontWeight: "600", cursor: "pointer", padding: 0 }}>
+                        Open Purchase Bills Table →
                       </button>
                     </div>
                   )}
@@ -1676,7 +1865,7 @@ const GSTReturn = () => {
                     </div>
                   </div>
                   <button
-                    onClick={() => setTab(3)}
+                    onClick={() => setTab(4)}
                     style={{
                       backgroundColor: "rgba(245, 158, 11, 0.2)",
                       color: "#fbbf24",
@@ -1878,18 +2067,15 @@ const GSTReturn = () => {
           {/* TAB 2: PURCHASE ORDERS (INPUT TAX) */}
           {tab === 2 && (
             <div>
-              <div style={{ display: "flex", justifyContent: "flex-end", gap: "10px", marginBottom: "12px" }}>
+              <div style={{ display: "flex", justifyContent: "flex-end", gap: "10px", marginBottom: "12px", flexWrap: "wrap" }}>
                 <button
                   style={{ ...styles.btnPrimary, backgroundColor: "#059669" }}
-                  onClick={() => handlePrintGSTReturn("purchases")}
+                  onClick={() => handlePrintGSTReturn("purchase_orders")}
                 >
                   <FaPrint /> Print Purchase Orders
                 </button>
-                <button style={styles.btnPrimary} onClick={() => navigate("/company-purchase-bills")}>
-                  <FaPlus /> Manage / Add Purchase Bills
-                </button>
                 <button style={styles.btnSecondary} onClick={() => navigate("/purchase-orders")}>
-                  Purchase Orders
+                  <FaPlus /> Manage Purchase Orders
                 </button>
               </div>
               <div style={styles.tableContainer}>
@@ -1897,8 +2083,8 @@ const GSTReturn = () => {
                   <thead>
                     <tr>
                       <th style={styles.th}>No.</th>
-                      <th style={styles.th}>Bill Date</th>
-                      <th style={styles.th}>Bill #</th>
+                      <th style={styles.th}>PO Date</th>
+                      <th style={styles.th}>PO #</th>
                       <th style={styles.th}>Supplier</th>
                       <th style={styles.th}>Description</th>
                       <th style={{ ...styles.th, textAlign: "center" }}>Tax Code</th>
@@ -1910,24 +2096,21 @@ const GSTReturn = () => {
                     </tr>
                   </thead>
                   <tbody>
-                    {filteredPurch.length === 0 ? (
+                    {filteredPOs.length === 0 ? (
                       <tr>
                         <td colSpan="11" style={{ ...styles.td, textAlign: "center", padding: "36px", color: "#64748b" }}>
                           No purchase orders found for {period === "All" ? "any period" : period}. Add orders in the Purchase Order module to claim Input Tax.
                         </td>
                       </tr>
                     ) : (
-                      filteredPurch.map((r, idx) => {
+                      filteredPOs.map((r, idx) => {
                         const claimable = ["TX", "IM"].includes(r.taxCode);
                         return (
-                          <tr key={`${r.source || "purchase_order"}-${r.id || idx}`}>
+                          <tr key={`purchase_order-${r.id || idx}`}>
                             <td style={{ ...styles.td, color: "#64748b" }}>{idx + 1}</td>
                             <td style={styles.td}>{fmtD(r.billDate)}</td>
                             <td style={{ ...styles.td, fontWeight: "700", color: "#38bdf8" }}>
-                              <div>{r.billNo || "—"}</div>
-                              <div style={{ fontSize: "10px", fontWeight: "600", color: r.source === "company_bill" ? "#34d399" : "#94a3b8" }}>
-                                {r.source === "company_bill" ? "Purchase Bill" : "Purchase Order"}
-                              </div>
+                              {r.billNo || "—"}
                             </td>
                             <td style={styles.td}>{r.supplier || "—"}</td>
                             <td style={{ ...styles.td, color: "#94a3b8" }}>{r.description || "—"}</td>
@@ -1969,23 +2152,23 @@ const GSTReturn = () => {
                       })
                     )}
                   </tbody>
-                  {filteredPurch.length > 0 && (
+                  {filteredPOs.length > 0 && (
                     <tfoot>
                       <tr style={{ backgroundColor: "#111827" }}>
                         <td colSpan="6" style={{ padding: "12px 14px", fontWeight: "700", color: "#ffffff" }}>
                           TOTAL PURCHASE ORDERS
                         </td>
                         <td style={{ padding: "12px 14px", textAlign: "right", fontWeight: "700", color: "#ffffff" }}>
-                          ${fmt(purchTotals.excl)}
+                          ${fmt(poTotals.excl)}
                         </td>
                         <td style={{ padding: "12px 14px", textAlign: "right", fontWeight: "700", color: "#fbbf24" }}>
-                          ${fmt(purchTotals.gstPaid)}
+                          ${fmt(poTotals.gstPaid)}
                         </td>
                         <td style={{ padding: "12px 14px", textAlign: "right", fontWeight: "700", color: "#34d399" }}>
-                          ${fmt(purchTotals.claimable)}
+                          ${fmt(poTotals.claimable)}
                         </td>
                         <td style={{ padding: "12px 14px", textAlign: "right", fontWeight: "700", color: "#60a5fa" }}>
-                          ${fmt(purchTotals.total)}
+                          ${fmt(poTotals.total)}
                         </td>
                         <td />
                       </tr>
@@ -1996,8 +2179,123 @@ const GSTReturn = () => {
             </div>
           )}
 
-          {/* TAB 3: PENDING / UNPAID INVOICES (1-Click Mark Paid -> Send to GST) */}
+          {/* TAB 3: PURCHASE BILLS (INPUT TAX) */}
           {tab === 3 && (
+            <div>
+              <div style={{ display: "flex", justifyContent: "flex-end", gap: "10px", marginBottom: "12px", flexWrap: "wrap" }}>
+                <button
+                  style={{ ...styles.btnPrimary, backgroundColor: "#0f766e" }}
+                  onClick={() => handlePrintGSTReturn("purchase_bills")}
+                >
+                  <FaPrint /> Print Purchase Bills
+                </button>
+                <button style={styles.btnPrimary} onClick={() => navigate("/company-purchase-bills")}>
+                  <FaPlus /> Manage / Add Purchase Bills
+                </button>
+              </div>
+              <div style={styles.tableContainer}>
+                <table style={styles.table}>
+                  <thead>
+                    <tr>
+                      <th style={styles.th}>No.</th>
+                      <th style={styles.th}>Bill Date</th>
+                      <th style={styles.th}>Bill #</th>
+                      <th style={styles.th}>Vendor</th>
+                      <th style={styles.th}>Description</th>
+                      <th style={{ ...styles.th, textAlign: "center" }}>Tax Code</th>
+                      <th style={{ ...styles.th, textAlign: "right" }}>Excl. GST ($)</th>
+                      <th style={{ ...styles.th, textAlign: "right" }}>GST Paid ($)</th>
+                      <th style={{ ...styles.th, textAlign: "right" }}>Claimable ($)</th>
+                      <th style={{ ...styles.th, textAlign: "right" }}>Total ($)</th>
+                      <th style={{ ...styles.th, textAlign: "center" }}>Edit GST</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredCompanyBills.length === 0 ? (
+                      <tr>
+                        <td colSpan="11" style={{ ...styles.td, textAlign: "center", padding: "36px", color: "#64748b" }}>
+                          No purchase bills found for {period === "All" ? "any period" : period}. Add bills in the Purchase Bills module to claim Input Tax.
+                        </td>
+                      </tr>
+                    ) : (
+                      filteredCompanyBills.map((r, idx) => {
+                        const claimable = ["TX", "IM"].includes(r.taxCode);
+                        return (
+                          <tr key={`company_bill-${r.id || idx}`}>
+                            <td style={{ ...styles.td, color: "#64748b" }}>{idx + 1}</td>
+                            <td style={styles.td}>{fmtD(r.billDate)}</td>
+                            <td style={{ ...styles.td, fontWeight: "700", color: "#38bdf8" }}>
+                              {r.billNo || "—"}
+                            </td>
+                            <td style={styles.td}>{r.supplier || "—"}</td>
+                            <td style={{ ...styles.td, color: "#94a3b8" }}>{r.description || "—"}</td>
+                            <td style={{ ...styles.td, textAlign: "center" }}>
+                              <span
+                                style={{
+                                  padding: "3px 9px",
+                                  borderRadius: "12px",
+                                  fontSize: "11px",
+                                  fontWeight: "700",
+                                  backgroundColor: claimable ? "rgba(16,185,129,0.16)" : "rgba(148,163,184,0.16)",
+                                  color: claimable ? "#34d399" : "#94a3b8",
+                                }}
+                              >
+                                {r.taxCode || "—"}
+                              </span>
+                            </td>
+                            <td style={{ ...styles.td, textAlign: "right" }}>${fmt(r.amountExclGst)}</td>
+                            <td style={{ ...styles.td, textAlign: "right", color: "#fbbf24" }}>${fmt(r.gstPaid)}</td>
+                            <td style={{ ...styles.td, textAlign: "right", color: claimable ? "#34d399" : "#64748b", fontWeight: "700" }}>
+                              ${fmt(r.gstClaimable)}
+                            </td>
+                            <td style={{ ...styles.td, textAlign: "right", fontWeight: "700", color: "#60a5fa" }}>
+                              ${fmt(r.total)}
+                            </td>
+                            <td style={{ ...styles.td, textAlign: "center" }}>
+                              <ActionGroup align="center">
+                                <ActionBtn
+                                  variant="edit"
+                                  onClick={() => openEditPurchGst(r)}
+                                  title="Edit Purchase Bill Tax Code / GST Paid"
+                                >
+                                  <Pencil size={14} />
+                                </ActionBtn>
+                              </ActionGroup>
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                  {filteredCompanyBills.length > 0 && (
+                    <tfoot>
+                      <tr style={{ backgroundColor: "#111827" }}>
+                        <td colSpan="6" style={{ padding: "12px 14px", fontWeight: "700", color: "#ffffff" }}>
+                          TOTAL PURCHASE BILLS
+                        </td>
+                        <td style={{ padding: "12px 14px", textAlign: "right", fontWeight: "700", color: "#ffffff" }}>
+                          ${fmt(companyBillTotals.excl)}
+                        </td>
+                        <td style={{ padding: "12px 14px", textAlign: "right", fontWeight: "700", color: "#fbbf24" }}>
+                          ${fmt(companyBillTotals.gstPaid)}
+                        </td>
+                        <td style={{ padding: "12px 14px", textAlign: "right", fontWeight: "700", color: "#34d399" }}>
+                          ${fmt(companyBillTotals.claimable)}
+                        </td>
+                        <td style={{ padding: "12px 14px", textAlign: "right", fontWeight: "700", color: "#60a5fa" }}>
+                          ${fmt(companyBillTotals.total)}
+                        </td>
+                        <td />
+                      </tr>
+                    </tfoot>
+                  )}
+                </table>
+              </div>
+            </div>
+          )}
+
+          {/* TAB 4: PENDING / UNPAID INVOICES (1-Click Mark Paid -> Send to GST) */}
+          {tab === 4 && (
             <div style={styles.tableContainer}>
               <table style={styles.table}>
                 <thead>

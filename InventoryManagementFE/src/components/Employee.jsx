@@ -8,17 +8,19 @@ import {
 import { Eye, Printer, Pencil, Trash2 } from 'lucide-react';
 import { ActionGroup, ActionBtn } from './ActionMenu';
 import { SgPhoneInput } from '../utils/sgPhone';
+import { loadSessionDraft, saveSessionDraft, clearSessionDraft } from '../utils/sessionDraft';
 
 const EmployeeManager = () => {
   // State for employee list
+  const [initialDraft] = useState(() => loadSessionDraft('employee'));
   const [employees, setEmployees] = useState([]);
   const [userTypes, setUserTypes] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [editingId, setEditingId] = useState(null);
+  const [editingId, setEditingId] = useState(() => initialDraft?.editingId ?? null);
 
   // Modal states
-  const [showFormModal, setShowFormModal] = useState(false);
+  const [showFormModal, setShowFormModal] = useState(() => Boolean(initialDraft?.showFormModal));
   const [showViewModal, setShowViewModal] = useState(false);
   const [selectedEmployee, setSelectedEmployee] = useState(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -34,7 +36,7 @@ const EmployeeManager = () => {
   const fileInputRef = useRef(null);
 
   // Form state matching MOM Work Pass + System fields
-  const [formData, setFormData] = useState({
+  const [formData, setFormData] = useState(() => initialDraft?.formData || {
     employee_id: '',
     full_name: '',
     fin_number: '',
@@ -63,12 +65,25 @@ const EmployeeManager = () => {
     permanent_address: ''
   });
 
-  const [existingFiles, setExistingFiles] = useState({
+  const [existingFiles, setExistingFiles] = useState(() => initialDraft?.existingFiles || {
     photo: null,
     work_pass_attachment: null
   });
 
   const API_BASE_URL = `${process.env.REACT_APP_API_URL || 'http://127.0.0.1:5000'}/api`;
+
+  useEffect(() => {
+    if (showFormModal) {
+      saveSessionDraft('employee', {
+        showFormModal: true,
+        editingId,
+        formData,
+        existingFiles,
+      });
+    } else {
+      clearSessionDraft('employee');
+    }
+  }, [showFormModal, editingId, formData, existingFiles]);
 
   useEffect(() => {
     fetchEmployees();
@@ -396,7 +411,7 @@ const EmployeeManager = () => {
         <style>
           @page {
             size: A4 portrait;
-            margin: 15mm;
+            margin: 0;
           }
           * {
             box-sizing: border-box;
@@ -510,7 +525,7 @@ const EmployeeManager = () => {
           @media print {
             body {
               background: transparent;
-              padding: 0;
+              padding: 15mm;
             }
             .pass-container {
               border: 1px solid #cbd5e1;

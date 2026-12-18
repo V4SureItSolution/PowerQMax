@@ -10,7 +10,7 @@ restore_permissions_bp = Blueprint('restore_permissions', __name__)
 # All submodules from your modules configuration
 SUBMODULES = [
     "dashboard", "products", "category", "stock_in", "stock_out", "low_stock",
-    "service_bill", "service_bills", "quotations", "invoices", "delivery_orders", "purchase_orders", "discount",
+    "service_bill", "service_bills", "quotations", "invoices", "delivery_orders", "discount",
     "add_supplier", "supplier_list", "payment_tracking", "employee", "user_type", "attendance", "salary",
     "reminders", "customer_details", "usersettings"
 ]

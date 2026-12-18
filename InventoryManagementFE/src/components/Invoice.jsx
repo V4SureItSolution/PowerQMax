@@ -4,6 +4,7 @@ import { POWERQ_LOGO_BASE64, BCA_LOGO_BASE64, COMPANY_STAMP_BASE64 } from "../as
 import { Eye, Pencil, Printer, Trash2, FilePlus, CheckCircle, Receipt, Plus, RefreshCw, Clock, Wallet, Info } from "lucide-react";
 import { ActionGroup, ActionBtn } from "./ActionMenu";
 import { SgPhoneInput, isValidSgPhone } from "../utils/sgPhone";
+import { loadSessionDraft, saveSessionDraft, clearSessionDraft } from "../utils/sessionDraft";
 import TermsConditionsEditor, { formatTermLineHtml } from "./TermsConditionsEditor";
 
 const COMPANY_STAMP_CSS = `
@@ -44,7 +45,6 @@ const DOC_PRINT_SCRIPT = `
         var totalEls = document.querySelectorAll('.page-total');
         for (var i = 0; i < totalEls.length; i++) totalEls[i].textContent = totalPages;
       } catch (e) {}
-      try { if (document.title && window.parent && window.parent !== window) window.parent.document.title = document.title; } catch (e) {}
       setTimeout(function() { try { window.focus(); } catch (err) {} window.print(); }, 350);
     }
     if (document.readyState === 'complete') initPrintDoc(); else window.onload = initPrintDoc;
@@ -60,23 +60,6 @@ const printDocumentHtml = (printContent, documentTitle) => {
   if (docTitle && printContent && /<title>[^<]*<\/title>/i.test(printContent)) {
     printContent = printContent.replace(/<title>[^<]*<\/title>/i, `<title>${docTitle}</title>`);
   }
-  const originalTitle = document.title || "PowerQMax";
-  let titleRestored = false;
-  const restoreTitle = () => {
-    if (titleRestored) return;
-    titleRestored = true;
-    document.title = originalTitle;
-    window.removeEventListener('afterprint', restoreTitle);
-    const existingFrame = document.getElementById('print-clean-iframe');
-    if (existingFrame && existingFrame.contentWindow) {
-      try { existingFrame.contentWindow.removeEventListener('afterprint', restoreTitle); } catch (e) {}
-    }
-  };
-  if (docTitle) {
-    document.title = docTitle;
-    window.addEventListener('afterprint', restoreTitle);
-    setTimeout(restoreTitle, 60000);
-  }
   try {
     let printFrame = document.getElementById('print-clean-iframe');
     if (printFrame) printFrame.parentNode.removeChild(printFrame);
@@ -84,9 +67,6 @@ const printDocumentHtml = (printContent, documentTitle) => {
     printFrame.id = 'print-clean-iframe';
     Object.assign(printFrame.style, { position: 'fixed', top: '0', left: '0', width: '800px', height: '1000px', border: '0', opacity: '0', pointerEvents: 'none', zIndex: '-9999' });
     document.body.appendChild(printFrame);
-    if (docTitle && printFrame.contentWindow) {
-      try { printFrame.contentWindow.addEventListener('afterprint', restoreTitle); } catch (e) {}
-    }
     const frameDoc = printFrame.contentWindow.document;
     frameDoc.open(); frameDoc.write(printContent); frameDoc.close();
     if (docTitle) { try { frameDoc.title = docTitle; } catch (e) {} }
@@ -177,42 +157,43 @@ const InvoicePage = ({ paidOnly = false }) => {
   const [filterStatus, setFilterStatus] = useState('all'); // all, paid, unpaid, partial
   const [sortBy, setSortBy] = useState('newest'); // newest, oldest, highest, lowest
 
-  // Modal state
-  const [showModal, setShowModal] = useState(false);
-  const [modalStep, setModalStep] = useState(1);
+  // Modal state (with sessionStorage draft restore)
+  const [initialDraft] = useState(() => loadSessionDraft("invoice"));
+  const [showModal, setShowModal] = useState(() => Boolean(initialDraft?.showModal));
+  const [modalStep, setModalStep] = useState(() => initialDraft?.modalStep ?? 1);
 
   // Form data
-  const [customer, setCustomer] = useState({ name: "", phone: "", email: "", address: "", gstin: "", attn: "" });
-  const [yourPoNo, setYourPoNo] = useState("");
-  const [ourDoNo, setOurDoNo] = useState("");
-  const [accountName, setAccountName] = useState("PowerQ Max Engineering Pte Ltd");
-  const [paynowUen, setPaynowUen] = useState("202649167W");
-  const [bankName, setBankName] = useState("Oversea-Chinese Banking Corporation Limited (OCBC)");
-  const [accountNo, setAccountNo] = useState("702-421991-001");
-  const [bankCode, setBankCode] = useState("7339");
-  const [branchCode, setBranchCode] = useState("702");
-  const [swiftCode, setSwiftCode] = useState("OCBCSGSG");
-  const [bankAddress, setBankAddress] = useState("OCBC Bank\n65 Chulia Street,\nOCBC Centre,\nSingapore 049513");
-  const [intermediaryBank, setIntermediaryBank] = useState("Intermediary Bank JP Morgan Chase Bank, New York, USA (for Telegraphic Transfer in USD)");
-  const [intermediarySwiftCode, setIntermediarySwiftCode] = useState("CHASUS33");
+  const [customer, setCustomer] = useState(() => initialDraft?.customer || { name: "", phone: "", email: "", address: "", gstin: "", attn: "" });
+  const [yourPoNo, setYourPoNo] = useState(() => initialDraft?.yourPoNo || "");
+  const [ourDoNo, setOurDoNo] = useState(() => initialDraft?.ourDoNo || "");
+  const [accountName, setAccountName] = useState(() => initialDraft?.accountName || "PowerQ Max Engineering Pte Ltd");
+  const [paynowUen, setPaynowUen] = useState(() => initialDraft?.paynowUen || "202649167W");
+  const [bankName, setBankName] = useState(() => initialDraft?.bankName || "Oversea-Chinese Banking Corporation Limited (OCBC)");
+  const [accountNo, setAccountNo] = useState(() => initialDraft?.accountNo || "702-421991-001");
+  const [bankCode, setBankCode] = useState(() => initialDraft?.bankCode || "7339");
+  const [branchCode, setBranchCode] = useState(() => initialDraft?.branchCode || "702");
+  const [swiftCode, setSwiftCode] = useState(() => initialDraft?.swiftCode || "OCBCSGSG");
+  const [bankAddress, setBankAddress] = useState(() => initialDraft?.bankAddress || "OCBC Bank\n65 Chulia Street,\nOCBC Centre,\nSingapore 049513");
+  const [intermediaryBank, setIntermediaryBank] = useState(() => initialDraft?.intermediaryBank || "Intermediary Bank JP Morgan Chase Bank, New York, USA (for Telegraphic Transfer in USD)");
+  const [intermediarySwiftCode, setIntermediarySwiftCode] = useState(() => initialDraft?.intermediarySwiftCode || "CHASUS33");
   const [search, setSearch] = useState("");
   const [products, setProducts] = useState([]);
-  const [items, setItems] = useState([]);
-  const [manualItem, setManualItem] = useState({
+  const [items, setItems] = useState(() => Array.isArray(initialDraft?.items) ? initialDraft.items : []);
+  const [manualItem, setManualItem] = useState(() => initialDraft?.manualItem || {
     name: "",
     price: "",
     quantity: 1,
     unit: "nos",
     gst: 0
   });
-  const [discount, setDiscount] = useState(0);
-  const [discountType, setDiscountType] = useState("fixed");
+  const [discount, setDiscount] = useState(() => initialDraft?.discount ?? 0);
+  const [discountType, setDiscountType] = useState(() => initialDraft?.discountType || "fixed");
   const [loading, setLoading] = useState(false);
   const [searchLoading, setSearchLoading] = useState(false);
   const [searchError, setSearchError] = useState("");
-  const [invoiceDate, setInvoiceDate] = useState(new Date().toISOString().split('T')[0]);
-  const [dueDate, setDueDate] = useState(new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]);
-  const [notes, setNotes] = useState(DEFAULT_INVOICE_TERMS);
+  const [invoiceDate, setInvoiceDate] = useState(() => initialDraft?.invoiceDate || new Date().toISOString().split('T')[0]);
+  const [dueDate, setDueDate] = useState(() => initialDraft?.dueDate || new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]);
+  const [notes, setNotes] = useState(() => initialDraft?.notes ?? DEFAULT_INVOICE_TERMS);
   const [customerErrors, setCustomerErrors] = useState({});
   const [isAuthenticated, setIsAuthenticated] = useState(true);
   const [error, setError] = useState('');
@@ -220,13 +201,13 @@ const InvoicePage = ({ paidOnly = false }) => {
   const [savedInvoice, setSavedInvoice] = useState(null);
 
   // Payment details
-  const [paymentMethod, setPaymentMethod] = useState('cash');
-  const [paymentStatus, setPaymentStatus] = useState('unpaid');
-  const [isInterState, setIsInterState] = useState(false);
-  const [editingInvoiceId, setEditingInvoiceId] = useState(null);
+  const [paymentMethod, setPaymentMethod] = useState(() => initialDraft?.paymentMethod || 'cash');
+  const [paymentStatus, setPaymentStatus] = useState(() => initialDraft?.paymentStatus || 'unpaid');
+  const [isInterState, setIsInterState] = useState(() => Boolean(initialDraft?.isInterState));
+  const [editingInvoiceId, setEditingInvoiceId] = useState(() => initialDraft?.editingInvoiceId ?? null);
   const [globalGstRate, setGlobalGstRate] = useState(9);
   const [globalGstRegistered, setGlobalGstRegistered] = useState(true);
-  const [applyGst, setApplyGst] = useState(true);
+  const [applyGst, setApplyGst] = useState(() => initialDraft?.applyGst ?? true);
 
   // Refs
   const searchRef = useRef(null);
@@ -354,6 +335,49 @@ const InvoicePage = ({ paidOnly = false }) => {
       testBackendConnection();
     }
   }, []);
+
+  // Persist unsaved invoice draft across module switches
+  useEffect(() => {
+    if (showModal) {
+      saveSessionDraft("invoice", {
+        showModal: true,
+        editingInvoiceId,
+        modalStep,
+        customer,
+        yourPoNo,
+        ourDoNo,
+        accountName,
+        paynowUen,
+        bankName,
+        accountNo,
+        bankCode,
+        branchCode,
+        swiftCode,
+        bankAddress,
+        intermediaryBank,
+        intermediarySwiftCode,
+        items,
+        manualItem,
+        discount,
+        discountType,
+        invoiceDate,
+        dueDate,
+        notes,
+        paymentMethod,
+        paymentStatus,
+        isInterState,
+        applyGst,
+      });
+    } else {
+      clearSessionDraft("invoice");
+    }
+  }, [
+    showModal, editingInvoiceId, modalStep, customer, yourPoNo, ourDoNo,
+    accountName, paynowUen, bankName, accountNo, bankCode, branchCode, swiftCode,
+    bankAddress, intermediaryBank, intermediarySwiftCode, items, manualItem,
+    discount, discountType, invoiceDate, dueDate, notes, paymentMethod,
+    paymentStatus, isInterState, applyGst,
+  ]);
 
   // Fetch invoices when page changes
   useEffect(() => {

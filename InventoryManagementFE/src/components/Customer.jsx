@@ -15,6 +15,7 @@ import {
 import { Eye, Pencil, Trash2, Plus, Users, Wallet, Building2, Star, RefreshCw, Info, Search } from 'lucide-react';
 import { ActionGroup, ActionBtn } from './ActionMenu';
 import { SgPhoneInput, isValidSgPhone } from '../utils/sgPhone';
+import { loadSessionDraft, saveSessionDraft, clearSessionDraft } from '../utils/sessionDraft';
 
 const API_BASE_URL = `${process.env.REACT_APP_API_URL || 'http://127.0.0.1:5000'}/api`;
 
@@ -38,7 +39,7 @@ const CustomerDetailsPage = () => {
   const [customerBills, setCustomerBills] = useState([]);
   const [loadingBills, setLoadingBills] = useState(false);
 
-  // Add / Edit Customer modal state (fields matching Supplier)
+  // Add / Edit Customer modal state (fields matching Supplier, with sessionStorage draft restore)
   const emptyCustomerForm = {
     name: '',
     company: '',
@@ -49,12 +50,26 @@ const CustomerDetailsPage = () => {
     address: '',
     category: 'Regular',
   };
-  const [showCustomerModal, setShowCustomerModal] = useState(false);
-  const [editingCustomerId, setEditingCustomerId] = useState(null);
-  const [customerForm, setCustomerForm] = useState(emptyCustomerForm);
+  const [initialDraft] = useState(() => loadSessionDraft('customer'));
+  const [showCustomerModal, setShowCustomerModal] = useState(() => Boolean(initialDraft?.showCustomerModal));
+  const [editingCustomerId, setEditingCustomerId] = useState(() => initialDraft?.editingCustomerId ?? null);
+  const [customerForm, setCustomerForm] = useState(() => initialDraft?.customerForm || emptyCustomerForm);
   const [customerFormError, setCustomerFormError] = useState('');
   const [savingCustomer, setSavingCustomer] = useState(false);
   const [successMsg, setSuccessMsg] = useState('');
+
+  // Persist unsaved Customer modal draft across module switches
+  useEffect(() => {
+    if (showCustomerModal) {
+      saveSessionDraft('customer', {
+        showCustomerModal: true,
+        editingCustomerId,
+        customerForm,
+      });
+    } else {
+      clearSessionDraft('customer');
+    }
+  }, [showCustomerModal, editingCustomerId, customerForm]);
 
   // Fetch all bills and extract unique customers
   useEffect(() => {

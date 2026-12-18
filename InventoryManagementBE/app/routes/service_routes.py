@@ -481,8 +481,17 @@ def create_service_bill():
         # Log received data for debugging
         logger.info(f"Received service bill data: {data}")
         
-        # Customer name optional, default to Walk-in Customer
-        customer_name = (data.get('customerName') or 'Walk-in Customer').strip()
+        # Supplier / contact name (standalone manual entry)
+        supplier_name = (
+            data.get('supplierName')
+            or data.get('customerName')
+            or data.get('companyName')
+            or 'Manual Supplier'
+        ).strip()
+        company_name = (data.get('companyName') or '').strip()
+        supplier_phone = (data.get('supplierPhone') if 'supplierPhone' in data else data.get('customerPhone', '')).strip()
+        supplier_email = (data.get('supplierEmail') if 'supplierEmail' in data else data.get('customerEmail', '')).strip()
+        supplier_address = (data.get('supplierAddress') if 'supplierAddress' in data else data.get('customerAddress', '')).strip()
         
         if not data.get('items') or len(data['items']) == 0:
             return jsonify({'error': 'At least one service item is required'}), 400
@@ -527,11 +536,12 @@ def create_service_bill():
         # Create new bill
         bill = Bill(
             bill_number=bill_number,
-            customer_name=customer_name,
-            customer_phone=data.get('customerPhone', ''),
-            customer_email=data.get('customerEmail', ''),
+            customer_name=supplier_name,
+            company_name=company_name,
+            customer_phone=supplier_phone,
+            customer_email=supplier_email,
             customer_gst=data.get('customerGST', ''),
-            customer_address=data.get('customerAddress', ''),
+            customer_address=supplier_address,
             customer_type=data.get('customerType', 'regular'),
             discount=round(discount_amount, 2),
             discount_type=discount_type,
@@ -624,10 +634,15 @@ def get_service_bill(bill_id):
             'bill': {
                 'id': bill.id,
                 'billNumber': bill.bill_number,
+                'supplierName': bill.customer_name,
                 'customerName': bill.customer_name,
+                'companyName': bill.company_name or '',
+                'supplierPhone': bill.customer_phone,
                 'customerPhone': bill.customer_phone,
+                'supplierEmail': bill.customer_email,
                 'customerEmail': bill.customer_email,
                 'customerGST': bill.customer_gst,
+                'supplierAddress': bill.customer_address,
                 'customerAddress': bill.customer_address,
                 'customerType': bill.customer_type,
                 'subtotal': bill.subtotal,
@@ -690,8 +705,15 @@ def get_all_service_bills():
             result_bills.append({
                 'id': b.id,
                 'billNumber': b.bill_number,
+                'supplierName': b.customer_name,
                 'customerName': b.customer_name,
+                'companyName': b.company_name or '',
+                'supplierPhone': b.customer_phone,
                 'customerPhone': b.customer_phone,
+                'supplierEmail': b.customer_email,
+                'customerEmail': b.customer_email,
+                'supplierAddress': b.customer_address,
+                'customerAddress': b.customer_address,
                 'total': b.total,
                 'subtotal': b.subtotal,
                 'discount': b.discount,
@@ -747,13 +769,23 @@ def update_service_bill(bill_id):
 
         data = request.get_json()
 
-        if 'customerName' in data:
+        if 'supplierName' in data:
+            bill.customer_name = data['supplierName']
+        elif 'customerName' in data:
             bill.customer_name = data['customerName']
-        if 'customerPhone' in data:
+        if 'companyName' in data:
+            bill.company_name = data['companyName']
+        if 'supplierPhone' in data:
+            bill.customer_phone = data['supplierPhone']
+        elif 'customerPhone' in data:
             bill.customer_phone = data['customerPhone']
-        if 'customerEmail' in data:
+        if 'supplierEmail' in data:
+            bill.customer_email = data['supplierEmail']
+        elif 'customerEmail' in data:
             bill.customer_email = data['customerEmail']
-        if 'customerAddress' in data:
+        if 'supplierAddress' in data:
+            bill.customer_address = data['supplierAddress']
+        elif 'customerAddress' in data:
             bill.customer_address = data['customerAddress']
         if 'paymentMethod' in data:
             bill.payment_method = data['paymentMethod'].lower()
@@ -785,10 +817,15 @@ def get_service_bill_by_number(bill_number):
             'bill': {
                 'id': bill.id,
                 'billNumber': bill.bill_number,
+                'supplierName': bill.customer_name,
                 'customerName': bill.customer_name,
+                'companyName': bill.company_name or '',
+                'supplierPhone': bill.customer_phone,
                 'customerPhone': bill.customer_phone,
+                'supplierEmail': bill.customer_email,
                 'customerEmail': bill.customer_email,
                 'customerGST': bill.customer_gst,
+                'supplierAddress': bill.customer_address,
                 'customerAddress': bill.customer_address,
                 'customerType': bill.customer_type,
                 'subtotal': bill.subtotal,

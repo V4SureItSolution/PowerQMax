@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   FaBell,
   FaPhone,
@@ -15,6 +16,7 @@ import {
 import { Pencil, Calendar, Ban, Trash2, Bell, Plus, RefreshCw, CheckCircle, Clock, Info, Inbox } from "lucide-react";
 import { ActionGroup, ActionBtn } from "./ActionMenu";
 import { SgPhoneInput, isValidSgPhone } from "../utils/sgPhone";
+import { loadSessionDraft, saveSessionDraft, clearSessionDraft } from "../utils/sessionDraft";
 
 const API = `${process.env.REACT_APP_API_URL || "http://127.0.0.1:5000"}/api`;
 
@@ -109,7 +111,7 @@ const notifStyles = {
 };
 
 // ─────────────────────── Modal ───────────────────────
-const Modal = ({ show, onClose, onSave, initial }) => {
+const Modal = ({ show, onClose, onSave, initial, draftForm, onDraftChange }) => {
   const blank = {
     customer_name: "",
     contact_number: "",
@@ -121,20 +123,27 @@ const Modal = ({ show, onClose, onSave, initial }) => {
     status: "Pending", // Always default to Pending
   };
 
-  const [form, setForm] = useState(blank);
+  const [form, setForm] = useState(() => draftForm || blank);
 
   useEffect(() => {
-    if (initial) {
+    if (!show) return;
+    if (draftForm) {
+      setForm(draftForm);
+    } else if (initial) {
       const { next_followup_date, ...rest } = initial;
       setForm({ ...blank, ...rest, status: "Pending" }); // Ensure status stays Pending
     } else {
       setForm(blank);
     }
-  }, [initial, show]);
+  }, [initial, show]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!show) return null;
 
-  const set = (k, v) => setForm((p) => ({ ...p, [k]: v }));
+  const set = (k, v) => setForm((p) => {
+    const next = { ...p, [k]: v };
+    if (onDraftChange) onDraftChange(next);
+    return next;
+  });
 
   const handleSave = () => {
     if (!form.customer_name.trim()) { alert("Customer Name is required"); return; }
@@ -304,11 +313,16 @@ const Toast = ({ message, show }) => {
 
 // ─────────────────────── Main Page ───────────────────────
 const EnquiryPage = () => {
+  const navigate = useNavigate();
+  const [initialDraft] = useState(() => loadSessionDraft("reminders"));
   const [enquiries, setEnquiries] = useState([]);
   const [notifications, setNotifications] = useState([]);
+  const [paymentReminders, setPaymentReminders] = useState({ overdue: [], due_today: [], upcoming: [] });
+  const [paymentReminderStats, setPaymentReminderStats] = useState({ overdue_count: 0, due_today_count: 0, upcoming_count: 0, total_attention_count: 0, total_attention_pending: 0 });
   const [dismissed, setDismissed] = useState([]);
-  const [showModal, setShowModal] = useState(false);
-  const [editTarget, setEditTarget] = useState(null);
+  const [showModal, setShowModal] = useState(() => Boolean(initialDraft?.showModal));
+  const [editTarget, setEditTarget] = useState(() => initialDraft?.editTarget || null);
+  const [draftForm, setDraftForm] = useState(() => initialDraft?.form || null);
   const [search, setSearch] = useState("");
   const [filterStatus, setFilterStatus] = useState("All");
   const [loading, setLoading] = useState(false);
@@ -323,12 +337,20 @@ const EnquiryPage = () => {
   const fetchAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [eq, nf] = await Promise.all([
-        fetch(`${API}/enquiries`).then((r) => r.json()),
-        fetch(`${API}/enquiries/notifications`).then((r) => r.json()),
+      const [eqRes, nfRes, payRes] = await Promise.all([
+        fetch(`${API}/enquiries`).catch(() => null),
+        fetch(`${API}/enquiries/notifications`).catch(() => null),
+        fetch(`${API}/expenses/reminders`).catch(() => null),
       ]);
-      setEnquiries(eq);
-      setNotifications(nf);
+      if (eqRes && eqRes.ok) setEnquiries(await eqRes.json());
+      if (nfRes && nfRes.ok) setNotifications(await nfRes.json());
+      if (payRes && payRes.ok) {
+        const payData = await payRes.json();
+        if (payData?.success) {
+          setPaymentReminders(payData.reminders || { overdue: [], due_today: [], upcoming: [] });
+          setPaymentReminderStats(payData.stats || { overdue_count: 0, due_today_count: 0, upcoming_count: 0, total_attention_count: 0, total_attention_pending: 0 });
+        }
+      }
     } catch (err) {
       console.error("Fetch error:", err);
     } finally {
@@ -336,7 +358,24 @@ const EnquiryPage = () => {
     }
   }, []);
 
-  useEffect(() => { fetchAll(); }, [fetchAll]);
+  useEffect(() => {
+    fetchAll();
+    const onPaymentUpdated = () => fetchAll();
+    window.addEventListener("payment-reminders-updated", onPaymentUpdated);
+    return () => window.removeEventListener("payment-reminders-updated", onPaymentUpdated);
+  }, [fetchAll]);
+
+  useEffect(() => {
+    if (showModal) {
+      saveSessionDraft("reminders", {
+        showModal: true,
+        editTarget,
+        form: draftForm,
+      });
+    } else {
+      clearSessionDraft("reminders");
+    }
+  }, [showModal, editTarget, draftForm]);
 
   const handleSave = async (form) => {
     const method = editTarget ? "PUT" : "POST";
@@ -348,8 +387,10 @@ const EnquiryPage = () => {
         body: JSON.stringify({ ...form, called: false, status: "Pending" }), // Ensure status is Pending for new entries
       });
       if (!res.ok) { const d = await res.json(); alert(d.error || "Error"); return; }
+      clearSessionDraft("reminders");
       setShowModal(false);
       setEditTarget(null);
+      setDraftForm(null);
       fetchAll();
     } catch (err) {
       alert("Server error. Please try again.");
@@ -538,6 +579,80 @@ const EnquiryPage = () => {
       {/* Notifications */}
       <NotificationPanel notifications={visibleNotifs} onDismiss={handleDismiss} />
 
+      {/* Payment Tracking Due-Date Reminders */}
+      {(paymentReminderStats.total_attention_count > 0) && (
+        <div style={{ ...notifStyles.panel, borderColor: "#ef4444" }}>
+          <div style={{ ...notifStyles.header, justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <FaBell style={{ color: "#f87171" }} />
+              <span style={{ fontWeight: 700, color: "#f8fafc" }}>
+                Payment Tracking Due-Date Reminders ({paymentReminderStats.total_attention_count})
+              </span>
+              <span style={{ fontSize: 12, color: "#fbbf24", fontWeight: 700 }}>
+                Total Pending: S${(parseFloat(paymentReminderStats.total_attention_pending) || 0).toFixed(2)}
+              </span>
+            </div>
+            <button
+              style={{
+                background: "rgba(56,189,248,0.16)",
+                border: "1px solid rgba(56,189,248,0.4)",
+                color: "#38bdf8",
+                borderRadius: 6,
+                padding: "5px 12px",
+                fontSize: 12,
+                fontWeight: 600,
+                cursor: "pointer",
+              }}
+              onClick={() => navigate("/payment-tracking")}
+            >
+              Open Payment Tracking →
+            </button>
+          </div>
+          {[
+            ...(paymentReminders.overdue || []).map((x) => ({ ...x, _bucket: "overdue" })),
+            ...(paymentReminders.due_today || []).map((x) => ({ ...x, _bucket: "today" })),
+            ...(paymentReminders.upcoming || []).slice(0, 8).map((x) => ({ ...x, _bucket: "upcoming" })),
+          ].map((item) => (
+            <div key={`pay-rem-${item.id}`} style={notifStyles.item}>
+              <div style={{ flex: 1, display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
+                <span
+                  style={{
+                    fontSize: 11,
+                    fontWeight: 700,
+                    padding: "2px 8px",
+                    borderRadius: 4,
+                    background:
+                      item._bucket === "overdue"
+                        ? "rgba(239,68,68,0.2)"
+                        : item._bucket === "today"
+                          ? "rgba(245,158,11,0.2)"
+                          : "rgba(56,189,248,0.15)",
+                    color:
+                      item._bucket === "overdue"
+                        ? "#f87171"
+                        : item._bucket === "today"
+                          ? "#fbbf24"
+                          : "#38bdf8",
+                  }}
+                >
+                  {item._bucket === "overdue"
+                    ? `OVERDUE (${Math.abs(item.days_until_due || 0)}d)`
+                    : item._bucket === "today"
+                      ? "DUE TODAY"
+                      : `IN ${item.days_until_due || 0}D`}
+                </span>
+                <span style={{ fontWeight: 700, color: "#f8fafc" }}>{item.description}</span>
+                <span style={{ fontSize: 12, color: "#94a3b8" }}>{item.category || "General"}</span>
+                <span style={{ fontSize: 12, color: "#cbd5e1" }}>Due: {formatDate(item.due_date)}</span>
+              </div>
+              <span style={{ fontWeight: 700, color: "#fbbf24", fontSize: 13 }}>
+                S${(parseFloat(item.pending_amount) || 0).toFixed(2)}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+
       {/* Filters */}
       <div style={pageStyles.toolbar}>
         <div style={pageStyles.searchBox}>
@@ -682,8 +797,8 @@ const EnquiryPage = () => {
         </div>
       )}
 
-      <Modal show={showModal} onClose={() => { setShowModal(false); setEditTarget(null); }}
-        onSave={handleSave} initial={editTarget} />
+      <Modal show={showModal} onClose={() => { setShowModal(false); setEditTarget(null); setDraftForm(null); }}
+        onSave={handleSave} initial={editTarget} draftForm={draftForm} onDraftChange={setDraftForm} />
 
       {/* Follow-up Modal */}
       {showFollowupModal && selectedEnquiry && (

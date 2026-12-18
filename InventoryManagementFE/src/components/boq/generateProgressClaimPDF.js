@@ -88,7 +88,7 @@ export async function generateProgressClaimPDF(project, claim, registerRows = []
   const P1_W = doc.internal.pageSize.getWidth();
   const M = 12;
   const P1_CW = P1_W - M * 2;
-  const pageLabels = { 1: "Setup" };
+  const pageLabels = { 1: "Progress Claim" };
 
   const partA = normalizeContractWorks(parseRows(claim.contractWorks));
   const partB = parseRows(claim.variationOrders);
@@ -116,9 +116,9 @@ export async function generateProgressClaimPDF(project, claim, registerRows = []
   const amountDue = netThisClaim + gstThisClaim;
 
   // ═══════════════════════════════════════════════════════════════════════════
-  // PAGE 1 — SETUP (Portrait A4, stacked full-width matching PDF template)
+  // PAGE 1 — PROGRESS CLAIM OVERVIEW (Portrait A4, stacked full-width matching PDF template)
   // ═══════════════════════════════════════════════════════════════════════════
-  drawCompanyHeader(doc, "PROGRESS CLAIM — PROJECT SETUP", P1_W, M);
+  drawCompanyHeader(doc, "PROGRESS CLAIM", P1_W, M);
 
   const drawSetupTable = (title, rows, startY) => {
     autoTable(doc, {
@@ -216,7 +216,7 @@ export async function generateProgressClaimPDF(project, claim, registerRows = []
       ["Address", addrLine || "—", "Claim Date", fmtD(claim.claimDate)],
       ["Tel / Email", telEmail || "—", "Period", periodLabel],
       ["Attention", attnLine || "—", "Quotation / PO", quotPo || "—"],
-      ["Project", project.projectName || "—", "", ""],
+      ["Project", project.projectName || "—", "Claim No.", `Claim #${claim.claimNo || 1}`],
     ],
     theme: "grid",
     styles: { fontSize: 8, cellPadding: 1.8, textColor: DARK },

@@ -2,16 +2,18 @@ import React, { useState, useEffect } from 'react';
 import { Eye, Pencil, Trash2 } from 'lucide-react';
 import { ActionGroup, ActionBtn } from './ActionMenu';
 import { SgPhoneInput, isValidSgPhone } from '../utils/sgPhone';
+import { loadSessionDraft, saveSessionDraft, clearSessionDraft } from '../utils/sessionDraft';
 
 const SupplierPage = () => {
+  const [initialDraft] = useState(() => loadSessionDraft('supplier'));
   // State for current step (1: Supplier Details, 2: Add Items)
-  const [currentStep, setCurrentStep] = useState(1);
+  const [currentStep, setCurrentStep] = useState(() => initialDraft?.currentStep ?? 1);
   
   // State for suppliers list
   const [suppliers, setSuppliers] = useState([]);
   
   // State for current supplier form
-  const [currentSupplier, setCurrentSupplier] = useState({
+  const [currentSupplier, setCurrentSupplier] = useState(() => initialDraft?.currentSupplier || {
     name: '',
     email: '',
     phone: '',
@@ -26,7 +28,7 @@ const SupplierPage = () => {
   const [items, setItems] = useState([]);
   
   // State for current item form
-  const [currentItem, setCurrentItem] = useState({
+  const [currentItem, setCurrentItem] = useState(() => initialDraft?.currentItem || {
     name: '',
     type: '',
     model: '',
@@ -42,17 +44,17 @@ const SupplierPage = () => {
   const [filePreview, setFilePreview] = useState(null);
 
   // State to track selected supplier
-  const [selectedSupplier, setSelectedSupplier] = useState(null);
+  const [selectedSupplier, setSelectedSupplier] = useState(() => initialDraft?.selectedSupplier || null);
 
   // State to track if adding new supplier
-  const [isAddingNew, setIsAddingNew] = useState(false);
+  const [isAddingNew, setIsAddingNew] = useState(() => Boolean(initialDraft?.isAddingNew));
 
   // State to track if editing existing supplier
-  const [editingSupplierId, setEditingSupplierId] = useState(null);
+  const [editingSupplierId, setEditingSupplierId] = useState(() => initialDraft?.editingSupplierId ?? null);
 
   // State for popup visibility
-  const [showSupplierPopup, setShowSupplierPopup] = useState(false);
-  const [showItemPopup, setShowItemPopup] = useState(false);
+  const [showSupplierPopup, setShowSupplierPopup] = useState(() => Boolean(initialDraft?.showSupplierPopup));
+  const [showItemPopup, setShowItemPopup] = useState(() => Boolean(initialDraft?.showItemPopup));
   
   // State for view items popup
   const [showViewItemsPopup, setShowViewItemsPopup] = useState(false);
@@ -76,6 +78,24 @@ const SupplierPage = () => {
   useEffect(() => {
     checkAuth();
   }, []);
+
+  // Persist unsaved Supplier / Item draft across module switches
+  useEffect(() => {
+    if (showSupplierPopup || showItemPopup || isAddingNew) {
+      saveSessionDraft('supplier', {
+        showSupplierPopup,
+        showItemPopup,
+        isAddingNew,
+        editingSupplierId,
+        currentStep,
+        currentSupplier,
+        currentItem,
+        selectedSupplier: selectedSupplier ? { id: selectedSupplier.id, name: selectedSupplier.name, company: selectedSupplier.company } : null,
+      });
+    } else {
+      clearSessionDraft('supplier');
+    }
+  }, [showSupplierPopup, showItemPopup, isAddingNew, editingSupplierId, currentStep, currentSupplier, currentItem, selectedSupplier]);
 
   // Cleanup file previews on unmount
   useEffect(() => {

@@ -900,9 +900,10 @@ const VisitBillPage = () => {
         <head>
           <title>Bill - ${processedBill.billNumber}</title>
           <style>
+            @page { margin: 0; }
             body { 
               font-family: 'Courier New', monospace; 
-              padding: 20px; 
+              padding: 10mm; 
               max-width: 300px; 
               margin: 0 auto; 
               background: #fff; 

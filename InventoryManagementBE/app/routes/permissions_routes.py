@@ -36,8 +36,8 @@ MODULES_JSON = {
         { "id": "quotations", "name": "Quotations" },
         { "id": "invoices", "name": "Invoices" },
         { "id": "purchase_bills", "name": "Purchase Bills" },
+        { "id": "project_expenses", "name": "Project Expenses" },
         { "id": "delivery_orders", "name": "Delivery Orders" },
-        { "id": "purchase_orders", "name": "Purchase Order Summary" },
         { "id": "discount", "name": "Discount" }
       ]
     },

@@ -6,6 +6,7 @@ import {
   Briefcase, Clock, Info, TrendingUp
 } from "lucide-react";
 import { ActionGroup, ActionBtn } from "./ActionMenu";
+import { loadSessionDraft, saveSessionDraft, clearSessionDraft } from "../utils/sessionDraft";
 import { generateAppraisalPDF } from "./generateStaffAppraisalPDF";
 import { POWERQ_LOGO_BASE64, BCA_LOGO_BASE64, COMPANY_STAMP_BASE64 } from "../assets/invoiceLogos";
 
@@ -16,9 +17,10 @@ const COMPANY_STAMP_CSS = `
   .company-stamp { width: 66px; height: 66px; object-fit: contain; mix-blend-mode: multiply; display: block; margin: 0 auto; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
   .pqm-stamp-legend { font-size: 7.8pt; color: #666666 !important; text-align: left; white-space: nowrap; }
   @page { size: A4 portrait; margin: 0; }
-  body { position: relative; margin: 0; padding: 8mm 12mm 14mm 12mm !important; box-sizing: border-box; }
-  .doc-footer { position: fixed; bottom: 4mm; left: 0; right: 0; width: 100%; max-width: 780px; margin: 0 auto; text-align: center; background: transparent; padding: 4px 0; z-index: 9999; page-break-inside: avoid; }
-  .doc-footer-pages { font-family: Arial, Helvetica, sans-serif; font-size: 10.5px; color: #565656 !important; line-height: 1.2; text-align: center; }
+  body { position: relative; margin: 0; padding: 8mm 12mm 17mm 12mm !important; box-sizing: border-box; }
+  .doc-footer { position: fixed; bottom: 5mm; left: 12mm; right: 12mm; border-top: 1px solid #cbd5e1; background: #ffffff; padding: 5px 0 0 0; z-index: 9999; page-break-inside: avoid; display: flex; justify-content: space-between; align-items: center; }
+  .doc-footer-company { font-family: Arial, Helvetica, sans-serif; font-size: 9.5px; font-weight: 700; color: #0b2f6b !important; letter-spacing: 0.2px; }
+  .doc-footer-pages { font-family: Arial, Helvetica, sans-serif; font-size: 10px; color: #475569 !important; line-height: 1.2; text-align: right; }
 `;
 
 const renderCompanyStampBlock = (
@@ -36,6 +38,7 @@ const renderCompanyStampBlock = (
 
 const renderDocumentFooterHtml = (currentPage = 1, totalPages = 1) => `
   <div class="doc-footer">
+    <div class="doc-footer-company">POWERQ MAX ENGINEERING PTE LTD &nbsp;&bull;&nbsp; UEN: 202649167W &nbsp;&bull;&nbsp; Tel: +65 9860 4001</div>
     <div class="doc-footer-pages">Page <span class="page-current">${currentPage}</span> of <span class="page-total">${totalPages}</span></div>
   </div>
 `;
@@ -49,7 +52,6 @@ const DOC_PRINT_SCRIPT = `
         var totalEls = document.querySelectorAll('.page-total');
         for (var i = 0; i < totalEls.length; i++) totalEls[i].textContent = totalPages;
       } catch (e) {}
-      try { if (document.title && window.parent && window.parent !== window) window.parent.document.title = document.title; } catch (e) {}
       setTimeout(function() { try { window.focus(); } catch (err) {} window.print(); }, 350);
     }
     if (document.readyState === 'complete') initPrintDoc(); else window.onload = initPrintDoc;
@@ -65,23 +67,6 @@ const printDocumentHtml = (printContent, documentTitle) => {
   if (docTitle && printContent && /<title>[^<]*<\/title>/i.test(printContent)) {
     printContent = printContent.replace(/<title>[^<]*<\/title>/i, `<title>${docTitle}</title>`);
   }
-  const originalTitle = document.title || "PowerQMax";
-  let titleRestored = false;
-  const restoreTitle = () => {
-    if (titleRestored) return;
-    titleRestored = true;
-    document.title = originalTitle;
-    window.removeEventListener('afterprint', restoreTitle);
-    const existingFrame = document.getElementById('print-clean-iframe');
-    if (existingFrame && existingFrame.contentWindow) {
-      try { existingFrame.contentWindow.removeEventListener('afterprint', restoreTitle); } catch (e) {}
-    }
-  };
-  if (docTitle) {
-    document.title = docTitle;
-    window.addEventListener('afterprint', restoreTitle);
-    setTimeout(restoreTitle, 60000);
-  }
   try {
     let printFrame = document.getElementById('print-clean-iframe');
     if (printFrame) printFrame.parentNode.removeChild(printFrame);
@@ -89,9 +74,6 @@ const printDocumentHtml = (printContent, documentTitle) => {
     printFrame.id = 'print-clean-iframe';
     Object.assign(printFrame.style, { position: 'fixed', top: '0', left: '0', width: '800px', height: '1000px', border: '0', opacity: '0', pointerEvents: 'none', zIndex: '-9999' });
     document.body.appendChild(printFrame);
-    if (docTitle && printFrame.contentWindow) {
-      try { printFrame.contentWindow.addEventListener('afterprint', restoreTitle); } catch (e) {}
-    }
     const frameDoc = printFrame.contentWindow.document;
     frameDoc.open(); frameDoc.write(printContent); frameDoc.close();
     if (docTitle) { try { frameDoc.title = docTitle; } catch (e) {} }
@@ -153,10 +135,11 @@ const Field = ({ label, children }) => (
    MAIN COMPONENT
 ══════════════════════════════════════════════════════════ */
 const StaffAppraisal = () => {
+  const [initialDraft] = useState(() => loadSessionDraft("staff_appraisal"));
   const [list, setList]           = useState([]);
   const [loading, setLoading]     = useState(true);
-  const [editForm, setEditForm]   = useState(null);
-  const [viewOnly, setViewOnly]   = useState(false);
+  const [editForm, setEditForm]   = useState(() => initialDraft?.editForm || null);
+  const [viewOnly, setViewOnly]   = useState(() => Boolean(initialDraft?.viewOnly));
   const [employees, setEmployees] = useState([]);
   const [saving, setSaving]       = useState(false);
   const [err, setErr]             = useState("");
@@ -186,6 +169,14 @@ const StaffAppraisal = () => {
   }, []);
 
   useEffect(() => { load(); }, [load]);
+
+  useEffect(() => {
+    if (editForm && !viewOnly) {
+      saveSessionDraft("staff_appraisal", { editForm, viewOnly: false });
+    } else if (!editForm) {
+      clearSessionDraft("staff_appraisal");
+    }
+  }, [editForm, viewOnly]);
 
   const filteredList = useMemo(() => {
     return list.filter((a) => {
@@ -256,6 +247,7 @@ const StaffAppraisal = () => {
     setSaving(true);
     try {
       const r = await axios.put(`${API}/api/appraisals/${editForm.id}`, editForm);
+      clearSessionDraft("staff_appraisal");
       setEditForm(r.data.appraisal);
       notify("Saved ✓");
       load();

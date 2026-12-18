@@ -525,6 +525,7 @@ const PaymentTracking = () => {
           fetchExpenseSummary();
           fetchReminders();
           fetchCategories();
+          window.dispatchEvent(new Event("payment-reminders-updated"));
         }
       } else {
         const res = await api.post("/expenses", formData, {
@@ -537,6 +538,7 @@ const PaymentTracking = () => {
           fetchExpenseSummary();
           fetchReminders();
           fetchCategories();
+          window.dispatchEvent(new Event("payment-reminders-updated"));
         }
       }
     } catch (err) {
@@ -559,6 +561,7 @@ const PaymentTracking = () => {
         fetchExpenses();
         fetchExpenseSummary();
         fetchReminders();
+        window.dispatchEvent(new Event("payment-reminders-updated"));
       }
     } catch (err) {
       console.error("Error deleting expense:", err);
@@ -605,6 +608,7 @@ const PaymentTracking = () => {
         fetchExpenses();
         fetchExpenseSummary();
         fetchReminders();
+        window.dispatchEvent(new Event("payment-reminders-updated"));
       }
     } catch (err) {
       console.error("Error recording partial payment:", err);
@@ -1392,6 +1396,7 @@ const PaymentTracking = () => {
                     style={styles.reminderPill("overdue")}
                     onClick={(e) => {
                       e.stopPropagation();
+                      setDueStatusFilter("all");
                       setStatusFilter("overdue");
                     }}
                     title="Click to filter overdue payments"
@@ -1406,6 +1411,7 @@ const PaymentTracking = () => {
                     style={styles.reminderPill("due_today")}
                     onClick={(e) => {
                       e.stopPropagation();
+                      setStatusFilter("all");
                       setDueStatusFilter("due_today");
                     }}
                     title="Click to filter payments due today"
@@ -1420,6 +1426,7 @@ const PaymentTracking = () => {
                     style={styles.reminderPill("upcoming")}
                     onClick={(e) => {
                       e.stopPropagation();
+                      setStatusFilter("all");
                       setDueStatusFilter("upcoming");
                     }}
                     title="Click to filter upcoming payments"

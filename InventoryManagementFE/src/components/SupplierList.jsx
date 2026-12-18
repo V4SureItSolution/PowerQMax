@@ -249,7 +249,8 @@ const SupplierDuplicatePage = () => {
       <head>
         <title>Supplier List Report</title>
         <style>
-          body { font-family: Arial, sans-serif; margin: 20px; background-color: #0f172a; color: #e2e8f0; }
+          @page { size: A4 portrait; margin: 0; }
+          body { font-family: Arial, sans-serif; margin: 0; padding: 12mm; background-color: #0f172a; color: #e2e8f0; }
           h1 { color: #4f46e5; }
           table { width: 100%; border-collapse: collapse; margin-top: 20px; }
           th { background-color: #2563eb; color: white; padding: 10px; text-align: left; }

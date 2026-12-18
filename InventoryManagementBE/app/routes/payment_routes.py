@@ -4,7 +4,7 @@ from app import db
 from app.models.supplier import Supplier
 from app.models.supplier import Item
 from app.models.payment import SupplierPayment
-from app.models.expense import Expense, ExpensePartialPayment, ensure_expense_schema
+from app.models.expense import Expense, ExpensePartialPayment, ensure_expense_schema, get_sg_today
 from datetime import datetime, date, timedelta
 import logging
 import traceback
@@ -562,7 +562,7 @@ def get_payment_reminders():
       Payment Category, Payment Description, Total Amount, Due Date, Pending Amount
     """
     try:
-        today = date.today()
+        today = get_sg_today()
         # Fetch all unpaid/partially paid expenses that have a due date
         all_expenses = Expense.query.filter(Expense.due_date != None).all()
 
@@ -837,7 +837,7 @@ def get_expenses_summary():
     - Category-wise breakdown with total, paid, remaining, count, percentage
     """
     try:
-        today = date.today()
+        today = get_sg_today()
         start_of_month = date(today.year, today.month, 1)
         if today.month == 12:
             end_of_month = date(today.year + 1, 1, 1) - timedelta(days=1)

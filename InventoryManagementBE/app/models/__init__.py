@@ -16,6 +16,7 @@ from app.models.customer import Customer, ensure_customer_schema
 from app.models.usertype import UserType
 from app.models.enquiry import Enquiry
 from app.models.expense import Expense, ExpensePartialPayment, ensure_expense_schema
+from app.models.project_expense import ProjectExpenseProject, ProjectExpenseItem, ensure_project_expense_schema
 
 __all__ = [
     'Attendance',
@@ -56,4 +57,7 @@ __all__ = [
     'Expense',
     'ExpensePartialPayment',
     'ensure_expense_schema',
+    'ProjectExpenseProject',
+    'ProjectExpenseItem',
+    'ensure_project_expense_schema',
 ]

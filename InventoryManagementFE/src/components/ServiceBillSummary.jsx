@@ -28,7 +28,7 @@ import {
 import { Eye, Printer, Pencil, Trash2 } from "lucide-react";
 import { ActionGroup, ActionBtn } from "./ActionMenu";
 import { SgPhoneInput, isValidSgPhone } from "../utils/sgPhone";
-import { COMPANY_STAMP_BASE64 } from "../assets/invoiceLogos";
+import { POWERQ_LOGO_BASE64, BCA_LOGO_BASE64, COMPANY_STAMP_BASE64 } from "../assets/invoiceLogos";
 
 const COMPANY_STAMP_CSS = `
   .pqm-stamp-block { display: inline-flex; flex-direction: column; align-items: flex-start; page-break-inside: avoid; break-inside: avoid; }
@@ -209,8 +209,11 @@ const ServiceBillView = () => {
     const billDate = formatDate(targetBill.createdAt || targetBill.created_at || targetBill.date);
     const paymentMode = (targetBill.paymentMethod || targetBill.payment_method || 'Cash').toUpperCase();
     const paymentStatus = (targetBill.paymentStatus || targetBill.payment_status || 'Paid').toUpperCase();
-    const custName = targetBill.customerName || targetBill.customer_name || '';
+    const supName = targetBill.supplierName || targetBill.customerName || targetBill.customer_name || '';
     const compName = targetBill.companyName || targetBill.company_name || '';
+    const supPhone = targetBill.supplierPhone || targetBill.customerPhone || targetBill.customer_phone || '';
+    const supEmail = targetBill.supplierEmail || targetBill.customerEmail || targetBill.customer_email || '';
+    const supAddress = targetBill.supplierAddress || targetBill.customerAddress || targetBill.customer_address || '';
     
     // Accurately compute subtotal from item rows
     const computedSubtotal = items.reduce((sum, it) => sum + (parseFloat(it.price || it.sell_price || 0) * (parseInt(it.quantity) || 1)), 0);
@@ -250,14 +253,16 @@ const ServiceBillView = () => {
         <meta charset="utf-8">
         <title>Service Bill - ${billNo}</title>
         <style>
-          @page { size: A4 portrait; margin: 12mm 15mm; }
+          @page { size: A4 portrait; margin: 0; }
           * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
-          body { font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif; color: #0f172a; margin: 0; padding: 8px; font-size: 9pt; }
-          .header-box { text-align: center; margin-bottom: 12px; }
-          .company-name { font-size: 15pt; font-weight: 900; color: #0b2f6b; letter-spacing: 0.8px; text-transform: uppercase; margin: 0 0 3px 0; }
-          .company-tags { font-size: 8pt; color: #0284c7; font-weight: 700; letter-spacing: 0.3px; margin-bottom: 4px; }
+          body { font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif; color: #0f172a; margin: 0; padding: 12mm 15mm !important; font-size: 9pt; }
+          .hdr { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #0b2f6b; padding-bottom: 8px; margin-bottom: 10px; }
+          .hdr img { height: 42px; object-fit: contain; }
+          .header-box { text-align: center; flex: 1; padding: 0 10px; }
+          .company-name { font-size: 14pt; font-weight: 900; color: #0b2f6b; letter-spacing: 0.6px; text-transform: uppercase; margin: 0 0 2px 0; }
+          .company-tags { font-size: 8pt; color: #0284c7; font-weight: 700; letter-spacing: 0.3px; margin-bottom: 3px; }
           .company-info { font-size: 7.8pt; color: #475569; line-height: 1.35; }
-          .accent-divider { height: 3px; background: linear-gradient(90deg, #0b2f6b 0%, #0284c7 50%, #38bdf8 100%); margin: 10px 0 14px 0; border-radius: 2px; }
+          .accent-divider { height: 2px; background: linear-gradient(90deg, #0b2f6b 0%, #0284c7 50%, #38bdf8 100%); margin: 8px 0 12px 0; border-radius: 2px; }
           
           .title-banner { background: linear-gradient(135deg, #0b2f6b 0%, #1e40af 100%); color: #ffffff; padding: 8px 14px; border-radius: 6px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; box-shadow: 0 2px 4px rgba(11,47,107,0.12); }
           .doc-title { font-size: 12pt; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; margin: 0; }
@@ -285,15 +290,33 @@ const ServiceBillView = () => {
         </style>
       </head>
       <body>
-        <div class="accent-divider"></div>
+        <div class="hdr">
+          <img src="${POWERQ_LOGO_BASE64}" alt="PowerQ Max" />
+          <div class="header-box">
+            <div class="company-name">POWERQ MAX ENGINEERING PTE LTD</div>
+            <div class="company-tags">Electrical &bull; BMS &bull; ELV &amp; Security &bull; Fire Alarm &bull; Renovation &bull; IT</div>
+            <div class="company-info">UEN: 202649167W | 10 Jalan Besar, #15-02, Sim Lim Tower, Singapore 208787</div>
+            <div class="company-info">Tel: +65 9860 4001 | Email: powerqmaxengineering@gmail.com</div>
+          </div>
+          <img src="${BCA_LOGO_BASE64}" alt="BCA" />
+        </div>
 
         <div class="title-banner">
-          <div class="doc-title">SERVICE BILL / RECEIPT</div>
+          <div class="doc-title">SERVICE BILL SUMMARY</div>
           <div class="doc-badge">Official Record</div>
         </div>
 
         <div class="meta-grid">
           <div class="meta-card">
+            <div style="font-size: 7.8pt; font-weight: 800; color: #0b2f6b; text-transform: uppercase; margin-bottom: 4px; border-bottom: 1px solid #cbd5e1; padding-bottom: 2px;">Supplier Details</div>
+            <div class="meta-row"><span class="meta-lbl">Supplier Name:</span><span class="meta-val">${supName || '-'}</span></div>
+            <div class="meta-row"><span class="meta-lbl">Company:</span><span class="meta-val">${compName || '-'}</span></div>
+            <div class="meta-row"><span class="meta-lbl">Tel:</span><span class="meta-val">${supPhone || '-'}</span></div>
+            <div class="meta-row"><span class="meta-lbl">Email:</span><span class="meta-val">${supEmail || '-'}</span></div>
+            <div class="meta-row"><span class="meta-lbl">Address:</span><span class="meta-val" style="text-align: right; max-width: 65%;">${supAddress || '-'}</span></div>
+          </div>
+          <div class="meta-card">
+            <div style="font-size: 7.8pt; font-weight: 800; color: #0b2f6b; text-transform: uppercase; margin-bottom: 4px; border-bottom: 1px solid #cbd5e1; padding-bottom: 2px;">Bill Details</div>
             <div class="meta-row">
               <span class="meta-lbl">Bill Number:</span>
               <span class="meta-val" style="color: #0284c7;">${billNo}</span>
@@ -302,9 +325,6 @@ const ServiceBillView = () => {
               <span class="meta-lbl">Billing Date:</span>
               <span class="meta-val">${billDate}</span>
             </div>
-            ${custName ? `<div class="meta-row"><span class="meta-lbl">Customer Name:</span><span class="meta-val">${custName}</span></div>` : ''}
-          </div>
-          <div class="meta-card">
             <div class="meta-row">
               <span class="meta-lbl">Payment Method:</span>
               <span class="meta-val">${paymentMode}</span>
@@ -405,10 +425,11 @@ const ServiceBillView = () => {
       const data = res.data?.bill ? { ...res.data.bill, items: res.data.items || [] } : { ...bill };
       setEditBill({
         id: data.id,
-        customerName: data.customerName || data.customer_name || "",
-        customerPhone: data.customerPhone || data.customer_phone || "",
-        customerEmail: data.customerEmail || data.customer_email || "",
-        customerAddress: data.customerAddress || data.customer_address || "",
+        supplierName: data.supplierName || data.customerName || data.customer_name || "",
+        companyName: data.companyName || data.company_name || "",
+        supplierPhone: data.supplierPhone || data.customerPhone || data.customer_phone || "",
+        supplierEmail: data.supplierEmail || data.customerEmail || data.customer_email || "",
+        supplierAddress: data.supplierAddress || data.customerAddress || data.customer_address || "",
         paymentMethod: data.paymentMethod || data.payment_method || "Cash",
         paymentStatus: data.paymentStatus || data.payment_status || "Paid",
       });
@@ -416,10 +437,11 @@ const ServiceBillView = () => {
     } catch {
       setEditBill({
         id: bill.id,
-        customerName: bill.customerName || bill.customer_name || "",
-        customerPhone: bill.customerPhone || bill.customer_phone || "",
-        customerEmail: bill.customerEmail || bill.customer_email || "",
-        customerAddress: bill.customerAddress || bill.customer_address || "",
+        supplierName: bill.supplierName || bill.customerName || bill.customer_name || "",
+        companyName: bill.companyName || bill.company_name || "",
+        supplierPhone: bill.supplierPhone || bill.customerPhone || bill.customer_phone || "",
+        supplierEmail: bill.supplierEmail || bill.customerEmail || bill.customer_email || "",
+        supplierAddress: bill.supplierAddress || bill.customerAddress || bill.customer_address || "",
         paymentMethod: bill.paymentMethod || bill.payment_method || "Cash",
         paymentStatus: bill.paymentStatus || bill.payment_status || "Paid",
       });
@@ -428,23 +450,36 @@ const ServiceBillView = () => {
   };
 
   const handleEditSave = async () => {
-    if (editBill.customerPhone && !isValidSgPhone(editBill.customerPhone)) {
+    if (editBill.supplierPhone && !isValidSgPhone(editBill.supplierPhone)) {
       alert("Tel must be exactly 8 digits (+65).");
       return;
     }
     setEditLoading(true);
     try {
-      await axios.put(`${API_BASE_URL}/api/service-bills/${editBill.id}`, editBill);
+      const payload = {
+        ...editBill,
+        customerName: editBill.supplierName,
+        customerPhone: editBill.supplierPhone,
+        customerEmail: editBill.supplierEmail,
+        customerAddress: editBill.supplierAddress,
+      };
+      await axios.put(`${API_BASE_URL}/api/service-bills/${editBill.id}`, payload);
       setBills((prev) =>
         prev.map((b) =>
           b.id === editBill.id
             ? {
                 ...b,
-                customerName: editBill.customerName,
-                customer_name: editBill.customerName,
-                customerPhone: editBill.customerPhone,
-                customerEmail: editBill.customerEmail,
-                customerAddress: editBill.customerAddress,
+                supplierName: editBill.supplierName,
+                customerName: editBill.supplierName,
+                customer_name: editBill.supplierName,
+                companyName: editBill.companyName,
+                company_name: editBill.companyName,
+                supplierPhone: editBill.supplierPhone,
+                customerPhone: editBill.supplierPhone,
+                supplierEmail: editBill.supplierEmail,
+                customerEmail: editBill.supplierEmail,
+                supplierAddress: editBill.supplierAddress,
+                customerAddress: editBill.supplierAddress,
                 paymentMethod: editBill.paymentMethod,
                 payment_method: editBill.paymentMethod,
                 paymentStatus: editBill.paymentStatus,
@@ -491,16 +526,17 @@ const ServiceBillView = () => {
       const exportData = filteredBills.map((b, idx) => ({
         "S.No": idx + 1,
         "Bill No": b.billNumber || b.bill_number || `PQM-SB-${b.id}`,
-        "Customer / Company": b.customerName || b.customer_name || b.companyName || b.company_name || "-",
-        Phone: b.customerPhone || b.customer_phone || "-",
-        Email: b.customerEmail || b.customer_email || "-",
+        "Company": b.companyName || b.company_name || b.supplierName || b.customerName || b.customer_name || "-",
+        "Supplier": b.supplierName || b.customerName || b.customer_name || "-",
+        Phone: b.supplierPhone || b.customerPhone || b.customer_phone || "-",
+        Email: b.supplierEmail || b.customerEmail || b.customer_email || "-",
         Date: formatDate(b.billDate || b.bill_date || b.createdAt || b.created_at),
         "Payment Method": b.paymentMethod || b.payment_method || "-",
         Status: b.paymentStatus || b.payment_status || "Paid",
-        "Subtotal (SGD)": Number(b.subtotal || 0).toFixed(2),
-        "Discount (SGD)": Number(b.discountAmount || b.discount_amount || 0).toFixed(2),
-        "Tax / GST (SGD)": Number(b.taxAmount || b.tax_amount || 0).toFixed(2),
-        "Total (SGD)": Number(b.totalAmount || b.total_amount || 0).toFixed(2),
+        "Subtotal (SGD)": Number(b.subtotal ?? 0).toFixed(2),
+        "Discount (SGD)": Number(b.discount ?? b.discountAmount ?? b.discount_amount ?? 0).toFixed(2),
+        "Tax / GST (SGD)": Number(b.tax ?? b.taxAmount ?? b.tax_amount ?? 0).toFixed(2),
+        "Total (SGD)": Number(b.total ?? b.totalAmount ?? b.total_amount ?? 0).toFixed(2),
       }));
 
       const worksheet = XLSX.utils.json_to_sheet(exportData);
@@ -522,7 +558,7 @@ const ServiceBillView = () => {
       return;
     }
     const grandTotal = filteredBills.reduce(
-      (sum, b) => sum + Number(b.totalAmount || b.total_amount || 0),
+      (sum, b) => sum + Number(b.total ?? b.totalAmount ?? b.total_amount ?? 0),
       0
     );
     const rowsHtml = filteredBills
@@ -531,11 +567,15 @@ const ServiceBillView = () => {
       <tr>
         <td style="text-align:center;">${idx + 1}</td>
         <td>${b.billNumber || b.bill_number || `PQM-SB-${b.id}`}</td>
-        <td>${b.customerName || b.customer_name || b.companyName || b.company_name || "-"}</td>
+        <td>
+          <div><strong>${b.companyName || b.company_name || b.supplierName || b.customerName || b.customer_name || "-"}</strong></div>
+          ${(b.supplierName || b.customerName || b.customer_name) && (b.companyName || b.company_name) ? `<div style="font-size:10px;color:#475569;">Supplier: ${b.supplierName || b.customerName || b.customer_name}</div>` : ""}
+          ${(b.supplierPhone || b.customerPhone || b.customer_phone) ? `<div style="font-size:10px;color:#475569;">Tel: ${b.supplierPhone || b.customerPhone || b.customer_phone}</div>` : ""}
+        </td>
         <td>${formatDate(b.billDate || b.bill_date || b.createdAt || b.created_at)}</td>
         <td>${b.paymentMethod || b.payment_method || "-"}</td>
         <td>${b.paymentStatus || b.payment_status || "Paid"}</td>
-        <td style="text-align:right;">${formatSGD(b.totalAmount || b.total_amount || 0)}</td>
+        <td style="text-align:right;">${formatSGD(b.total ?? b.totalAmount ?? b.total_amount ?? 0)}</td>
       </tr>`
       )
       .join("");
@@ -555,7 +595,7 @@ const ServiceBillView = () => {
       <h2>POWERQ MAX ENGINEERING PTE LTD — Service Bill Summary Report</h2>
       <div class="meta">Generated: ${new Date().toLocaleString()} | Total Bills: ${filteredBills.length}</div>
       <table><thead><tr>
-        <th style="text-align:center;">S.No</th><th>Bill No</th><th>Customer / Company</th>
+        <th style="text-align:center;">S.No</th><th>Bill No</th><th>Company</th>
         <th>Date</th><th>Payment Method</th><th>Status</th><th style="text-align:right;">Total (SGD)</th>
       </tr></thead><tbody>${rowsHtml}</tbody></table>
       <div class="total">Grand Total: ${formatSGD(grandTotal)}</div>
@@ -587,7 +627,7 @@ const ServiceBillView = () => {
       doc.text(`Generated: ${new Date().toLocaleString()}`, 14, 28);
 
       const grandTotal = filteredBills.reduce(
-        (sum, b) => sum + Number(b.totalAmount || b.total_amount || 0),
+        (sum, b) => sum + Number(b.total ?? b.totalAmount ?? b.total_amount ?? 0),
         0
       );
       doc.setFontSize(11);
@@ -598,7 +638,7 @@ const ServiceBillView = () => {
       const tableColumn = [
         "S.No",
         "Bill No",
-        "Customer / Company",
+        "Company",
         "Date",
         "Payment Method",
         "Status",
@@ -608,11 +648,11 @@ const ServiceBillView = () => {
       const tableRows = filteredBills.map((b, idx) => [
         idx + 1,
         b.billNumber || b.bill_number || `PQM-SB-${b.id}`,
-        (b.customerName || b.customer_name || b.companyName || b.company_name || "-").substring(0, 24),
+        (b.companyName || b.company_name || b.supplierName || b.customerName || b.customer_name || "-").substring(0, 24),
         formatDate(b.billDate || b.bill_date || b.createdAt || b.created_at),
         b.paymentMethod || b.payment_method || "-",
         b.paymentStatus || b.payment_status || "Paid",
-        `$${Number(b.totalAmount || b.total_amount || 0).toFixed(2)}`,
+        `$${Number(b.total ?? b.totalAmount ?? b.total_amount ?? 0).toFixed(2)}`,
       ]);
 
       autoTable(doc, {
@@ -908,7 +948,7 @@ const ServiceBillView = () => {
               <tr>
                 <th style={{ ...styles.th, width: "65px", textAlign: "center" }}>S.no</th>
                 <th style={styles.th}>Bill.no</th>
-                <th style={styles.th}>Customer / Company</th>
+                <th style={styles.th}>Company</th>
                 <th style={styles.th}>Date</th>
                 <th style={styles.th}>payment Method</th>
                 <th style={styles.th}>Status</th>
@@ -951,13 +991,15 @@ const ServiceBillView = () => {
                         </span>
                       </td>
                       <td style={styles.td}>
-                        {(b.customerName || b.customer_name) && (
-                          <div style={{ fontWeight: "500", color: "#e2e8f0" }}>{b.customerName || b.customer_name}</div>
+                        {(b.companyName || b.company_name) ? (
+                          <div style={{ fontWeight: "600", color: "#ffffff" }}>{b.companyName || b.company_name}</div>
+                        ) : null}
+                        {(b.supplierName || b.customerName || b.customer_name) && (
+                          <div style={{ fontSize: (b.companyName || b.company_name) ? "11px" : "13px", fontWeight: (b.companyName || b.company_name) ? "400" : "500", color: (b.companyName || b.company_name) ? "#94a3b8" : "#e2e8f0" }}>
+                            {b.supplierName || b.customerName || b.customer_name}
+                          </div>
                         )}
-                        {(b.companyName || b.company_name) && (
-                          <div style={{ fontSize: "11px", color: "#94a3b8" }}>{b.companyName || b.company_name}</div>
-                        )}
-                        {!(b.customerName || b.customer_name) && !(b.companyName || b.company_name) && (
+                        {!(b.supplierName || b.customerName || b.customer_name) && !(b.companyName || b.company_name) && (
                           <span style={{ color: "#64748b", fontSize: "12px" }}>—</span>
                         )}
                       </td>
@@ -1159,10 +1201,11 @@ const ServiceBillView = () => {
             </div>
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
               {[
-                { label: "Customer Name", key: "customerName", type: "text" },
-                { label: "Tel (+65, 8 digits)", key: "customerPhone", type: "sg_phone" },
-                { label: "Email", key: "customerEmail", type: "email" },
-                { label: "Address", key: "customerAddress", type: "text" },
+                { label: "Supplier Name", key: "supplierName", type: "text" },
+                { label: "Company Name", key: "companyName", type: "text" },
+                { label: "Tel (+65, 8 digits)", key: "supplierPhone", type: "sg_phone" },
+                { label: "Email", key: "supplierEmail", type: "email" },
+                { label: "Address", key: "supplierAddress", type: "text" },
               ].map(({ label, key, type }) => (
                 <div key={key}>
                   <label style={{ display: "block", fontSize: "12px", color: "#94a3b8", marginBottom: "6px" }}>{label}</label>
@@ -1242,11 +1285,20 @@ const ServiceBillView = () => {
               <div>
                 <div><strong style={{ color: "#94a3b8" }}>Bill.no:</strong> {selectedBill.billNumber || selectedBill.bill_number || `PQM-SB-${selectedBill.id}`}</div>
                 <div style={{ marginTop: "4px" }}><strong style={{ color: "#94a3b8" }}>Date:</strong> {formatDate(selectedBill.createdAt || selectedBill.created_at || selectedBill.date)}</div>
-                {(selectedBill.customerName || selectedBill.customer_name) && (
-                  <div style={{ marginTop: "4px" }}><strong style={{ color: "#94a3b8" }}>Customer:</strong> {selectedBill.customerName || selectedBill.customer_name}</div>
+                {(selectedBill.supplierName || selectedBill.customerName || selectedBill.customer_name) && (
+                  <div style={{ marginTop: "4px" }}><strong style={{ color: "#94a3b8" }}>Supplier:</strong> {selectedBill.supplierName || selectedBill.customerName || selectedBill.customer_name}</div>
                 )}
                 {(selectedBill.companyName || selectedBill.company_name) && (
                   <div style={{ marginTop: "4px" }}><strong style={{ color: "#94a3b8" }}>Company:</strong> {selectedBill.companyName || selectedBill.company_name}</div>
+                )}
+                {(selectedBill.supplierPhone || selectedBill.customerPhone || selectedBill.customer_phone) && (
+                  <div style={{ marginTop: "4px" }}><strong style={{ color: "#94a3b8" }}>Tel:</strong> {selectedBill.supplierPhone || selectedBill.customerPhone || selectedBill.customer_phone}</div>
+                )}
+                {(selectedBill.supplierEmail || selectedBill.customerEmail || selectedBill.customer_email) && (
+                  <div style={{ marginTop: "4px" }}><strong style={{ color: "#94a3b8" }}>Email:</strong> {selectedBill.supplierEmail || selectedBill.customerEmail || selectedBill.customer_email}</div>
+                )}
+                {(selectedBill.supplierAddress || selectedBill.customerAddress || selectedBill.customer_address) && (
+                  <div style={{ marginTop: "4px" }}><strong style={{ color: "#94a3b8" }}>Address:</strong> {selectedBill.supplierAddress || selectedBill.customerAddress || selectedBill.customer_address}</div>
                 )}
               </div>
               <div>

@@ -1,5 +1,18 @@
 from app import db
-from datetime import datetime, date
+from datetime import datetime, date, timedelta
+
+try:
+    from zoneinfo import ZoneInfo
+    SG_TZ = ZoneInfo("Asia/Singapore")
+except Exception:
+    SG_TZ = None
+
+
+def get_sg_today():
+    """Return current date in Singapore Time (Asia/Singapore, UTC+8)."""
+    if SG_TZ is not None:
+        return datetime.now(SG_TZ).date()
+    return (datetime.utcnow() + timedelta(hours=8)).date()
 
 class Expense(db.Model):
     """
@@ -66,7 +79,7 @@ class Expense(db.Model):
         tot = float(self.amount or 0.0)
         paid = self.total_paid
         remaining = self.remaining_amount
-        today = date.today()
+        today = get_sg_today()
 
         if paid >= tot and tot > 0:
             return "Paid"
@@ -92,7 +105,7 @@ class Expense(db.Model):
         if not self.due_date:
             return "No Due Date"
 
-        today = date.today()
+        today = get_sg_today()
         if self.due_date < today:
             return "Overdue"
         elif self.due_date == today:
@@ -104,7 +117,7 @@ class Expense(db.Model):
     def days_until_due(self):
         if not self.due_date:
             return None
-        today = date.today()
+        today = get_sg_today()
         return (self.due_date - today).days
 
     def to_dict(self):

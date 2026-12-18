@@ -3,6 +3,7 @@ import axios from "axios";
 import { API, fmt, T, Alert, normalizeContractWorks, calcClaimRow, sumClaimRows, DEFAULT_INVOICE_PAYMENT } from "./boqUtils";
 import { COMPANY_STAMP_BASE64 } from "../../assets/invoiceLogos";
 import { FaSave, FaPlus, FaTrash, FaFilePdf, FaEye, FaPrint } from "react-icons/fa";
+import { loadSessionDraft, saveSessionDraft, clearSessionDraft } from "../../utils/sessionDraft";
 
 const EMPTY_ROW = () => ({
   item: "",
@@ -50,6 +51,16 @@ const MonthlyClaimSheet = ({ project, claim: initialClaim, onClaimUpdated, onExp
     }
     setClaim(initialClaim);
     if (initialClaim) {
+      const draft = loadSessionDraft(`boq_monthly_${project.id}`);
+      if (draft && draft.claimId === initialClaim.id && Array.isArray(draft.partA) && Array.isArray(draft.partB)) {
+        setPartA(draft.partA);
+        setPartB(draft.partB);
+        const cwDraft = JSON.stringify(draft.partA);
+        const voDraft = JSON.stringify(draft.partB);
+        lastSyncedRef.current = { id: initialClaim.id, cw: cwDraft, vo: voDraft };
+        onClaimUpdated?.({ ...initialClaim, contractWorks: cwDraft, variationOrders: voDraft });
+        return;
+      }
       const a = parseRows(initialClaim.contractWorks, [EMPTY_ROW()]);
       const b = parseRows(initialClaim.variationOrders, [EMPTY_ROW()]);
       const normalizedA = (initialClaim.claimNo || 1) > 1 ? a : normalizeContractWorks(a);
@@ -80,11 +91,14 @@ const MonthlyClaimSheet = ({ project, claim: initialClaim, onClaimUpdated, onExp
     );
   }
 
-  const syncWorksToParent = (nextA, nextB) => {
+  const syncWorksToParent = (nextA, nextB, saveDraft = false) => {
     if (!claim) return;
     const cw = JSON.stringify(nextA);
     const vo = JSON.stringify(nextB);
     lastSyncedRef.current = { id: claim.id, cw, vo };
+    if (saveDraft) {
+      saveSessionDraft(`boq_monthly_${project.id}`, { claimId: claim.id, partA: nextA, partB: nextB });
+    }
     onClaimUpdated?.({ ...claim, contractWorks: cw, variationOrders: vo });
   };
 
@@ -149,19 +163,19 @@ const MonthlyClaimSheet = ({ project, claim: initialClaim, onClaimUpdated, onExp
       }
 
       next[idx] = cur;
-      syncWorksToParent(isPartA ? next : partA, isPartA ? partB : next);
+      syncWorksToParent(isPartA ? next : partA, isPartA ? partB : next, true);
       return next;
     });
   };
 
   const addRow = (setter, isPartA) => setter(prev => {
     const next = [...prev, EMPTY_ROW()];
-    syncWorksToParent(isPartA ? next : partA, isPartA ? partB : next);
+    syncWorksToParent(isPartA ? next : partA, isPartA ? partB : next, true);
     return next;
   });
   const removeRow = (setter, isPartA, idx) => setter(prev => {
     const next = prev.length > 1 ? prev.filter((_, i) => i !== idx) : [EMPTY_ROW()];
-    syncWorksToParent(isPartA ? next : partA, isPartA ? partB : next);
+    syncWorksToParent(isPartA ? next : partA, isPartA ? partB : next, true);
     return next;
   });
 
@@ -183,6 +197,7 @@ const MonthlyClaimSheet = ({ project, claim: initialClaim, onClaimUpdated, onExp
         setClaim(r.data.claim);
         onClaimUpdated?.(r.data.claim);
       }
+      clearSessionDraft(`boq_monthly_${project.id}`);
       notify("Monthly Claim saved & synced to Claim Register");
     } catch (ex) {
       notify(ex.response?.data?.error || "Save failed", true);

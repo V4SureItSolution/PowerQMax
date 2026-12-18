@@ -181,7 +181,8 @@ const RecentBills = () => {
         <head>
           <title>Bill ${bill.billNumber}</title>
           <style>
-            body { font-family: Arial, sans-serif; padding: 20px; }
+            @page { size: A4 portrait; margin: 0; }
+            body { font-family: Arial, sans-serif; padding: 12mm; margin: 0; }
             .header { text-align: center; margin-bottom: 20px; }
             .company-name { font-size: 24px; font-weight: bold; }
             .bill-title { font-size: 18px; margin: 10px 0; }

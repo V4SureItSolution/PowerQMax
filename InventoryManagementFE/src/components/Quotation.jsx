@@ -8,6 +8,7 @@ import { POWERQ_LOGO_BASE64, BCA_LOGO_BASE64, COMPANY_STAMP_BASE64 } from "../as
 import { Eye, Pencil, Printer, Trash2, FileText, FileSpreadsheet, Plus, CheckCircle, Clock, Wallet, Info } from "lucide-react";
 import { ActionGroup, ActionBtn } from "./ActionMenu";
 import { SgPhoneInput, isValidSgPhone } from "../utils/sgPhone";
+import { loadSessionDraft, saveSessionDraft, clearSessionDraft } from "../utils/sessionDraft";
 import TermsConditionsEditor, { formatTermLineHtml } from "./TermsConditionsEditor";
 
 const COMPANY_STAMP_CSS = `
@@ -48,7 +49,6 @@ const DOC_PRINT_SCRIPT = `
         var totalEls = document.querySelectorAll('.page-total');
         for (var i = 0; i < totalEls.length; i++) totalEls[i].textContent = totalPages;
       } catch (e) {}
-      try { if (document.title && window.parent && window.parent !== window) window.parent.document.title = document.title; } catch (e) {}
       setTimeout(function() { try { window.focus(); } catch (err) {} window.print(); }, 350);
     }
     if (document.readyState === 'complete') initPrintDoc(); else window.onload = initPrintDoc;
@@ -64,23 +64,6 @@ const printDocumentHtml = (printContent, documentTitle) => {
   if (docTitle && printContent && /<title>[^<]*<\/title>/i.test(printContent)) {
     printContent = printContent.replace(/<title>[^<]*<\/title>/i, `<title>${docTitle}</title>`);
   }
-  const originalTitle = document.title || "PowerQMax";
-  let titleRestored = false;
-  const restoreTitle = () => {
-    if (titleRestored) return;
-    titleRestored = true;
-    document.title = originalTitle;
-    window.removeEventListener('afterprint', restoreTitle);
-    const existingFrame = document.getElementById('print-clean-iframe');
-    if (existingFrame && existingFrame.contentWindow) {
-      try { existingFrame.contentWindow.removeEventListener('afterprint', restoreTitle); } catch (e) {}
-    }
-  };
-  if (docTitle) {
-    document.title = docTitle;
-    window.addEventListener('afterprint', restoreTitle);
-    setTimeout(restoreTitle, 60000);
-  }
   try {
     let printFrame = document.getElementById('print-clean-iframe');
     if (printFrame) printFrame.parentNode.removeChild(printFrame);
@@ -88,9 +71,6 @@ const printDocumentHtml = (printContent, documentTitle) => {
     printFrame.id = 'print-clean-iframe';
     Object.assign(printFrame.style, { position: 'fixed', top: '0', left: '0', width: '800px', height: '1000px', border: '0', opacity: '0', pointerEvents: 'none', zIndex: '-9999' });
     document.body.appendChild(printFrame);
-    if (docTitle && printFrame.contentWindow) {
-      try { printFrame.contentWindow.addEventListener('afterprint', restoreTitle); } catch (e) {}
-    }
     const frameDoc = printFrame.contentWindow.document;
     frameDoc.open(); frameDoc.write(printContent); frameDoc.close();
     if (docTitle) { try { frameDoc.title = docTitle; } catch (e) {} }
@@ -172,19 +152,20 @@ const QuotationPage = () => {
   });
   const [sortBy, setSortBy] = useState('newest');
 
-  // Modal state
-  const [showModal, setShowModal] = useState(false);
-  const [editingQuotationId, setEditingQuotationId] = useState(null);
-  const [modalStep, setModalStep] = useState(1);
+  // Modal state (with sessionStorage draft restore)
+  const [initialDraft] = useState(() => loadSessionDraft("quotation"));
+  const [showModal, setShowModal] = useState(() => Boolean(initialDraft?.showModal));
+  const [editingQuotationId, setEditingQuotationId] = useState(() => initialDraft?.editingQuotationId ?? null);
+  const [modalStep, setModalStep] = useState(() => initialDraft?.modalStep ?? 1);
 
   // Form data
-  const [customer, setCustomer] = useState({ name: "", phone: "", email: "", address: "", gstin: "", attn: "", designation: "" });
-  const [project, setProject] = useState("");
-  const [preparedBy, setPreparedBy] = useState("");
+  const [customer, setCustomer] = useState(() => initialDraft?.customer || { name: "", phone: "", email: "", address: "", gstin: "", attn: "", designation: "" });
+  const [project, setProject] = useState(() => initialDraft?.project || "");
+  const [preparedBy, setPreparedBy] = useState(() => initialDraft?.preparedBy || "");
   const [search, setSearch] = useState("");
   const [products, setProducts] = useState([]);
-  const [items, setItems] = useState([]);
-  const [manualItem, setManualItem] = useState({
+  const [items, setItems] = useState(() => Array.isArray(initialDraft?.items) ? initialDraft.items : []);
+  const [manualItem, setManualItem] = useState(() => initialDraft?.manualItem || {
     name: "",
     model: "",
     price: "",
@@ -192,14 +173,14 @@ const QuotationPage = () => {
     unit: "nos",
     gst: 0
   });
-  const [discount, setDiscount] = useState(0);
-  const [discountType, setDiscountType] = useState("fixed");
+  const [discount, setDiscount] = useState(() => initialDraft?.discount ?? 0);
+  const [discountType, setDiscountType] = useState(() => initialDraft?.discountType || "fixed");
   const [loading, setLoading] = useState(false);
   const [searchLoading, setSearchLoading] = useState(false);
   const [searchError, setSearchError] = useState("");
-  const [quotationDate, setQuotationDate] = useState(new Date().toISOString().split('T')[0]);
-  const [validUntil, setValidUntil] = useState(new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]);
-  const [notes, setNotes] = useState(DEFAULT_QUOTATION_TERMS);
+  const [quotationDate, setQuotationDate] = useState(() => initialDraft?.quotationDate || new Date().toISOString().split('T')[0]);
+  const [validUntil, setValidUntil] = useState(() => initialDraft?.validUntil || new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]);
+  const [notes, setNotes] = useState(() => initialDraft?.notes ?? DEFAULT_QUOTATION_TERMS);
   const [customerErrors, setCustomerErrors] = useState({});
   const [isAuthenticated, setIsAuthenticated] = useState(true);
   const [error, setError] = useState('');
@@ -223,6 +204,29 @@ const QuotationPage = () => {
       fetchQuotations();
     }
   }, []);
+
+  // Persist unsaved quotation draft across module switches
+  useEffect(() => {
+    if (showModal) {
+      saveSessionDraft("quotation", {
+        showModal: true,
+        editingQuotationId,
+        modalStep,
+        customer,
+        project,
+        preparedBy,
+        items,
+        manualItem,
+        discount,
+        discountType,
+        quotationDate,
+        validUntil,
+        notes,
+      });
+    } else {
+      clearSessionDraft("quotation");
+    }
+  }, [showModal, editingQuotationId, modalStep, customer, project, preparedBy, items, manualItem, discount, discountType, quotationDate, validUntil, notes]);
 
   // Fetch quotations when page changes
   useEffect(() => {
@@ -444,7 +448,8 @@ const QuotationPage = () => {
 
     const html = `<!DOCTYPE html><html><head><title>Quotations Report</title>
       <style>
-        body { font-family: Arial, sans-serif; padding: 24px; color: #1e293b; }
+        @page { size: A4 portrait; margin: 0; }
+        body { font-family: Arial, sans-serif; margin: 0; padding: 10mm 12mm 14mm 12mm !important; color: #1e293b; }
         h2 { color: #0b2f6b; margin-bottom: 4px; }
         .meta { font-size: 12px; color: #64748b; margin-bottom: 16px; }
         table { width: 100%; border-collapse: collapse; font-size: 12px; }

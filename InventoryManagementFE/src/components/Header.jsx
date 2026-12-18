@@ -11,13 +11,14 @@ import {
   formatSingaporeTime,
   formatSingaporeDate,
 } from "../utils/singaporeTime";
+import { clearAllSessionDrafts } from "../utils/sessionDraft";
 
 const API = `${process.env.REACT_APP_API_URL || "http://127.0.0.1:5000"}/api`;
 
 const formatDate = (d) => {
   if (!d) return "—";
   const dt = new Date(d + "T00:00:00");
-  return dt.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+  return dt.toLocaleDateString("en-SG", { day: "2-digit", month: "short", year: "numeric" });
 };
 
 const Header = ({ toggleSidebar, isMobile = false }) => {
@@ -25,9 +26,14 @@ const Header = ({ toggleSidebar, isMobile = false }) => {
   const user = JSON.parse(localStorage.getItem("user"));
 
   const [notifications, setNotifications] = useState([]);
+  const [paymentReminders, setPaymentReminders] = useState([]);
   const [showPanel, setShowPanel] = useState(false);
   const [dismissed, setDismissed] = useState(() => {
     try { return JSON.parse(localStorage.getItem("dismissed_enquiries") || "[]"); }
+    catch { return []; }
+  });
+  const [dismissedPayments, setDismissedPayments] = useState(() => {
+    try { return JSON.parse(localStorage.getItem("dismissed_payment_reminders") || "[]"); }
     catch { return []; }
   });
 
@@ -49,19 +55,42 @@ const Header = ({ toggleSidebar, isMobile = false }) => {
     return () => clearInterval(timer);
   }, []);
 
-  // Fetch pending enquiry notifications
+  // Fetch pending enquiry & payment tracking due-date notifications
   const fetchNotifications = useCallback(async () => {
     try {
-      const res = await fetch(`${API}/enquiries/notifications`);
-      if (res.ok) setNotifications(await res.json());
+      const [enqRes, payRes] = await Promise.all([
+        fetch(`${API}/enquiries/notifications`).catch(() => null),
+        fetch(`${API}/expenses/reminders`).catch(() => null),
+      ]);
+      if (enqRes && enqRes.ok) {
+        const enqData = await enqRes.json();
+        setNotifications(Array.isArray(enqData) ? enqData : []);
+      }
+      if (payRes && payRes.ok) {
+        const payData = await payRes.json();
+        if (payData?.success && payData?.reminders) {
+          const r = payData.reminders;
+          const combined = [
+            ...(r.overdue || []).map((x) => ({ ...x, _dueBucket: "overdue" })),
+            ...(r.due_today || []).map((x) => ({ ...x, _dueBucket: "today" })),
+            ...(r.upcoming || []).map((x) => ({ ...x, _dueBucket: "upcoming" })),
+          ];
+          setPaymentReminders(combined);
+        }
+      }
     } catch (_) { }
   }, []);
 
-  // Poll every 60 seconds
+  // Poll every 60 seconds and refresh when payment entries change
   useEffect(() => {
     fetchNotifications();
     const interval = setInterval(fetchNotifications, 60000);
-    return () => clearInterval(interval);
+    const onPaymentUpdated = () => fetchNotifications();
+    window.addEventListener("payment-reminders-updated", onPaymentUpdated);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener("payment-reminders-updated", onPaymentUpdated);
+    };
   }, [fetchNotifications]);
 
   // Listen for accept event fired from Enquiry page
@@ -108,6 +137,7 @@ const Header = ({ toggleSidebar, isMobile = false }) => {
   }, []);
 
   const handleLogout = () => {
+    clearAllSessionDrafts();
     localStorage.removeItem("user");
     navigate("/");
   };
@@ -118,15 +148,28 @@ const Header = ({ toggleSidebar, isMobile = false }) => {
     localStorage.setItem("dismissed_enquiries", JSON.stringify(updated));
   };
 
+  const handleDismissPayment = (id) => {
+    const updated = [...dismissedPayments, id];
+    setDismissedPayments(updated);
+    localStorage.setItem("dismissed_payment_reminders", JSON.stringify(updated));
+  };
+
   const handleClearAll = () => {
     const ids = notifications.map((n) => n.id);
     const updated = [...dismissed, ...ids];
     setDismissed(updated);
     localStorage.setItem("dismissed_enquiries", JSON.stringify(updated));
+
+    const payIds = paymentReminders.map((p) => p.id);
+    const updatedPay = [...dismissedPayments, ...payIds];
+    setDismissedPayments(updatedPay);
+    localStorage.setItem("dismissed_payment_reminders", JSON.stringify(updatedPay));
     setShowPanel(false);
   };
 
   const visible = notifications.filter((n) => !dismissed.includes(n.id));
+  const visiblePayments = paymentReminders.filter((p) => !dismissedPayments.includes(p.id));
+  const totalBellCount = visible.length + visiblePayments.length;
   const today = getSingaporeToday(now);
   const sgParts = getSingaporeDateParts(now);
 
@@ -283,11 +326,11 @@ const Header = ({ toggleSidebar, isMobile = false }) => {
           <button
             style={{ ...styles.bellBtn, background: showPanel ? "rgba(77,166,255,0.2)" : "rgba(255,255,255,0.07)" }}
             onClick={() => setShowPanel((p) => !p)}
-            title="Enquiry Notifications"
+            title="Reminders & Payment Due Notifications"
           >
-            <FaBell style={{ fontSize: 18, color: visible.length > 0 || acceptedMsg ? "#fbbf24" : "#9ca3af" }} />
-            {visible.length > 0 && !acceptedMsg && (
-              <span style={styles.badge}>{visible.length > 9 ? "9+" : visible.length}</span>
+            <FaBell style={{ fontSize: 18, color: totalBellCount > 0 || acceptedMsg ? "#fbbf24" : "#9ca3af" }} />
+            {totalBellCount > 0 && !acceptedMsg && (
+              <span style={styles.badge}>{totalBellCount > 9 ? "9+" : totalBellCount}</span>
             )}
           </button>
 
@@ -307,14 +350,14 @@ const Header = ({ toggleSidebar, isMobile = false }) => {
                 <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                   <FaBell style={{ color: "#fbbf24" }} />
                   <span style={{ fontWeight: 700, color: "#fff", fontSize: 15 }}>
-                    Enquiry Reminders
+                    Reminders &amp; Due Alerts
                   </span>
-                  {visible.length > 0 && !acceptedMsg && (
-                    <span style={styles.countPill}>{visible.length}</span>
+                  {totalBellCount > 0 && !acceptedMsg && (
+                    <span style={styles.countPill}>{totalBellCount}</span>
                   )}
                 </div>
                 <div style={{ display: "flex", gap: 8 }}>
-                  {visible.length > 0 && !acceptedMsg && (
+                  {totalBellCount > 0 && !acceptedMsg && (
                     <button style={styles.clearBtn} onClick={handleClearAll}>Clear All</button>
                   )}
                   <button style={styles.closeBtn} onClick={() => setShowPanel(false)}>
@@ -349,54 +392,95 @@ const Header = ({ toggleSidebar, isMobile = false }) => {
               {/* ── Notification List ── */}
               {!acceptedMsg && (
                 <div style={styles.panelBody}>
-                  {visible.length === 0 ? (
+                  {totalBellCount === 0 ? (
                     <div style={styles.emptyState}>
                       <FaCheckCircle style={{ fontSize: 32, color: "#22c55e", marginBottom: 8 }} />
-                      <div style={{ color: "#6b7280", fontSize: 14 }}>All caught up! No active enquiries.</div>
+                      <div style={{ color: "#6b7280", fontSize: 14 }}>All caught up! No active reminders or payment dues.</div>
                     </div>
                   ) : (
-                    visible.map((n) => {
-                      const type = getNotifType(n);
-                      const cfg = notifColors[type];
-                      return (
-                        <div key={n.id} style={{ ...styles.notifItem, background: cfg.bg, borderLeft: `3px solid ${cfg.color}` }}>
-                          <div style={{ flex: 1 }}>
-                            <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
-                              <span style={{ color: cfg.color, fontSize: 14 }}>{cfg.icon}</span>
-                              <span style={{ fontWeight: 700, color: "#fff", fontSize: 14 }}>{n.customer_name}</span>
-                              <span style={{ ...styles.typeBadge, background: cfg.color }}>{cfg.label}</span>
+                    <>
+                      {visiblePayments.map((p) => {
+                        const cfg = notifColors[p._dueBucket] || notifColors.upcoming;
+                        const dueLabel =
+                          p._dueBucket === "overdue"
+                            ? `${Math.abs(p.days_until_due || 0)}d OVERDUE`
+                            : p._dueBucket === "today"
+                              ? "DUE TODAY"
+                              : `IN ${p.days_until_due || 0}D`;
+                        return (
+                          <div key={`pay-${p.id}`} style={{ ...styles.notifItem, background: cfg.bg, borderLeft: `3px solid ${cfg.color}` }}>
+                            <div style={{ flex: 1 }}>
+                              <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4, flexWrap: "wrap" }}>
+                                <span style={{ color: cfg.color, fontSize: 14 }}>{cfg.icon}</span>
+                                <span style={{ fontWeight: 700, color: "#fff", fontSize: 13.5 }}>{p.description}</span>
+                                <span style={{ ...styles.typeBadge, background: cfg.color }}>{dueLabel}</span>
+                              </div>
+                              <div style={{ display: "flex", alignItems: "center", gap: 8, color: "#9ca3af", fontSize: 12, marginBottom: 3, flexWrap: "wrap" }}>
+                                <FaCalendarAlt style={{ color: cfg.color }} />
+                                <span>Due: <strong style={{ color: "#d1d5db" }}>{formatDate(p.due_date)}</strong></span>
+                                <span style={{ color: "#38bdf8" }}>{p.category || "General"}</span>
+                              </div>
+                              <div style={{ color: "#fbbf24", fontSize: 12, fontWeight: 700 }}>
+                                Pending: S${(parseFloat(p.pending_amount) || 0).toFixed(2)}
+                              </div>
                             </div>
-                            <div style={{ display: "flex", alignItems: "center", gap: 6, color: "#9ca3af", fontSize: 12, marginBottom: 4 }}>
-                              <FaCalendarAlt style={{ color: cfg.color }} />
-                              Meet-up: <strong style={{ color: "#d1d5db" }}>{formatDate(n.meetup_date)}</strong>
-                              {n.is_coming_today && (
-                                <span style={{ color: "#22c55e", fontWeight: 700, marginLeft: 4 }}>✅ Confirmed</span>
-                              )}
-                            </div>
-                            <div style={{ display: "flex", alignItems: "center", gap: 6, color: "#9ca3af", fontSize: 12 }}>
-                              <FaPhone style={{ color: "#4da6ff" }} />
-                              <span>{n.contact_number}</span>
-                              {n.car_interest && (
-                                <span style={{ color: "#a855f7", marginLeft: 6 }}>🚗 {n.car_interest}</span>
-                              )}
-                            </div>
+                            <button style={styles.dismissBtn} onClick={() => handleDismissPayment(p.id)} title="Dismiss">
+                              <FaTimes />
+                            </button>
                           </div>
-                          <button style={styles.dismissBtn} onClick={() => handleDismiss(n.id)} title="Dismiss">
-                            <FaTimes />
-                          </button>
-                        </div>
-                      );
-                    })
+                        );
+                      })}
+
+                      {visible.map((n) => {
+                        const type = getNotifType(n);
+                        const cfg = notifColors[type];
+                        return (
+                          <div key={`enq-${n.id}`} style={{ ...styles.notifItem, background: cfg.bg, borderLeft: `3px solid ${cfg.color}` }}>
+                            <div style={{ flex: 1 }}>
+                              <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
+                                <span style={{ color: cfg.color, fontSize: 14 }}>{cfg.icon}</span>
+                                <span style={{ fontWeight: 700, color: "#fff", fontSize: 14 }}>{n.customer_name}</span>
+                                <span style={{ ...styles.typeBadge, background: cfg.color }}>{cfg.label}</span>
+                              </div>
+                              <div style={{ display: "flex", alignItems: "center", gap: 6, color: "#9ca3af", fontSize: 12, marginBottom: 4 }}>
+                                <FaCalendarAlt style={{ color: cfg.color }} />
+                                Meet-up: <strong style={{ color: "#d1d5db" }}>{formatDate(n.meetup_date)}</strong>
+                                {n.is_coming_today && (
+                                  <span style={{ color: "#22c55e", fontWeight: 700, marginLeft: 4 }}>✅ Confirmed</span>
+                                )}
+                              </div>
+                              <div style={{ display: "flex", alignItems: "center", gap: 6, color: "#9ca3af", fontSize: 12 }}>
+                                <FaPhone style={{ color: "#4da6ff" }} />
+                                <span>{n.contact_number}</span>
+                                {n.work_interest && (
+                                  <span style={{ color: "#a855f7", marginLeft: 6 }}>{n.work_interest}</span>
+                                )}
+                              </div>
+                            </div>
+                            <button style={styles.dismissBtn} onClick={() => handleDismiss(n.id)} title="Dismiss">
+                              <FaTimes />
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </>
                   )}
                 </div>
               )}
 
               {/* Footer */}
-              {!acceptedMsg && visible.length > 0 && (
-                <div style={styles.panelFooter}>
-                  <button style={styles.viewAllBtn} onClick={() => { navigate("/enquiry"); setShowPanel(false); }}>
-                    View All Enquiries →
-                  </button>
+              {!acceptedMsg && totalBellCount > 0 && (
+                <div style={{ ...styles.panelFooter, display: "flex", gap: 8, justifyContent: "space-between", flexWrap: "wrap" }}>
+                  {visiblePayments.length > 0 && (
+                    <button style={styles.viewAllBtn} onClick={() => { navigate("/payment-tracking"); setShowPanel(false); }}>
+                      Payment Tracking →
+                    </button>
+                  )}
+                  {visible.length > 0 && (
+                    <button style={styles.viewAllBtn} onClick={() => { navigate("/reminders"); setShowPanel(false); }}>
+                      View All Reminders →
+                    </button>
+                  )}
                 </div>
               )}
             </div>

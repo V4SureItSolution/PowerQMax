@@ -1,8 +1,37 @@
 from app import db
 from datetime import datetime
 
-CATEGORIES = ['Transport/Taxi', 'Fuel/Petrol', 'Parking', 'ERP/Toll',
-              'Meals', 'Materials/Tools', 'Phone', 'Others']
+CATEGORIES = [
+    'Dormitory Rental',
+    'Office Rental',
+    'Building Materials',
+    'Electrical Materials',
+    'Air-Conditioning (AC) Materials',
+    'Timber & Wooden Materials',
+    'Hardware Supplies',
+    'Crane Lorry Rental',
+    'Tipper Lorry Rental',
+    'Scaffolding Rental',
+    'Scissor Lift Rental',
+    'Boom Lift Rental',
+    'Excavator Rental',
+    'Excavator Repairs',
+    'Repairs & Maintenance',
+    'Diesel Fuel',
+    'MOM Worker Levy',
+    'CPF Contributions',
+    'Insurance',
+    'Medical Expenses',
+    'Loan Repayment',
+    'Transport/Taxi',
+    'Fuel/Petrol',
+    'Parking',
+    'ERP/Toll',
+    'Meals',
+    'Materials/Tools',
+    'Phone',
+    'Others',
+]
 
 EXPENSE_STATUSES = ['draft', 'submitted', 'verified', 'approved', 'paid']
 

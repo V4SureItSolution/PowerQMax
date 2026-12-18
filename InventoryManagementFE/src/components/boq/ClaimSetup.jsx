@@ -14,6 +14,7 @@ import {
 } from "./boqUtils";
 import { FaSave, FaPlus, FaFilePdf, FaMagic, FaEye, FaPrint, FaTrash } from "react-icons/fa";
 import { SgPhoneInput, isValidSgPhone } from "../../utils/sgPhone";
+import { loadSessionDraft, saveSessionDraft, clearSessionDraft } from "../../utils/sessionDraft";
 
 const FIELD = ({ label, children }) => (
   <div>
@@ -134,10 +135,16 @@ const ClaimSetup = ({ project, selectedClaimId, onProjectUpdated, onClaimChanged
         accountNo: r.data?.accountNo || invoiceBankDefaults.accountNo,
         paynowUen: r.data?.paynowUen || invoiceBankDefaults.paynowUen,
       };
+      const draft = loadSessionDraft(`boq_setup_${project.id}`);
+      const hasDraftForClaim = draft && draft.claimId === id;
+      const restoredForm = hasDraftForClaim && draft.form ? draft.form : loaded;
+      if (hasDraftForClaim && draft.projForm) {
+        setProjForm(draft.projForm);
+      }
       setSelId(id);
-      setForm(loaded);
-      lastAppliedRef.current = (loaded.approvedQuotationRef || "").toLowerCase();
-      onClaimChanged?.(loaded);
+      setForm(restoredForm);
+      lastAppliedRef.current = (restoredForm.approvedQuotationRef || "").toLowerCase();
+      onClaimChanged?.(restoredForm);
     } catch { setErr("Failed to load claim"); }
   };
 
@@ -153,10 +160,19 @@ const ClaimSetup = ({ project, selectedClaimId, onProjectUpdated, onClaimChanged
       const ref = next.approvedQuotationRef || project.projectNumber;
       next.claimReference = `PC-${ref}-${String(no || 1).padStart(2, "0")}`;
     }
+    if (next?.id) {
+      saveSessionDraft(`boq_setup_${project.id}`, { claimId: next.id, form: next, projForm });
+    }
     return next;
   });
 
-  const setP = (key, val) => setProjForm(p => ({ ...p, [key]: val }));
+  const setP = (key, val) => setProjForm(p => {
+    const nextProj = { ...p, [key]: val };
+    if (form?.id) {
+      saveSessionDraft(`boq_setup_${project.id}`, { claimId: form.id, form, projForm: nextProj });
+    }
+    return nextProj;
+  });
 
   const applyQuotationAutofill = async (rawNumber, { silentNotFound = false } = {}) => {
     const cleaned = (rawNumber || "").trim();
@@ -272,6 +288,7 @@ const ClaimSetup = ({ project, selectedClaimId, onProjectUpdated, onClaimChanged
         setForm(savedClaim);
         onClaimChanged?.(savedClaim);
       }
+      clearSessionDraft(`boq_setup_${project.id}`);
       notify("Setup saved");
       await loadClaims(savedClaim?.id || form.id, false);
     } catch (ex) { notify(ex.response?.data?.error || "Save failed", true); }
@@ -346,6 +363,7 @@ const ClaimSetup = ({ project, selectedClaimId, onProjectUpdated, onClaimChanged
     setDeleting(true);
     try {
       await axios.delete(`${API}/api/boq/claims/${form.id}`);
+      clearSessionDraft(`boq_setup_${project.id}`);
       notify(`Deleted claim "${label}"`);
       setForm(null);
       setSelId(null);

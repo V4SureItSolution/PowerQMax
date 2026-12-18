@@ -7,7 +7,6 @@ import {
   FaReceipt,
   FaPlus,
   FaTrashAlt,
-  FaPrint,
   FaPaperclip,
   FaTimes,
   FaArrowLeft,
@@ -18,6 +17,7 @@ import {
   FaSpinner,
 } from "react-icons/fa";
 import { SgPhoneInput, isValidSgPhone } from "../utils/sgPhone";
+import { loadSessionDraft, saveSessionDraft, clearSessionDraft } from "../utils/sessionDraft";
 
 const API_BASE_URL = process.env.REACT_APP_API_URL || "http://127.0.0.1:5000";
 
@@ -32,32 +32,32 @@ const formatSGD = (amount) => {
 const ServiceBill = () => {
   const navigate = useNavigate();
 
-  // State management
-  const [manualServices, setManualServices] = useState([]);
+  // State management (with sessionStorage draft restore)
+  const [initialDraft] = useState(() => loadSessionDraft("service_bill"));
+  const [manualServices, setManualServices] = useState(() => Array.isArray(initialDraft?.manualServices) ? initialDraft.manualServices : []);
 
   // New service entry form
-  const [newServiceName, setNewServiceName] = useState("");
-  const [newServiceDescription, setNewServiceDescription] = useState("");
-  const [newServicePrice, setNewServicePrice] = useState("");
-  const [newServiceGST, setNewServiceGST] = useState("9");
-  const [newServiceCategory, setNewServiceCategory] = useState("General");
+  const [newServiceName, setNewServiceName] = useState(() => initialDraft?.newServiceName || "");
+  const [newServiceDescription, setNewServiceDescription] = useState(() => initialDraft?.newServiceDescription || "");
+  const [newServicePrice, setNewServicePrice] = useState(() => initialDraft?.newServicePrice || "");
+  const [newServiceGST, setNewServiceGST] = useState(() => initialDraft?.newServiceGST || "9");
+  const [newServiceCategory, setNewServiceCategory] = useState(() => initialDraft?.newServiceCategory || "General");
 
   // Bill info
-  const [billNumber, setBillNumber] = useState("");
-  const [currentDate, setCurrentDate] = useState("");
+  const [billNumber, setBillNumber] = useState(() => initialDraft?.billNumber || "");
+  const [currentDate, setCurrentDate] = useState(() => initialDraft?.currentDate || "");
 
-  // Customer info
-  const [customerName, setCustomerName] = useState("Walk-in Customer");
-  const [companyName, setCompanyName] = useState("");
-  const [customerPhone, setCustomerPhone] = useState("");
-  const [customerEmail, setCustomerEmail] = useState("");
-  const [customerAddress, setCustomerAddress] = useState("");
-  const [customerCategory, setCustomerCategory] = useState("Regular");
+  // Supplier info (standalone manual entry — not synced with Supplier master records)
+  const [supplierName, setSupplierName] = useState(() => initialDraft?.supplierName || "");
+  const [companyName, setCompanyName] = useState(() => initialDraft?.companyName || "");
+  const [supplierPhone, setSupplierPhone] = useState(() => initialDraft?.supplierPhone || "");
+  const [supplierEmail, setSupplierEmail] = useState(() => initialDraft?.supplierEmail || "");
+  const [supplierAddress, setSupplierAddress] = useState(() => initialDraft?.supplierAddress || "");
 
   // Payment
-  const [paidAmount, setPaidAmount] = useState(0);
-  const [paymentMethod, setPaymentMethod] = useState("Cash");
-  const [paymentStatus, setPaymentStatus] = useState("Paid");
+  const [paidAmount, setPaidAmount] = useState(() => initialDraft?.paidAmount ?? 0);
+  const [paymentMethod, setPaymentMethod] = useState(() => initialDraft?.paymentMethod || "Cash");
+  const [paymentStatus, setPaymentStatus] = useState(() => initialDraft?.paymentStatus || "Paid");
 
   // UI states
   const [loading, setLoading] = useState(false);
@@ -66,8 +66,8 @@ const ServiceBill = () => {
   const [savedBillId, setSavedBillId] = useState(null);
 
   // Attachment states
-  const [billAttachment, setBillAttachment] = useState("");
-  const [attachmentFileName, setAttachmentFileName] = useState("");
+  const [billAttachment, setBillAttachment] = useState(() => initialDraft?.billAttachment || "");
+  const [attachmentFileName, setAttachmentFileName] = useState(() => initialDraft?.attachmentFileName || "");
   const [uploadingAttachment, setUploadingAttachment] = useState(false);
   const fileInputRef = useRef(null);
 
@@ -85,11 +85,54 @@ const ServiceBill = () => {
 
   // Initialize date & bill number
   useEffect(() => {
-    const now = new Date();
-    setCurrentDate(now.toISOString().split("T")[0]);
-    const randomSuffix = Math.floor(1000 + Math.random() * 9000);
-    setBillNumber(`PQM-SB-${randomSuffix}`);
-  }, []);
+    if (!currentDate) {
+      const now = new Date();
+      setCurrentDate(now.toISOString().split("T")[0]);
+    }
+    if (!billNumber) {
+      const randomSuffix = Math.floor(1000 + Math.random() * 9000);
+      setBillNumber(`PQM-SB-${randomSuffix}`);
+    }
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Persist unsaved Service Bill draft across module switches
+  useEffect(() => {
+    if (savedBillId) return;
+    const hasInput =
+      manualServices.length > 0 ||
+      Boolean(newServiceName.trim() || newServiceDescription.trim() || newServicePrice) ||
+      Boolean(supplierName.trim() || companyName.trim() || supplierPhone.trim() || supplierEmail.trim() || supplierAddress.trim()) ||
+      Boolean(billAttachment);
+    if (hasInput) {
+      saveSessionDraft("service_bill", {
+        manualServices,
+        newServiceName,
+        newServiceDescription,
+        newServicePrice,
+        newServiceGST,
+        newServiceCategory,
+        billNumber,
+        currentDate,
+        supplierName,
+        companyName,
+        supplierPhone,
+        supplierEmail,
+        supplierAddress,
+        paidAmount,
+        paymentMethod,
+        paymentStatus,
+        billAttachment,
+        attachmentFileName,
+      });
+    } else {
+      clearSessionDraft("service_bill");
+    }
+  }, [
+    savedBillId, manualServices, newServiceName, newServiceDescription, newServicePrice,
+    newServiceGST, newServiceCategory, billNumber, currentDate, supplierName, companyName,
+    supplierPhone, supplierEmail, supplierAddress, paidAmount, paymentMethod, paymentStatus,
+    billAttachment, attachmentFileName,
+  ]);
 
   const handleFileUpload = async (e) => {
     const file = e.target.files[0];
@@ -222,7 +265,7 @@ const ServiceBill = () => {
       return;
     }
 
-    if (customerPhone && !isValidSgPhone(customerPhone)) {
+    if (supplierPhone && !isValidSgPhone(supplierPhone)) {
       setError("Tel must be exactly 8 digits (+65).");
       return;
     }
@@ -231,14 +274,19 @@ const ServiceBill = () => {
     setError("");
 
     try {
+      const resolvedSupplier = (supplierName || companyName || "Manual Supplier").trim();
       const billData = {
         billNumber: billNumber,
-        customerName: (customerName || "Customer").trim(),
+        supplierName: resolvedSupplier,
+        customerName: resolvedSupplier,
         companyName: (companyName || "").trim(),
-        customerPhone: (customerPhone || "").trim(),
-        customerEmail: (customerEmail || "").trim(),
-        customerAddress: (customerAddress || "").trim(),
-        customerType: customerCategory.toLowerCase(),
+        supplierPhone: (supplierPhone || "").trim(),
+        customerPhone: (supplierPhone || "").trim(),
+        supplierEmail: (supplierEmail || "").trim(),
+        customerEmail: (supplierEmail || "").trim(),
+        supplierAddress: (supplierAddress || "").trim(),
+        customerAddress: (supplierAddress || "").trim(),
+        customerType: "regular",
         discount: 0,
         discountType: "fixed",
         discountAmount: 0,
@@ -262,6 +310,7 @@ const ServiceBill = () => {
       const response = await axios.post(`${API_BASE_URL}/api/service-bills`, billData);
 
       if (response.data?.success) {
+        clearSessionDraft("service_bill");
         setSuccess("✅ Service bill saved successfully! Redirecting to Service Bill Summary...");
         setSavedBillId(response.data.billId);
         if (response.data.billNumber) setBillNumber(response.data.billNumber);
@@ -277,59 +326,6 @@ const ServiceBill = () => {
     } finally {
       setLoading(false);
     }
-  };
-
-  const handlePrintCurrentBill = () => {
-    if (manualServices.length === 0) {
-      alert("Please add at least one service item to print.");
-      return;
-    }
-    const itemsHtml = manualServices
-      .map(
-        (it, i) => `
-      <tr>
-        <td style="text-align:center;">${i + 1}</td>
-        <td>${it.name || it.serviceName}</td>
-        <td style="text-align:center;">${it.quantity}</td>
-        <td style="text-align:right;">$${(parseFloat(it.price) || 0).toFixed(2)}</td>
-        <td style="text-align:right;">$${(parseFloat(it.total) || 0).toFixed(2)}</td>
-      </tr>`
-      )
-      .join("");
-
-    const html = `<!DOCTYPE html><html><head><title>Service Bill</title>
-      <style>
-        body { font-family: Arial, sans-serif; padding: 24px; color: #1e293b; }
-        h2 { color: #0b2f6b; margin-bottom: 4px; }
-        .meta { font-size: 12px; color: #475569; margin-bottom: 14px; }
-        table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 10px; }
-        th, td { border: 1px solid #cbd5e1; padding: 7px 9px; text-align: left; }
-        th { background: #0b2f6b; color: #fff; }
-        .summary { margin-top: 16px; text-align: right; font-size: 13px; }
-      </style></head><body>
-      <h2>POWERQ MAX ENGINEERING PTE LTD — Service Bill</h2>
-      <div class="meta">
-        <div><strong>Customer:</strong> ${customerName || "-"} &nbsp;|&nbsp; <strong>Phone:</strong> ${customerPhone || "-"}</div>
-        <div><strong>Payment:</strong> ${paymentMethod} (${paymentStatus}) &nbsp;|&nbsp; <strong>Date:</strong> ${new Date().toLocaleDateString()}</div>
-      </div>
-      <table><thead><tr>
-        <th style="text-align:center;">No.</th><th>Service Description</th>
-        <th style="text-align:center;">Qty</th><th style="text-align:right;">Price</th><th style="text-align:right;">Total</th>
-      </tr></thead><tbody>${itemsHtml}</tbody></table>
-      <div class="summary">
-        <div>Subtotal: ${formatSGD(subtotal)}</div>
-        ${totalGST > 0 ? `<div>GST: ${formatSGD(totalGST)}</div>` : ""}
-        <div style="font-size:15px;font-weight:bold;margin-top:4px;">Total Payable: ${formatSGD(grandTotal)}</div>
-      </div>
-      </body></html>`;
-
-    const w = window.open("", "_blank");
-    if (!w) { alert("Please allow popups to print."); return; }
-    w.document.open();
-    w.document.write(html);
-    w.document.close();
-    w.focus();
-    setTimeout(() => w.print(), 300);
   };
 
   const styles = {
@@ -533,36 +529,40 @@ const ServiceBill = () => {
       <div style={styles.grid} className="no-print pq-grid-stack">
         {/* Left Column: Form Entires */}
         <div>
-          {/* Customer Information */}
+          {/* Supplier Information (Standalone Manual Entry) */}
           <div style={styles.card}>
-            <h3 style={styles.cardTitle}>👤 Customer Information</h3>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px", marginBottom: "14px", paddingBottom: "10px", borderBottom: "1px solid #334155" }}>
+              <h3 style={{ margin: 0, fontSize: "16px", fontWeight: "600", color: "#ffffff", display: "flex", alignItems: "center", gap: "8px" }}>
+                🏢 Supplier Information
+              </h3>
+              <span style={{ fontSize: "11px", color: "#94a3b8" }}>Manual entry (not synced with Supplier records)</span>
+            </div>
             <div style={styles.formGrid}>
               <div>
-                <label style={styles.label}>Customer Name</label>
+                <label style={styles.label}>Supplier Name</label>
                 <input
                   type="text"
                   style={styles.input}
-                  value={customerName}
-                  onChange={(e) => setCustomerName(e.target.value)}
-                  placeholder="Walk-in Customer"
+                  value={supplierName}
+                  onChange={(e) => setSupplierName(e.target.value)}
+                  placeholder="e.g., Supplier Contact / Technician"
                 />
               </div>
               <div>
                 <label style={styles.label}>Company Name</label>
-                <select
+                <input
+                  type="text"
                   style={styles.input}
                   value={companyName}
                   onChange={(e) => setCompanyName(e.target.value)}
-                >
-                  <option value="">-- Select Company (Optional) --</option>
-                  <option value="PowerQ Max Engineering Pte Ltd">PowerQ Max Engineering Pte Ltd</option>
-                </select>
+                  placeholder="e.g., ABC Engineering Pte Ltd"
+                />
               </div>
               <div>
                 <label style={styles.label}>Tel (+65)</label>
                 <SgPhoneInput
-                  value={customerPhone}
-                  onChange={(val) => setCustomerPhone(val)}
+                  value={supplierPhone}
+                  onChange={(val) => setSupplierPhone(val)}
                   placeholder="8-digit phone number"
                 />
               </div>
@@ -571,9 +571,9 @@ const ServiceBill = () => {
                 <input
                   type="email"
                   style={styles.input}
-                  value={customerEmail}
-                  onChange={(e) => setCustomerEmail(e.target.value)}
-                  placeholder="customer@email.com"
+                  value={supplierEmail}
+                  onChange={(e) => setSupplierEmail(e.target.value)}
+                  placeholder="supplier@email.com"
                 />
               </div>
               <div style={{ gridColumn: "1 / -1" }}>
@@ -581,9 +581,9 @@ const ServiceBill = () => {
                 <input
                   type="text"
                   style={styles.input}
-                  value={customerAddress}
-                  onChange={(e) => setCustomerAddress(e.target.value)}
-                  placeholder="Street, City, Postal Code"
+                  value={supplierAddress}
+                  onChange={(e) => setSupplierAddress(e.target.value)}
+                  placeholder="Street, Unit, Postal Code"
                 />
               </div>
             </div>
@@ -664,7 +664,7 @@ const ServiceBill = () => {
               <FaPaperclip color="#38bdf8" /> Attach Service Bill / Document
             </h3>
             <p style={{ fontSize: "12px", color: "#94a3b8", marginTop: "-10px", marginBottom: "14px" }}>
-              Attach vendor bills, work orders, service reports, or signed customer receipts (PDF, PNG, JPG).
+              Attach vendor bills, work orders, service reports, or signed supplier receipts (PDF, PNG, JPG).
             </p>
 
             <div style={{ display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
@@ -843,13 +843,6 @@ const ServiceBill = () => {
                 disabled={loading}
               >
                 {loading ? <FaSpinner className="animate-spin" /> : <FaSave />} Save Service Bill
-              </button>
-              <button
-                type="button"
-                style={{ ...styles.btnPrimary, backgroundColor: "#7c3aed", justifyContent: "center" }}
-                onClick={handlePrintCurrentBill}
-              >
-                <FaPrint /> Print
               </button>
             </div>
           </div>

@@ -26,6 +26,7 @@ import { POWERQ_LOGO_BASE64, BCA_LOGO_BASE64, COMPANY_STAMP_BASE64 } from "../as
 import { Eye, Printer, Truck, FilePlus, Pencil, Trash2 } from "lucide-react";
 import { ActionGroup, ActionBtn } from "./ActionMenu";
 import { SgPhoneInput } from "../utils/sgPhone";
+import { loadSessionDraft, saveSessionDraft, clearSessionDraft } from "../utils/sessionDraft";
 import TermsConditionsEditor, { formatTermLineHtml } from "./TermsConditionsEditor";
 
 const COMPANY_STAMP_CSS = `
@@ -68,7 +69,6 @@ const DOC_PRINT_SCRIPT = `
         var totalEls = document.querySelectorAll('.page-total');
         for (var i = 0; i < totalEls.length; i++) totalEls[i].textContent = totalPages;
       } catch (e) {}
-      try { if (document.title && window.parent && window.parent !== window) window.parent.document.title = document.title; } catch (e) {}
       setTimeout(function() { try { window.focus(); } catch (err) {} window.print(); }, 350);
     }
     if (document.readyState === 'complete') initPrintDoc(); else window.onload = initPrintDoc;
@@ -84,23 +84,6 @@ const printDocumentHtml = (printContent, documentTitle) => {
   if (docTitle && printContent && /<title>[^<]*<\/title>/i.test(printContent)) {
     printContent = printContent.replace(/<title>[^<]*<\/title>/i, `<title>${docTitle}</title>`);
   }
-  const originalTitle = document.title || "PowerQMax";
-  let titleRestored = false;
-  const restoreTitle = () => {
-    if (titleRestored) return;
-    titleRestored = true;
-    document.title = originalTitle;
-    window.removeEventListener('afterprint', restoreTitle);
-    const existingFrame = document.getElementById('print-clean-iframe');
-    if (existingFrame && existingFrame.contentWindow) {
-      try { existingFrame.contentWindow.removeEventListener('afterprint', restoreTitle); } catch (e) {}
-    }
-  };
-  if (docTitle) {
-    document.title = docTitle;
-    window.addEventListener('afterprint', restoreTitle);
-    setTimeout(restoreTitle, 60000);
-  }
   try {
     let printFrame = document.getElementById('print-clean-iframe');
     if (printFrame) printFrame.parentNode.removeChild(printFrame);
@@ -108,9 +91,6 @@ const printDocumentHtml = (printContent, documentTitle) => {
     printFrame.id = 'print-clean-iframe';
     Object.assign(printFrame.style, { position: 'fixed', top: '0', left: '0', width: '800px', height: '1000px', border: '0', opacity: '0', pointerEvents: 'none', zIndex: '-9999' });
     document.body.appendChild(printFrame);
-    if (docTitle && printFrame.contentWindow) {
-      try { printFrame.contentWindow.addEventListener('afterprint', restoreTitle); } catch (e) {}
-    }
     const frameDoc = printFrame.contentWindow.document;
     frameDoc.open(); frameDoc.write(printContent); frameDoc.close();
     if (docTitle) { try { frameDoc.title = docTitle; } catch (e) {} }
@@ -166,12 +146,13 @@ const DeliveryOrderPage = () => {
     pages: 1,
   });
 
-  // Modals
-  const [showCreateModal, setShowCreateModal] = useState(false);
+  // Modals (with sessionStorage draft restore)
+  const [initialDraft] = useState(() => loadSessionDraft("work_completion"));
+  const [showCreateModal, setShowCreateModal] = useState(() => Boolean(initialDraft?.showCreateModal));
   const [showViewModal, setShowViewModal] = useState(false);
   const [showStatusModal, setShowStatusModal] = useState(false);
-  const [selectedDO, setSelectedDO] = useState(null);
-  const [isEditing, setIsEditing] = useState(false);
+  const [selectedDO, setSelectedDO] = useState(() => initialDraft?.selectedDO || null);
+  const [isEditing, setIsEditing] = useState(() => Boolean(initialDraft?.isEditing));
 
   // Status update form
   const [statusUpdateData, setStatusUpdateData] = useState({
@@ -182,7 +163,7 @@ const DeliveryOrderPage = () => {
   });
 
   // Create / Edit Form State
-  const [formData, setFormData] = useState({
+  const [formData, setFormData] = useState(() => initialDraft?.formData || {
     doNumber: "",
     doDate: new Date().toISOString().split("T")[0],
     customerName: "",
@@ -207,7 +188,7 @@ const DeliveryOrderPage = () => {
     terms: DEFAULT_WORK_COMPLETION_TERMS,
   });
 
-  const [items, setItems] = useState([
+  const [items, setItems] = useState(() => Array.isArray(initialDraft?.items) ? initialDraft.items : [
     {
       productId: null,
       productName: "",
@@ -240,6 +221,21 @@ const DeliveryOrderPage = () => {
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, []);
+
+  // Persist unsaved Work Completion draft across module switches
+  useEffect(() => {
+    if (showCreateModal) {
+      saveSessionDraft("work_completion", {
+        showCreateModal: true,
+        isEditing,
+        selectedDO: selectedDO ? { id: selectedDO.id, doNumber: selectedDO.doNumber } : null,
+        formData,
+        items,
+      });
+    } else {
+      clearSessionDraft("work_completion");
+    }
+  }, [showCreateModal, isEditing, selectedDO, formData, items]);
 
   // Fetch data on mount / filters
   useEffect(() => {

@@ -27,11 +27,6 @@ const COMPANY_STAMP_CSS = `
 const DOC_PRINT_SCRIPT = `
   <script>
     function initPrintDoc() {
-      try {
-        if (document.title && window.parent && window.parent !== window) {
-          window.parent.document.title = document.title;
-        }
-      } catch (e) {}
       setTimeout(function() {
         try { window.focus(); } catch (err) {}
         window.print();
@@ -50,23 +45,6 @@ const printDocumentHtml = (printContent, documentTitle) => {
   if (docTitle && printContent && /<title>[^<]*<\/title>/i.test(printContent)) {
     printContent = printContent.replace(/<title>[^<]*<\/title>/i, `<title>${docTitle}</title>`);
   }
-  const originalTitle = document.title || "PowerQMax";
-  let titleRestored = false;
-  const restoreTitle = () => {
-    if (titleRestored) return;
-    titleRestored = true;
-    document.title = originalTitle;
-    window.removeEventListener('afterprint', restoreTitle);
-    const existingFrame = document.getElementById('print-clean-iframe');
-    if (existingFrame && existingFrame.contentWindow) {
-      try { existingFrame.contentWindow.removeEventListener('afterprint', restoreTitle); } catch (e) {}
-    }
-  };
-  if (docTitle) {
-    document.title = docTitle;
-    window.addEventListener('afterprint', restoreTitle);
-    setTimeout(restoreTitle, 60000);
-  }
   try {
     let printFrame = document.getElementById('print-clean-iframe');
     if (printFrame) printFrame.parentNode.removeChild(printFrame);
@@ -74,9 +52,6 @@ const printDocumentHtml = (printContent, documentTitle) => {
     printFrame.id = 'print-clean-iframe';
     Object.assign(printFrame.style, { position: 'fixed', top: '0', left: '0', width: '800px', height: '1000px', border: '0', opacity: '0', pointerEvents: 'none', zIndex: '-9999' });
     document.body.appendChild(printFrame);
-    if (docTitle && printFrame.contentWindow) {
-      try { printFrame.contentWindow.addEventListener('afterprint', restoreTitle); } catch (e) {}
-    }
     const frameDoc = printFrame.contentWindow.document;
     frameDoc.open();
     frameDoc.write(printContent);
@@ -551,10 +526,10 @@ const Salary = () => {
               print-color-adjust: exact !important;
               color-adjust: exact !important;
             }
-            @page { size: A4 portrait; margin: 10mm 12mm; }
+            @page { size: A4 portrait; margin: 0; }
             body {
               font-family: Arial, Helvetica, sans-serif;
-              padding: 6px 8px !important;
+              padding: 10mm 12mm 12mm 12mm !important;
               color: #0f172a;
               background: #ffffff;
               margin: 0;

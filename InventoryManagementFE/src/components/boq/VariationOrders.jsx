@@ -4,6 +4,7 @@ import { API, fmt, fmtDate, today, T, Badge, Alert } from "./boqUtils";
 import { FaPlus, FaSyncAlt, FaTimes, FaSave } from "react-icons/fa";
 import { Pencil, Trash2 } from "lucide-react";
 import { ActionGroup, ActionBtn } from "../ActionMenu";
+import { loadSessionDraft, saveSessionDraft, clearSessionDraft } from "../../utils/sessionDraft";
 
 const EMPTY = {
   voDate: today(), addDescription: "", addQty: 0, addRate: 0,
@@ -11,16 +12,26 @@ const EMPTY = {
 };
 
 const VariationOrders = ({ project }) => {
+  const draftKey = `boq_vo_${project.id}`;
+  const [initialDraft] = useState(() => loadSessionDraft(draftKey));
   const [vos, setVos]         = useState([]);
   const [loading, setLoading] = useState(true);
   const [err, setErr]         = useState("");
   const [ok, setOk]           = useState("");
-  const [showForm, setShowForm] = useState(false);
-  const [editId, setEditId]   = useState(null);
-  const [form, setForm]       = useState(EMPTY);
+  const [showForm, setShowForm] = useState(() => Boolean(initialDraft?.showForm));
+  const [editId, setEditId]   = useState(() => initialDraft?.editId ?? null);
+  const [form, setForm]       = useState(() => initialDraft?.form || EMPTY);
   const [saving, setSaving]   = useState(false);
 
   useEffect(() => { load(); }, [project.id]);
+
+  useEffect(() => {
+    if (showForm) {
+      saveSessionDraft(draftKey, { showForm: true, editId, form });
+    } else {
+      clearSessionDraft(draftKey);
+    }
+  }, [draftKey, showForm, editId, form]);
 
   const load = async () => {
     setLoading(true);

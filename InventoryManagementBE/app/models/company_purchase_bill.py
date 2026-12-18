@@ -28,6 +28,7 @@ class CompanyPurchaseBill(db.Model):
     attachment_path = db.Column(db.String(300), default='')
     attachment_name = db.Column(db.String(255), default='')
     notes           = db.Column(db.Text, default='')
+    project_no      = db.Column(db.String(80), default='')
     items_json      = db.Column(db.Text, default='[]')
     created_at      = db.Column(db.DateTime, default=datetime.utcnow)
     updated_at      = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
@@ -105,6 +106,7 @@ class CompanyPurchaseBill(db.Model):
             'attachmentPath': self.attachment_path or '',
             'attachmentName': self.attachment_name or '',
             'notes':          self.notes or '',
+            'projectNo':      getattr(self, 'project_no', '') or '',
             'items':          self.get_items(),
             'createdAt':      self.created_at.isoformat() if self.created_at else None,
         }
@@ -123,6 +125,10 @@ def ensure_company_purchase_bill_schema(engine=None):
             if 'items_json' not in existing_cols:
                 with target_engine.connect() as conn:
                     conn.execute(text("ALTER TABLE company_purchase_bills ADD COLUMN items_json TEXT NULL"))
+                    conn.commit()
+            if 'project_no' not in existing_cols:
+                with target_engine.connect() as conn:
+                    conn.execute(text("ALTER TABLE company_purchase_bills ADD COLUMN project_no VARCHAR(80) DEFAULT ''"))
                     conn.commit()
     except Exception as e:
         print(f"Error in ensure_company_purchase_bill_schema: {e}")

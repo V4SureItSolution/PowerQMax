@@ -20,7 +20,6 @@ import {
   FaUserCog,
   FaCog,
   FaPercent,
-  FaClipboardCheck,
   FaCheckCircle,
   FaShieldAlt,
   FaPlusCircle,
@@ -85,18 +84,20 @@ const Sidebar = ({ isOpen, isMobile = false, onClose }) => {
       return userPermissions.some(p => (p.submodule_id === "invoices" || p.submodule_id === "quotations") && p.view === true);
     }
 
-    // Purchase orders permission can also inherit from invoices/quotations/supplier_list if not explicitly set
-    if (submodule_id === "purchase_orders") {
-      const hasDirect = userPermissions.some(p => p.submodule_id === "purchase_orders" && p.view === true);
-      if (hasDirect) return true;
-      return userPermissions.some(p => (p.submodule_id === "invoices" || p.submodule_id === "quotations" || p.submodule_id === "supplier_list") && p.view === true);
-    }
-
     // Purchase bills permission can also inherit from invoices/progress_claim if not explicitly set
     if (submodule_id === "purchase_bills") {
       const hasDirect = userPermissions.some(p => p.submodule_id === "purchase_bills" && p.view === true);
       if (hasDirect) return true;
       return userPermissions.some(p => (p.submodule_id === "invoices" || p.submodule_id === "progress_claim") && p.view === true);
+    }
+
+    // Project expenses permission can inherit from purchase_bills, invoices, or progress_claim
+    if (submodule_id === "project_expenses") {
+      const hasDirect = userPermissions.some(p => p.submodule_id === "project_expenses" && p.view === true);
+      if (hasDirect) return true;
+      return userPermissions.some(
+        p => (p.submodule_id === "purchase_bills" || p.submodule_id === "invoices" || p.submodule_id === "progress_claim") && p.view === true
+      );
     }
 
     // Payment tracking permission can inherit from supplier_list, add_supplier, or invoices if not explicitly set
@@ -275,7 +276,7 @@ const Sidebar = ({ isOpen, isMobile = false, onClose }) => {
           )}
 
           {/* Billing Section */}
-          {isSectionVisible(["service_bill", "service_bills", "quotations", "quotation_approval", "progress_claim", "invoices", "purchase_bills", "delivery_orders", "purchase_orders", "discount"]) && (
+          {isSectionVisible(["service_bill", "service_bills", "quotations", "quotation_approval", "progress_claim", "invoices", "purchase_bills", "project_expenses", "delivery_orders", "discount"]) && (
             <>
               <div style={styles.sectionTitle}>Billing</div>
               {hasPermission("service_bill") && (
@@ -327,13 +328,6 @@ const Sidebar = ({ isOpen, isMobile = false, onClose }) => {
                 </NavLink>
               )}
 
-              {hasPermission("purchase_orders") && (
-                <NavLink to="/purchase-order" style={getLinkStyle}>
-                  <FaClipboardCheck style={styles.icon} />
-                  <span style={styles.text}>Purchase Order Summary</span>
-                </NavLink>
-              )}
-
               {hasPermission("invoices") && (
                 <NavLink to="/invoice" style={getLinkStyle}>
                   <FaFileInvoiceDollar style={styles.icon} />
@@ -345,6 +339,13 @@ const Sidebar = ({ isOpen, isMobile = false, onClose }) => {
                 <NavLink to="/company-purchase-bills" style={getLinkStyle}>
                   <FaReceipt style={styles.icon} />
                   <span style={styles.text}>Purchase Bills</span>
+                </NavLink>
+              )}
+
+              {hasPermission("project_expenses") && (
+                <NavLink to="/project-expenses" style={getLinkStyle}>
+                  <FaMoneyCheckAlt style={styles.icon} />
+                  <span style={styles.text}>Project Expenses</span>
                 </NavLink>
               )}
 

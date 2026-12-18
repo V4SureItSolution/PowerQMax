@@ -516,7 +516,8 @@ const Warranty = () => {
               padding-top: 15px;
             }
             @media print {
-              body { margin: 0; padding: 10px; }
+              @page { size: A4 portrait; margin: 0; }
+              body { margin: 0; padding: 12mm; }
               .no-print { display: none; }
             }
           </style>

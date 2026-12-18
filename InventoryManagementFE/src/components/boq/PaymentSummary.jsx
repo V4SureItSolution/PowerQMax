@@ -8,9 +8,10 @@ import { generateProgressClaimPDF } from "./generateProgressClaimPDF";
 /* ── Print CSS: makes window.print() match the PDF layout ── */
 const PRINT_CSS = `
 @media print {
+  @page { size: A4 portrait; margin: 0; }
   body * { visibility: hidden !important; }
   #pc-print-area, #pc-print-area * { visibility: visible !important; }
-  #pc-print-area { position: fixed; inset: 0; background: #fff; padding: 16px; font-family: Arial, sans-serif; font-size: 9pt; color: #000; }
+  #pc-print-area { position: fixed; inset: 0; background: #fff; padding: 12mm; font-family: Arial, sans-serif; font-size: 9pt; color: #000; }
   .no-print { display: none !important; }
   table { border-collapse: collapse; width: 100%; font-size: 8pt; }
   th { background: #002060 !important; color: #fff !important; padding: 4px 6px; text-align: center; -webkit-print-color-adjust: exact; print-color-adjust: exact; }

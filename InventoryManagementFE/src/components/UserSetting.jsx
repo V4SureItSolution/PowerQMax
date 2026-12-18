@@ -10,14 +10,14 @@ const ROLE_TEMPLATES = {
   admin: [
     "dashboard", "products", "category", "stock_in", "stock_out", "low_stock",
     "warranty", "service_bill", "service_bills", 
-    "quotations", "invoices", "delivery_orders", "purchase_orders", "discount", "add_supplier", 
+    "quotations", "invoices", "purchase_bills", "project_expenses", "delivery_orders", "discount", "add_supplier", 
     "supplier_list", "payment_tracking", "employee", "user_type", "attendance", "salary", 
     "reminders", "customer_details", "usersettings"
   ],
   manager: [
     "dashboard", "products", "category", "stock_in", "stock_out", "low_stock",
     "warranty", "service_bill", "service_bills", 
-    "quotations", "invoices", "delivery_orders", "purchase_orders", "discount", "add_supplier", 
+    "quotations", "invoices", "purchase_bills", "project_expenses", "delivery_orders", "discount", "add_supplier", 
     "supplier_list", "payment_tracking", "employee", "attendance", "salary", 
     "reminders", "customer_details"
   ],

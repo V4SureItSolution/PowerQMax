@@ -1,11 +1,15 @@
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
+import { POWERQ_LOGO_BASE64, BCA_LOGO_BASE64, COMPANY_STAMP_BASE64 } from "../assets/invoiceLogos";
 
-const BRAND_BLUE   = [0, 32, 96];       // #002060
-const HEADER_BLUE  = [26, 58, 110];     // #1a3a6e
+const BRAND_BLUE   = [11, 47, 107];     // #0b2f6b
+const HEADER_BLUE  = [11, 47, 107];     // #0b2f6b
+const ACCENT_CYAN  = [2, 132, 199];     // #0284c7
+const DIVIDER_CYAN = [56, 189, 248];    // #38bdf8
 const WHITE        = [255, 255, 255];
-const LIGHT_GREY   = [245, 247, 250];
-const MID_GREY     = [180, 190, 200];
+const LIGHT_GREY   = [248, 250, 252];
+const MID_GREY     = [100, 116, 139];
+const BORDER_GREY  = [203, 213, 225];
 const TEXT_DARK    = [30, 41, 59];
 const GREEN        = [16, 185, 129];
 const AMBER        = [245, 158, 11];
@@ -67,27 +71,45 @@ export function generateStaffClaimPDF(claim) {
   const margin = 14;
   let y = margin;
 
-  /* ── Company header band ── */
-  doc.setFillColor(...BRAND_BLUE);
-  doc.rect(0, 0, pageW, 28, "F");
+  /* ── Official PowerQ Max Header ── */
+  if (POWERQ_LOGO_BASE64) {
+    try { doc.addImage(POWERQ_LOGO_BASE64, "PNG", margin, 7, 26, 17.5); } catch (_) {}
+  }
+  if (BCA_LOGO_BASE64) {
+    try { doc.addImage(BCA_LOGO_BASE64, "PNG", pageW - margin - 15.5, 7, 15.5, 17); } catch (_) {}
+  }
 
-  doc.setFontSize(14);
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(13);
+  doc.setTextColor(...BRAND_BLUE);
+  doc.text("POWERQ MAX ENGINEERING PTE LTD", pageW / 2, 11, { align: "center" });
+
+  doc.setFontSize(7.8);
+  doc.setTextColor(...ACCENT_CYAN);
+  doc.text("Electrical  \u2022  BMS  \u2022  ELV & Security  \u2022  Fire Alarm  \u2022  Renovation  \u2022  IT", pageW / 2, 15.5, { align: "center" });
+
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(7.3);
+  doc.setTextColor(...MID_GREY);
+  doc.text("Company Registration No. (UEN): 202649167W", pageW / 2, 19.3, { align: "center" });
+  doc.text("10 Jalan Besar, #15-02, Sim Lim Tower, Singapore 208787", pageW / 2, 22.8, { align: "center" });
+  doc.text("Tel: +65 9860 4001   |   Email: powerqmaxengineering@gmail.com", pageW / 2, 26.3, { align: "center" });
+
+  doc.setDrawColor(...BRAND_BLUE);
+  doc.setLineWidth(0.75);
+  doc.line(margin, 29, pageW - margin, 29);
+  doc.setDrawColor(...DIVIDER_CYAN);
+  doc.setLineWidth(0.3);
+  doc.line(margin, 30.5, pageW - margin, 30.5);
+
+  doc.setFillColor(...BRAND_BLUE);
+  doc.rect(margin, 32.5, pageW - margin * 2, 7.5, "F");
+  doc.setFontSize(10.5);
   doc.setFont("helvetica", "bold");
   doc.setTextColor(...WHITE);
-  doc.text("POWERQ MAX ENGINEERING PTE LTD", pageW / 2, 10, { align: "center" });
+  doc.text("WORKER / STAFF EXPENSE CLAIM", pageW / 2, 37.5, { align: "center" });
 
-  doc.setFontSize(7.5);
-  doc.setFont("helvetica", "normal");
-  doc.text(
-    "10 Jalan Besar, #15-02, Sim Lim Tower, Singapore 208787  |  Tel: +65 9860 4001  |  UEN: 202649167W",
-    pageW / 2, 16, { align: "center" }
-  );
-
-  doc.setFontSize(12);
-  doc.setFont("helvetica", "bold");
-  doc.text("WORKER / DRIVER EXPENSE CLAIM", pageW / 2, 24, { align: "center" });
-
-  y = 32;
+  y = 42.5;
 
   /* ── Reference + status bar ── */
   doc.setFillColor(...LIGHT_GREY);
@@ -122,7 +144,7 @@ export function generateStaffClaimPDF(claim) {
 
   autoTable(doc, {
     startY: y,
-    margin: { left: margin, right: margin },
+    margin: { left: margin, right: margin, bottom: 17 },
     head: [["No.", "Date", "Project / Site", "Category", "Description", "Receipt No.", "Amount (S$)"]],
     body: lines.map((l) => [
       l.lineNo,
@@ -160,7 +182,7 @@ export function generateStaffClaimPDF(claim) {
   /* Category table */
   autoTable(doc, {
     startY: y,
-    margin: { left: margin, right: margin + halfW + 6 },
+    margin: { left: margin, right: margin + halfW + 6, bottom: 17 },
     head: [["Category", "Amount (S$)"]],
     body: [
       ["Transport / Taxi",    (parseFloat(claim.catTransport)  || 0).toFixed(2)],
@@ -254,7 +276,7 @@ export function generateStaffClaimPDF(claim) {
 
   /* ── Office use block (if paid/approved) ── */
   if (["approved", "paid"].includes(claim.status)) {
-    if (y > pageH - 40) { doc.addPage(); y = margin; }
+    if (y > pageH - 46) { doc.addPage(); y = margin; }
     y = sectionHeader(doc, "FOR OFFICE USE ONLY", y, pageW, margin);
     y = kv(doc, [
       ["Paid On",       fmtDate(claim.paidOn)],
@@ -263,17 +285,36 @@ export function generateStaffClaimPDF(claim) {
     ], y, margin, pageW, 3);
   }
 
-  /* ── Footer on every page ── */
+  /* ── Company Stamp Block ── */
+  if (y > pageH - 42) { doc.addPage(); y = margin; }
+  const stampBlockX = pageW - margin - 62;
+  doc.setFontSize(8.5);
+  doc.setFont("helvetica", "bold");
+  doc.setTextColor(0, 0, 0);
+  doc.text("For PowerQ Max Engineering Pte Ltd", stampBlockX, y + 3);
+  if (COMPANY_STAMP_BASE64) {
+    try { doc.addImage(COMPANY_STAMP_BASE64, "PNG", stampBlockX + 18, y + 5, 18, 18); } catch (_) {}
+  }
+  doc.setFontSize(7.2);
+  doc.setFont("helvetica", "normal");
+  doc.setTextColor(...MID_GREY);
+  doc.text("This is a computer-generated document. No signature is required.", stampBlockX, y + 26);
+
+  /* ── Official PowerQ Max Footer on every page ── */
   const pageCount = doc.internal.getNumberOfPages();
   for (let i = 1; i <= pageCount; i++) {
     doc.setPage(i);
-    doc.setFontSize(7);
+    doc.setDrawColor(...BORDER_GREY);
+    doc.setLineWidth(0.3);
+    doc.line(margin, pageH - 12, pageW - margin, pageH - 12);
+    doc.setFontSize(7.5);
+    doc.setFont("helvetica", "bold");
+    doc.setTextColor(...BRAND_BLUE);
+    doc.text("POWERQ MAX ENGINEERING PTE LTD", margin, pageH - 7.5);
     doc.setFont("helvetica", "normal");
     doc.setTextColor(...MID_GREY);
-    doc.text(
-      `PowerQ Max Engineering Pte Ltd  |  Staff Claim ${claim.claimRef || ""}  |  Page ${i} of ${pageCount}`,
-      pageW / 2, pageH - 6, { align: "center" }
-    );
+    doc.text(`UEN: 202649167W  |  Staff Claim ${claim.claimRef || ""}`, pageW / 2, pageH - 7.5, { align: "center" });
+    doc.text(`Page ${i} of ${pageCount}`, pageW - margin, pageH - 7.5, { align: "right" });
   }
 
   doc.save(`StaffClaim_${claim.claimRef || "draft"}.pdf`);
